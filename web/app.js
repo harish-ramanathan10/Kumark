@@ -518,9 +518,13 @@ function drawScore(justApproved) {
   const s = S.ws, el = $('scorecard');
   if (!el) return;
   const sm = s.summary || {};
-  el.innerHTML = `<div class="bigseal ${s.status === 'approved' ? 'done' : ''} ${justApproved ? 'stamped' : ''}" id="seal"><div><b>${fm(s.score)}</b><small>OF ${fm(s.max_score)}</small></div></div>
-    <div style="min-width:0"><h2>${esc(sm.headline || (pct(s.score, s.max_score) >= 90 ? 'Strong work' : 'Marked'))}</h2><p>${esc(sm.overall_comment || (sm.error ? 'The AI summary isn’t available right now. The marks are still correct.' : ''))}</p>
-      ${(s.sheets || []).length ? `<div class="sgrades">${s.sheets.map(sh => `<div class="sg ${gradeCls(sh)}"><small>${esc(sh.label)}</small><b>${esc(gradeLong(sh))}</b><span>${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}${sh.grade_from_box ? '' : ' · grade box not found'}</span></div>`).join('')}</div>` : ''}</div>`;
+  const text = sm.overall_comment || (sm.error ? 'The AI summary isn’t available right now. The marks are still correct.' : '');
+  el.classList.toggle('open', !!S.sumOpen && !!text);
+  el.innerHTML = `<div class="sctop"><div class="bigseal ${s.status === 'approved' ? 'done' : ''} ${justApproved ? 'stamped' : ''}" id="seal"><div><b>${fm(s.score)}</b><small>OF ${fm(s.max_score)}</small></div></div>
+      <div style="min-width:0"><h2>${esc(sm.headline || (pct(s.score, s.max_score) >= 90 ? 'Strong work' : 'Marked'))}</h2>
+        ${text ? `<button class="sumtoggle" data-act="summary" aria-expanded="${!!S.sumOpen}">${S.sumOpen ? 'Hide summary' : 'Booklet summary'}${ic('chev', 16)}</button>` : ''}</div></div>
+    ${text ? `<div class="sumbody"><div><p>${esc(text)}</p></div></div>` : ''}
+    ${(s.sheets || []).length ? `<div class="sgrades">${s.sheets.map(sh => `<div class="sg ${gradeCls(sh)}"><small>${esc(sh.label)}</small><b>${esc(gradeLong(sh))}</b><span>${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}${sh.grade_from_box ? '' : ' · grade box not found'}</span></div>`).join('')}</div>` : ''}`;
 }
 function drawQuestions() {
   const p = curPage(), el = $('qcard');
@@ -1091,6 +1095,14 @@ document.addEventListener('click', async e => {
         return;
       }
       case 'qpick': selectQ(+a.dataset.q, { toggle: false }); return;
+      case 'summary': {
+        S.sumOpen = !S.sumOpen;
+        const sc = $('scorecard');
+        sc.classList.toggle('open', S.sumOpen);
+        a.setAttribute('aria-expanded', S.sumOpen);
+        a.firstChild.textContent = S.sumOpen ? 'Hide summary' : 'Booklet summary';
+        return;
+      }
       case 'qtoggle': if (e.target.closest('.marks')) return; selectQ(+a.closest('.q').dataset.q, { toggle: true, scroll: false }); return;
       case 'mark': { e.stopPropagation(); const qid = +a.closest('.q').dataset.q; S.sel = qid; setMark(qid, +a.dataset.v); return; }
       case 'umark': {
