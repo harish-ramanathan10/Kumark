@@ -58,6 +58,10 @@ worksheets back in the printer and print it on top.
 Also included: student profiles, a review queue, insights (AI grading accuracy, time
 saved, where marks are lost) and CSV export.
 
+## Two looks
+
+Kumark has two looks that share every feature: **Hanko Sun** (the default) and **Business**, a light-blue look in the style of ERP and cloud-console software, with a top bar, breadcrumbs, a command bar on each page and data-grid lists. Switch in **Settings > Appearance**. The choice is saved per computer.
+
 ## Set up on Windows
 
 1. Install **Python 3.12** from python.org. On the first installer screen, tick

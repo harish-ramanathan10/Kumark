@@ -27,6 +27,7 @@ const P = {
   open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   chev: '<path d="m6 9 6 6 6-6"/>',
+  next: '<path d="m9 6 6 6-6 6"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff: '<path d="M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.8M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5a9.3 9.3 0 0 0 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   out: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M10 16l-4-4 4-4M6 12h10"/>',
@@ -60,7 +61,7 @@ const sheetsOf = s => {
 };
 const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
 const busy = st => st === 'queued' || st === 'grading';
-const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Approved', ''], failed: ['Failed', 'red'] };
+const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Approved', 'ok'], failed: ['Failed', 'red'] };
 const stateHtml = st => { const [t, c] = STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
 // Short form (10, 9, 8 ... or a letter) where space is tight; the printed label (80%, A) where there's room. Never both.
 const gradeShort = g => !g ? '' : g.points ? String(g.points) : String(g.grade).replace(/^~\s*/, '');
@@ -71,6 +72,15 @@ const scoreHtml = s => (s.grades || []).length ? gradePills(s.grades)
   : s.max_score ? `<span class="sc ${s.status === 'needs_review' || s.status === 'graded' ? 'red' : ''}">${fm(s.score)}/${fm(s.max_score)}</span>` : '<span class="sc mu">—</span>';
 const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+/* ---- look: "sun" (Hanko Sun) or "erp" (Business) ---- */
+const THEMES = { sun: 'Hanko Sun', erp: 'Business' };
+function getTheme() { try { return localStorage.getItem('kumark-theme') === 'erp' ? 'erp' : 'sun'; } catch (e) { return 'sun'; } }
+function setTheme(t) {
+  try { localStorage.setItem('kumark-theme', t); } catch (e) { /* private window: this session only */ }
+  if (t === 'erp') document.documentElement.dataset.theme = 'erp'; else delete document.documentElement.dataset.theme;
+}
+setTheme(getTheme());
 
 class SignedOut extends Error {}
 async function api(path, body) {
@@ -195,6 +205,7 @@ async function signOut() {
 /* ============================================================ shell */
 async function enterApp() {
   root.innerHTML = `<div class="app" id="app">
+    <header class="topbar" id="topbar"></header>
     <aside class="side" id="side"></aside><div class="scrim2" id="scrim2"></div>
     <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">K</span><b>Kumark</b><button class="icb" data-act="new" aria-label="New worksheet">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
   $('scrim2').onclick = () => $('app').classList.remove('menu-open');
@@ -219,7 +230,22 @@ function drawSide(active) {
     <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
       <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc((S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || (S.me ? S.me.email : ''))}</small></div></button></div>`;
   if (side._h !== html) { side.innerHTML = html; side._h = html; }
+  const top = $('topbar');
+  if (top) {
+    const centre = (S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || '';
+    const th = `<button class="tb-ic tb-menu" data-act="menu" aria-label="Menu">${ic('menu', 18)}</button>
+      <a class="tb-brand" href="#/"><span class="seal">K</span><b>Kumark</b>${centre ? `<span class="tb-centre">${esc(centre)}</span>` : ''}</a>
+      <button class="tb-search" data-act="palette">${ic('search', 16)}<span>Search students, worksheets and pages</span><kbd>Ctrl K</kbd></button>
+      <div class="tb-r"><button class="tb-ic" data-act="new" title="New worksheet (N)" aria-label="New worksheet">${ic('plus', 18, 2.2)}</button>
+        <a class="tb-ic" href="#/review" title="To review" aria-label="To review">${ic('review', 18)}${o.to_review ? `<span class="tb-badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}</a>
+        <a class="tb-ic" href="#/settings" title="Settings" aria-label="Settings">${ic('settings', 18)}</a>
+        <button class="tb-acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><span class="tb-name">${esc(S.me ? S.me.name : '')}</span>${ic('chev', 14)}</button></div>`;
+    if (top._h !== th) { top.innerHTML = th; top._h = th; }
+  }
 }
+const CRUMB = { today: 'Today', worksheets: 'Worksheets', review: 'Review', students: 'Students', insights: 'Insights', settings: 'Settings' };
+function crumbs(list) { return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a>${list.map(([t, h]) => `${ic('next', 12)}${h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`}`).join('')}</nav>`; }
+const WHEAD = `<div class="wr whead" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
 
 function render(html) {
   const v = $('view');
@@ -269,9 +295,9 @@ async function pToday() {
   if (!/^#?\/?$/.test(location.hash || '#/')) return;
   drawSide('today');
   const d = new Date();
-  render(`
-    <div class="phead"><div class="t"><div class="eyebrow">${esc([d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }), S.settings.centre_name].filter(Boolean).join(' · '))}</div><h1>${esc(d.toLocaleDateString(undefined, { weekday: 'long' }))}</h1></div>
-      <div class="r"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span><kbd>Ctrl K</kbd></button></div></div>
+  render(crumbs([['Today']]) + `
+    <div class="phead"><div class="t"><div class="eyebrow">${esc([d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }), S.settings.centre_name].filter(Boolean).join(' · '))}</div><h1><span class="h-sun">${esc(d.toLocaleDateString(undefined, { weekday: 'long' }))}</span><span class="h-erp">Overview</span></h1></div>
+      <div class="r only-search"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span><kbd>Ctrl K</kbd></button></div></div>
     <div class="grid stagger">
       <div class="card tray" data-act="new" role="button" tabindex="0" aria-label="New worksheet"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
         <div style="min-width:0"><h2>Place a worksheet on the tray</h2><p>Pick the student, drop the PDF. Kumark reads the level, sheet and time.</p><div class="picks" id="picks"></div></div></div>
@@ -299,7 +325,7 @@ function drawToday() {
     <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b><div class="chips">${o.agreement == null ? '<span class="none">After your first approval</span>' : chips(Math.round(o.agreement / 10), 10, 'f')}</div></div>
     <div class="st"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b><div class="chips">${tr ? chips(Math.min(tr, 20), Math.min(tr, 20), 'r') + (tr > 20 ? `<em>+${tr - 20}</em>` : '') : '<span class="none">All caught up</span>'}</div></div>`;
   const rc = $('recent');
-  if (rc) rc.innerHTML = (o.recent || []).length ? (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b>Drop a scanned worksheet on the tray to mark your first one.</div>`;
+  if (rc) rc.innerHTML = (o.recent || []).length ? WHEAD + (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b>Drop a scanned worksheet on the tray to mark your first one.</div>`;
   const todo = subs.filter(s => s.status === 'needs_review' || s.status === 'graded');
   const tor = $('tor');
   if (tor) tor.innerHTML = `<h2>To review ${todo.length ? `<span>${todo.length}</span>` : ''}</h2>` + (todo.length
@@ -327,7 +353,7 @@ function pollToday() {
 /* ============================================================ WORKSHEETS */
 async function pWorksheets() {
   document.title = 'Worksheets · Kumark';
-  render(`<div class="phead"><div class="t"><div class="eyebrow">Every upload</div><h1>Worksheets</h1></div>
+  render(crumbs([['Worksheets']]) + `<div class="phead"><div class="t"><div class="eyebrow">Every upload</div><h1>Worksheets</h1></div>
     <div class="r"><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div><button class="btn p" data-act="new">${ic('plus', 18, 2.6)}New worksheet</button></div></div>
     <div class="card" id="wlist"><div class="empty">Loading…</div></div>`);
   const draw = async () => {
@@ -335,7 +361,7 @@ async function pWorksheets() {
     try {
       const r = await api('/api/submissions?q=' + encodeURIComponent(q));
       if (!$('wlist')) return;
-      $('wlist').innerHTML = r.submissions.length ? `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a student’s name, a level like C, or a sheet number.' : 'Drop a scanned worksheet anywhere to mark it.'}</div>`;
+      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a student’s name, a level like C, or a sheet number.' : 'Drop a scanned worksheet anywhere to mark it.'}</div>`;
       stagger($('wlist'));
       if (r.submissions.some(s => busy(s.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/worksheets') draw(); }, 3000); }
     } catch (e) { fail(e); }
@@ -387,7 +413,7 @@ function wsHeader(s) {
   const range = (s.sheet_count || 1) === 1 && t0 && t1 ? ` · ${esc(t0.time_start)}–${esc(t1.time_end)}` : '';
   const minutes = s.minutes != null ? `<span class="mc">Worked <b>${num1(s.minutes)} min</b>${range}</span>` : '';
   const done = !busy(s.status) && s.status !== 'failed';
-  return `<div class="phead"><a class="back" href="#/worksheets" aria-label="Back">${ic('back', 20)}</a>
+  return crumbs([['Worksheets', '#/worksheets'], [s.student_name + (sheetsOf(s) ? ' · ' + sheetsOf(s) : '')]]) + `<div class="phead"><a class="back" href="#/worksheets" aria-label="Back">${ic('back', 20)}</a>
     <div class="t"><div class="eyebrow">Worksheet · uploaded ${esc(ago(s.created_at))}</div><h1 class="sm">${esc(s.student_name)}</h1>
       <div class="meta" id="metachips">${metaChips(s, minutes, done)}</div></div>
     <div class="r" id="wsacts">${wsActions(s)}</div></div>`;
@@ -406,7 +432,7 @@ function wsActions(s) {
   if (busy(s.status)) return more;
   if (s.status === 'failed') return more;
   const corr = `<button class="btn s" data-act="corr">${ic('print', 18)}Corrections PDF</button>`;
-  if (s.status === 'approved') return `${corr}<span class="mc" style="height:46px;padding:0 16px;border-radius:999px;background:var(--red-t);color:var(--red-d);font-weight:700">${ic('check', 16, 2.6)}Approved${s.approved_by_name ? ' by ' + esc(first(s.approved_by_name)) : ''}</span>${more}`;
+  if (s.status === 'approved') return `${corr}<span class="mc approved-chip">${ic('check', 16, 2.6)}Approved${s.approved_by_name ? ' by ' + esc(first(s.approved_by_name)) : ''}</span>${more}`;
   return `${corr}<button class="btn p" data-act="approve">${ic('check', 18, 2.6)}Approve marking</button>${more}`;
 }
 
@@ -607,7 +633,7 @@ function refreshMeta() {
 /* ============================================================ REVIEW */
 async function pReview() {
   document.title = 'Review · Kumark';
-  render(`<div class="phead"><div class="t"><div class="eyebrow">Check, then approve</div><h1>To review</h1></div></div><div id="rvbody"><div class="card empty">Loading…</div></div>`);
+  render(crumbs([['Review']]) + `<div class="phead"><div class="t"><div class="eyebrow">Check, then approve</div><h1>To review</h1></div></div><div id="rvbody"><div class="card empty">Loading…</div></div>`);
   let subs, unsure;
   try { [subs, unsure] = await Promise.all([api('/api/submissions'), api('/api/review')]); } catch (e) { fail(e); return; }
   if (location.hash !== '#/review') return;
@@ -615,7 +641,7 @@ async function pReview() {
   const items = unsure.items || [];
   $('rvbody').innerHTML = `
     <div class="card" style="margin-bottom:20px"><div class="lh"><h2>Worksheets waiting for approval</h2><span class="mu">${todo.length}</span></div>
-      ${todo.length ? `<div class="stagger">${todo.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">✓</span><b>All caught up</b>Every marked worksheet has been approved.</div>`}</div>
+      ${todo.length ? WHEAD + `<div class="stagger">${todo.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">✓</span><b>All caught up</b>Every marked worksheet has been approved.</div>`}</div>
     ${items.length ? `<div class="lh" style="padding:6px 4px 12px"><h2>Answers Kumark wasn’t sure about</h2><span class="mu">${items.length}</span></div>
       <div class="sgrid stagger" id="unsure">${items.map(unsureCard).join('')}</div>` : ''}`;
   stagger($('rvbody'));
@@ -643,7 +669,7 @@ async function pStudents() {
   await loadStudents();
   if (location.hash !== '#/students') return;
   drawSide('students');
-  render(`<div class="phead"><div class="t"><div class="eyebrow">${S.students.length} student${S.students.length === 1 ? '' : 's'}</div><h1>Students</h1></div>
+  render(crumbs([['Students']]) + `<div class="phead"><div class="t"><div class="eyebrow">${S.students.length} student${S.students.length === 1 ? '' : 's'}</div><h1>Students</h1></div>
     <div class="r"><button class="btn p" data-act="addStudent">${ic('plus', 18, 2.6)}Add student</button></div></div>
     <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
       <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.worksheets} worksheet${s.worksheets === 1 ? '' : 's'}${s.last_at ? ' · ' + esc(ago(s.last_at)) : ''}</small></div></div>
@@ -658,7 +684,7 @@ async function pStudent(id) {
   document.title = `${s.name} · Kumark`;
   S.student = s;
   const st = s.stats || {};
-  render(`<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><div class="eyebrow">Student</div><h1 class="sm">${esc(s.name)}</h1>
+  render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><div class="eyebrow">Student</div><h1 class="sm">${esc(s.name)}</h1>
       <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span><span class="mc">Next sheet <b>${esc(s.level)} ${s.next_sheet}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}${s.grade ? `<span class="mc">${esc(s.grade)}</span>` : ''}</div></div>
     <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}New worksheet</button></div></div>
     <div class="prof stagger">
@@ -668,7 +694,7 @@ async function pStudent(id) {
       <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
     </div>
     <div class="row2" style="margin-top:0">
-      <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? s.submissions.map(x => wrow({ ...x, student_name: s.name })).join('') : '<div class="empty">No worksheets yet.</div>'}</div>
+      <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? WHEAD + s.submissions.map(x => wrow({ ...x, student_name: s.name })).join('') : '<div class="empty">No worksheets yet.</div>'}</div>
       <div class="panel"><div class="card chart"><h2 style="margin-bottom:10px">Score trend</h2>${trendChart(s.trend)}</div>
         <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Skills appear after the first worksheet.</div>'}</div></div>
     </div>`);
@@ -679,8 +705,8 @@ function trendChart(tr) {
   const W = 320, H = 130, lo = Math.max(0, Math.min(...v.map(x => x.pct)) - 10), hi = 100, st = (W - 20) / (v.length - 1);
   const pts = v.map((x, i) => [10 + i * st, 10 + (hi - x.pct) / (hi - lo) * (H - 30)]);
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
-  return `<svg viewBox="0 0 ${W} ${H}" aria-label="Score trend"><path d="${d} L${pts.at(-1)[0]} ${H - 20} L10 ${H - 20}Z" fill="var(--red-t)"/><path d="${d}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-    ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fff" stroke="var(--red)" stroke-width="2"/>`).join('')}
+  return `<svg viewBox="0 0 ${W} ${H}" aria-label="Score trend"><path d="${d} L${pts.at(-1)[0]} ${H - 20} L10 ${H - 20}Z" fill="var(--brand-t)"/><path d="${d}" fill="none" stroke="var(--brand)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fff" stroke="var(--brand)" stroke-width="2"/>`).join('')}
     <text class="ax" x="10" y="${H - 4}">${esc(v[0].label)}</text><text class="ax" x="${W - 10}" y="${H - 4}" text-anchor="end">${esc(v.at(-1).label)}</text></svg>`;
 }
 
@@ -695,7 +721,7 @@ async function pInsights() {
     <div class="track"><i style="width:${val == null ? 0 : Math.max(0, Math.min(100, val))}%"></i><u style="left:${target}%"></u></div><div class="gl"><span>${sub}</span><span>Goal ${target}${unit}</span></div></div>`;
   const weeks = o.weeks || [], maxW = Math.max(1, ...weeks.map(w => w.count));
   const dist = o.distribution || [], maxD = Math.max(1, ...dist.map(d => d.count));
-  render(`<div class="phead"><div class="t"><div class="eyebrow">How Kumark is doing</div><h1>Insights</h1></div><div class="r"><button class="btn s" data-act="export">${ic('download', 18)}Export</button></div></div>
+  render(crumbs([['Insights']]) + `<div class="phead"><div class="t"><div class="eyebrow">How Kumark is doing</div><h1>Insights</h1></div><div class="r"><button class="btn s" data-act="export">${ic('download', 18)}Export</button></div></div>
     <div class="goals stagger">
       ${goal('AI grading accuracy', acc, '%', 95, o.questions_checked ? `${o.questions_checked} questions checked` : 'After your first approval')}
       ${goal('Marking time saved', saved, '%', 50, o.minutes_saved != null ? `${Math.round(o.minutes_saved)} min saved` : 'After your first approval')}
@@ -717,13 +743,17 @@ async function pSettings() {
   if (location.hash !== '#/settings') return;
   S.settings = s;
   const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-act="toggle" data-k="${k}" role="switch" aria-checked="${on}" aria-label="${k}"></button>`;
-  render(`<div class="phead"><div class="t"><div class="eyebrow">Kumark ${esc(s.version)}</div><h1>Settings</h1></div></div>
+  render(crumbs([['Settings']]) + `<div class="phead"><div class="t"><div class="eyebrow">Kumark ${esc(s.version)}</div><h1>Settings</h1></div></div>
     <div class="set stagger">
       <div class="sgroup"><h2>Your account</h2><div class="card">
         <div class="srow"><div class="l"><b>Name</b><small>Shown when you approve a worksheet</small></div><input class="inp" id="accName" value="${esc(S.me.name)}" maxlength="60"></div>
         <div class="srow"><div class="l"><b>Email</b><small>Used to sign in</small></div><span class="mu">${esc(S.me.email)}</span></div>
         <div class="srow"><div class="l"><b>Password</b><small>Changing it signs out other browsers</small></div><button class="btn s sm" data-act="pwchange">Change password</button></div>
         <div class="srow"><div class="l"><b>Sign out</b><small>You stay signed in for 30 days otherwise</small></div><button class="btn danger sm" data-act="signout">${ic('out', 16)}Sign out</button></div>
+      </div></div>
+      <div class="sgroup"><h2>Appearance</h2><div class="card">
+        <div class="srow"><div class="l"><b>Look</b><small>Saved on this computer</small></div>
+          <div class="looks">${Object.entries(THEMES).map(([k, l]) => `<button class="look ${getTheme() === k ? 'on' : ''}" data-act="theme" data-t="${k}" aria-pressed="${getTheme() === k}"><span class="lk lk-${k}"><i></i><i></i><i></i></span>${l}</button>`).join('')}</div></div>
       </div></div>
       <div class="sgroup"><h2>Corrections</h2><div class="card">
         <div class="srow"><div class="l"><b>Mark correct questions</b><small>Print a tick over correct question numbers too. A page with every question right always gets one large tick instead.</small></div>${sw('overlay_correct', s.overlay_correct)}</div>
@@ -814,7 +844,7 @@ function newWorksheet({ studentId = null, file = null } = {}) {
     const items = S.students.filter(s => !q || s.name.toLowerCase().includes(q));
     const exact = S.students.some(s => s.name.toLowerCase() === q);
     let html = items.map((s, i) => `<button class="sopt ${s.id === st.studentId ? 'on' : ''} ${i === st.kb && q ? 'kb' : ''}" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'New student'}</small></div><span class="ck">${ic('check', 18, 2.6)}</span></button>`).join('');
-    if (st.q.trim() && !exact) html += `<button class="sopt" data-add="1"><span class="av" style="background:var(--red);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
+    if (st.q.trim() && !exact) html += `<button class="sopt" data-add="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
     if (!html) html = `<div class="mu" style="padding:12px">Type a name to add your first student.</div>`;
     $('nwlist').innerHTML = html;
     const chosen = S.students.find(s => s.id === st.studentId);
@@ -1084,6 +1114,12 @@ document.addEventListener('click', async e => {
       case 'acct': openMenu(a, [{ icon: 'settings', label: 'Settings', fn: () => { location.hash = '#/settings'; } }, '-', { icon: 'out', label: 'Sign out', fn: signOut }]); return;
       case 'signout': signOut(); return;
       case 'pwchange': passwordDialog(); return;
+      case 'theme': {
+        setTheme(a.dataset.t);
+        document.querySelectorAll('.look').forEach(b => { b.classList.toggle('on', b.dataset.t === a.dataset.t); b.setAttribute('aria-pressed', b.dataset.t === a.dataset.t); });
+        snack(`${THEMES[a.dataset.t]} look on`);
+        return;
+      }
       case 'wsmenu': wsMenu(a); return;
       case 'details': detailsDialog(); return;
       case 'corr': window.open(`/api/submissions/${S.ws.id}/corrections.pdf`, '_blank', 'noopener'); return;
