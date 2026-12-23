@@ -168,7 +168,7 @@ function drawAuthForm(mode, firstRun, note = '') {
   const up = mode === 'signup';
   $('authbox').innerHTML = `
     <h2>${up ? (firstRun ? 'Set up Kumark' : 'Create an account') : 'Welcome back'}</h2>
-    <div class="sub">${up ? (firstRun ? 'Set up your centre.' : 'Each instructor gets their own sign-in.') : esc(note || '')}</div>
+    ${note && !up ? `<div class="sub">${esc(note)}</div>` : ''}
     <div class="seg2 ${up ? 'right' : ''}"><span class="knob"></span><button type="button" class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button type="button" class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>
     <form class="form" id="authform" novalidate>
       ${up && firstRun ? '<label class="field"><span>Centre name</span><input class="inp" name="centre_name" autocomplete="organization" maxlength="80"></label>' : ''}
@@ -865,7 +865,7 @@ function pickStudent(runId) {
   const list = () => {
     const q = st.q.toLowerCase();
     const items = S.students.filter(s => !q || s.name.toLowerCase().includes(q));
-    let html = items.map(s => `<button class="sopt" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'New student'} · writes “${esc(s.write_name || s.name)}”</small></div></button>`).join('');
+    let html = items.map(s => `<button class="sopt" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'New student'}</small></div></button>`).join('');
     if (st.q.trim() && !S.students.some(s => s.name.toLowerCase() === q)) html += `<button class="sopt" data-new="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
     $('pklist').innerHTML = html || '<div class="mu" style="padding:12px">Type a name to add a student.</div>';
   };
@@ -899,10 +899,6 @@ function newStack({ file = null, stackId = null, part = null } = {}) {
   const st = { id: stackId, parts: part ? [part] : [1], files: {}, combined: {}, busy: 0, fixed: !!part };
   const demo = S.settings && S.settings.ai_provider === 'demo';
   const d = openDialog(`<h2 id="dlgTitle">${part ? `Scan part ${part} again` : 'Scan a stack'}</h2>
-    <div class="sub">${part ? 'Scan both passes again.' : `${two ? 'One side per pass' : 'Both sides in one pass'} · <a class="link" href="#/settings" data-act="close">Change</a>`}</div>
-    ${part ? '' : `<ol class="steps"><li>Write the student’s name on the first sheet of each pile, such as “Maya P.”</li>
-      <li>Take out staples and keep piles together.</li>
-      <li>${two ? 'Scan, turn the stack over side to side, then scan again.' : 'Scan both sides.'} Up to 50 sheets per part.</li></ol>`}
     <div id="parts"></div>
     ${part ? '' : `<button class="btn g sm addpart" data-act="addPart">${ic('plus', 15, 2.4)}Add a part</button>`}
     <div class="acts"><span class="grow"></span><button class="btn g" data-act="cancelStack">Cancel</button><button class="btn p" id="kstart" disabled>Read the stack</button></div>`, { wide: true, onClose: () => {
@@ -911,11 +907,11 @@ function newStack({ file = null, stackId = null, part = null } = {}) {
     if (st.id && !st.fixed) post(`/api/stacks/${st.id}/delete`).catch(() => {});  // closed before reading: nothing to keep
   } });
   S.newStack = st;
-  const slots = p => two ? (st.combined[p] ? [[0, 'Both passes', 'One PDF']] : [[1, 'First pass', 'PDF'], [2, 'Second pass', 'Turned over · PDF']]) : [[0, 'Scan', 'PDF']];
+  const slots = p => two ? (st.combined[p] ? [[0, 'Both passes', '']] : [[1, 'First pass', ''], [2, 'Second pass', 'Turned over']]) : [[0, 'Scan', '']];
   const draw = () => {
     $('parts').innerHTML = st.parts.map(p => `<div class="kpart"><div class="kph"><b>${st.parts.length > 1 || st.fixed ? `Part ${p}` : 'Scans'}</b>${two ? `<label class="mini"><input type="checkbox" data-comb="${p}" ${st.combined[p] ? 'checked' : ''}> One file</label>` : ''}${st.parts.length > 1 && !st.fixed ? `<button class="icb sm" data-act="rmPart" data-part="${p}" aria-label="Remove part ${p}">${ic('close', 16)}</button>` : ''}</div>
       <div class="dzs">${slots(p).map(([pass, label, sub]) => { const f = st.files[`${p}:${pass}`]; return `<div class="dz kdz ${f ? 'has' : ''} ${f && f.up ? 'busyz' : ''}" data-part="${p}" data-pass="${pass}" role="button" tabindex="0">
-        <div class="sun"><span>${f && !f.up ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${esc(label)}</b><small>${f ? (f.up ? `Uploading… ${f.pct || 0}%` : `${esc(f.name)} · ${f.pages} pages`) : esc(sub)}</small></div>`; }).join('')}</div></div>`).join('');
+        <div class="sun"><span>${f && !f.up ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${esc(label)}</b>${f || sub ? `<small>${f ? (f.up ? `Uploading… ${f.pct || 0}%` : `${esc(f.name)} · ${f.pages} pages`) : esc(sub)}</small>` : ''}</div>`; }).join('')}</div></div>`).join('');
     const ready = st.id && !st.busy && st.parts.every(p => slots(p).every(([pass]) => st.files[`${p}:${pass}`] && !st.files[`${p}:${pass}`].up));
     $('kstart').disabled = !ready;
     d.querySelectorAll('.kdz').forEach(dz => {
@@ -1032,9 +1028,8 @@ async function pStudent(id) {
   S.student = s;
   const st = s.stats || {};
   render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><h1 class="sm">${esc(s.name)}</h1>
-      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}<span class="mc">Workload <b>${esc(s.workload_label)}</b></span><span class="mc">Written as <b>${esc(s.write_name)}</b></span></div></div>
+      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : ''}<span class="mc">Workload <b>${esc(s.workload_label)}</b></span></div></div>
     <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}One-student upload</button></div></div>
-    ${(s.clashes || []).length ? `<div class="banner">${ic('alert', 20)}<div class="grow"><b>“${esc(s.write_name)}” could also be ${esc(s.clashes.join(' or '))}.</b> Give one of them a longer name to write, such as “${esc(s.name.split(' ')[0])} ${esc((s.name.split(' ').slice(-1)[0] || '').slice(0, 2))}.”, so stacks sort without asking.</div><button class="btn s sm" data-act="editStudent">Edit</button></div>` : ''}
     <div class="prof stagger">
       <div class="card tile red"><small>Next sheet</small><b>${s.level ? esc(s.level) + ' ' + s.next_sheet : '–'}</b>${(s.next_packages || []).length ? `<span class="tsub">Next packages ${esc(s.next_packages.join(', then '))}</span>` : ''}</div>
       <div class="card tile"><small>Worksheets</small><b>${st.worksheets || 0}</b></div>
@@ -1102,19 +1097,19 @@ async function pSettings() {
       <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
         <div class="srow"><div class="l"><b>Scanner</b></div><select class="inp sel" data-k="scanner_mode">${opt('scanner_mode', 'one_side', 'One side per pass')}${opt('scanner_mode', 'both_sides', 'Both sides in one pass')}</select></div>
         <div class="srow"><div class="l"><b>Printing</b></div><select class="inp sel" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div>
-        <div class="srow"><div class="l"><b>Printer setup</b><small>${s.setup_done ? '<span class="ok-t">Done</span>' : 'Not run yet'}</small></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
+        <div class="srow"><div class="l"><b>Printer setup</b></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
       </div></div>
       <div class="sgroup"><h2>Marking</h2><div class="card">
         <div class="srow"><div class="l"><b>Tick correct questions</b></div>${sw('overlay_correct', s.overlay_correct)}</div>
-        <div class="srow stack"><div class="l"><b>Marking rules</b><small>Extra instructions for the AI</small></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
+        <div class="srow stack"><div class="l"><b>Marking rules</b></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
       </div></div>
       <div class="sgroup"><h2>AI</h2><div class="card">
-        <div class="srow"><div class="l"><b>Gemini key</b><small id="testres">${s.gemini_key_set ? `Saved (${esc(s.gemini_key_hint)})` : 'From aistudio.google.com/apikey'}</small></div>
+        <div class="srow"><div class="l"><b>Gemini key</b><small id="testres"></small></div>
           <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button>${s.gemini_key_set ? '<button class="btn g sm" data-act="test">Test</button>' : ''}</div></div>
-        <div class="srow"><div class="l"><b>Demo mode</b><small>No key needed</small></div>${sw('demo', s.ai_provider === 'demo')}</div>
+        <div class="srow"><div class="l"><b>Demo mode</b></div>${sw('demo', s.ai_provider === 'demo')}</div>
       </div></div>
       <div class="sgroup"><h2>Tools</h2><div class="card">
-        <div class="srow"><div class="l"><b>Test stack</b><small>A scrambled stack made from your students</small></div><button class="btn s sm" data-act="testStack">${ic('stack', 16)}Make one</button></div>
+        <div class="srow"><div class="l"><b>Test stack</b></div><button class="btn s sm" data-act="testStack">${ic('stack', 16)}Make one</button></div>
         <div class="srow"><div class="l"><b>Export</b></div><div class="keyrow"><a class="btn s sm" href="/api/export/submissions.csv" download>Worksheets</a><a class="btn s sm" href="/api/export/questions.csv" download>Questions</a></div></div>
       </div></div>
       <div class="ver">Kumark ${esc(s.version)}</div>
@@ -1339,7 +1334,7 @@ function newWorksheet({ studentId = null, file = null } = {}) {
     if (!html) html = `<div class="mu" style="padding:12px">Type a name to add your first student.</div>`;
     $('nwlist').innerHTML = html;
     const chosen = S.students.find(s => s.id === st.studentId);
-    $('nwdz').innerHTML = st.upl ? '' : `<div class="dz ${chosen ? '' : 'off'}" id="dz" role="button" tabindex="${chosen ? 0 : -1}"><div class="sun"><span>${ic('up', 16, 2.8)}</span></div><b>${chosen ? `Drop ${esc(first(chosen.name))}’s worksheet` : 'Choose a student first'}</b><small>PDF, up to 60 MB · or click to browse</small></div>`;
+    $('nwdz').innerHTML = st.upl ? '' : `<div class="dz ${chosen ? '' : 'off'}" id="dz" role="button" tabindex="${chosen ? 0 : -1}"><div class="sun"><span>${ic('up', 16, 2.8)}</span></div><b>${chosen ? `Drop ${esc(first(chosen.name))}’s worksheet` : 'Choose a student first'}</b></div>`;
     wireDz();
   };
   const wireDz = () => {
@@ -1433,129 +1428,59 @@ function upload(file, st) {
 function navFor() { const h = location.hash || '#/'; for (const [rx, , nav] of ROUTES) if (rx.test(h)) return nav; return 'today'; }
 
 const SPLITS = [['Whole', [10]], ['Halves', [5, 5]], ['Thirds', [3, 4, 3]], ['Quarters', [2, 3, 2, 3]], ['Fifths', [2, 2, 2, 2, 2]]];
-/* The workload picker. A workload is a list of set sizes: [20] two whole booklets, [3, 4, 3] a booklet in thirds,
-   [7] seven sheets each time. Booklet workloads are drawn as a bar of sheets with cuts between them. */
-function workloadPicker(el, w, onChange) {
-  const st = { mode: 'handed', n: 1, cuts: new Set(), fixed: 5, keep: null };
-  const cutsFrom = sizes => { const c = new Set(); let t = 0; sizes.slice(0, -1).forEach(x => { t += x; c.add(t); }); return c; };
+/* The workload picker. One booklet can be split anywhere ([3, 4, 3] is a booklet in thirds); more than one
+   booklet is always taken whole ([20] is two booklets per package). */
+function workloadPicker(el, w) {
   const sum = w.reduce((a, b) => a + b, 0);
-  if (!w.length) st.mode = 'handed';
-  else if (sum % 10 === 0) { st.mode = 'booklets'; st.n = sum / 10; st.cuts = cutsFrom(w); }
-  else if (10 % sum === 0) { st.mode = 'booklets'; st.cuts = cutsFrom(Array(10 / sum).fill(w).flat()); }
-  else if (w.every(x => x === w[0])) { st.mode = 'fixed'; st.fixed = w[0]; }
-  else { st.mode = 'fixed'; st.keep = w; st.fixed = w[0]; }
+  const cutsFrom = sizes => { const c = new Set(); let t = 0; sizes.slice(0, -1).forEach(x => { t += x; c.add(t); }); return c; };
+  const st = { n: 1, cuts: new Set() };
+  if (sum === 10) st.cuts = cutsFrom(w);
+  else if (sum && 10 % sum === 0) st.cuts = cutsFrom(Array(10 / sum).fill(w).flat());
+  else if (sum % 10 === 0 && sum > 10) st.n = Math.min(4, sum / 10);
   const value = () => {
-    if (st.mode === 'handed') return [];
-    if (st.mode === 'fixed') return st.keep || [st.fixed];
+    if (st.n > 1) return [st.n * 10];
     const out = []; let last = 0;
-    [...st.cuts].sort((a, b) => a - b).concat(st.n * 10).forEach(c => { out.push(c - last); last = c; });
+    [...st.cuts].sort((a, b) => a - b).concat(10).forEach(c => { out.push(c - last); last = c; });
     return out;
   };
-  const sets = () => { const v = value(), out = []; let a = 1; v.forEach(x => { out.push([a, a + x - 1]); a += x; }); return out; };
   const draw = () => {
-    const seg = [['handed', 'As handed in'], ['booklets', 'Booklets'], ['fixed', 'Fixed count']]
-      .map(([k, l]) => `<button type="button" data-m="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('');
-    let body = '';
-    if (st.mode === 'booklets') {
-      const total = st.n * 10, ss = sets();
-      const pkg = i => ss.findIndex(([a, b]) => i >= a && i <= b);
-      const cells = Array.from({ length: total }, (_, k) => {
-        const i = k + 1, p = pkg(i), [a, b] = ss[p];
-        return `<div class="wc p${p % 2} ${i === a ? 'f' : ''} ${i === b ? 'l' : ''} ${i % 10 === 0 && i < total ? 'bk' : ''}">${st.n <= 2 ? `<span>${i}</span>` : ''}${i < total ? `<button type="button" class="wcut ${st.cuts.has(i) ? 'on' : ''}" data-cut="${i}" aria-label="${st.cuts.has(i) ? 'Join' : 'Split'} after sheet ${i}" title="${st.cuts.has(i) ? 'Join' : 'Split here'}"></button>` : ''}</div>`;
-      }).join('');
-      const same = SPLITS.find(([, v]) => JSON.stringify(Array(st.n).fill(v).flat()) === JSON.stringify(value()));
-      body = `<div class="wtop"><div class="counter"><button type="button" data-n="-1" ${st.n <= 1 ? 'disabled' : ''} aria-label="Fewer booklets">−</button><b>${st.n} booklet${st.n > 1 ? 's' : ''}</b><button type="button" data-n="1" ${st.n >= 4 ? 'disabled' : ''} aria-label="More booklets">+</button></div>
-        <div class="chipset">${SPLITS.map(([l]) => `<button type="button" class="chipb ${same && same[0] === l ? 'on' : ''}" data-split="${l}">${st.n > 1 && l !== 'Whole' ? `Each in ${l.toLowerCase()}` : l}</button>`).join('')}</div></div>
-        <div class="wbar" style="grid-template-columns:repeat(${total},minmax(0,1fr))">${cells}</div>
-        ${st.n > 1 ? `<div class="wbk" style="grid-template-columns:repeat(${st.n},1fr)">${Array.from({ length: st.n }, (_, i) => `<span>Booklet ${i + 1}</span>`).join('')}</div>` : ''}`;
-    } else if (st.mode === 'fixed') {
-      body = `<div class="wtop"><div class="counter"><button type="button" data-f="-1" ${st.fixed <= 1 && !st.keep ? 'disabled' : ''} aria-label="Fewer sheets">−</button><b>${st.keep ? esc(st.keep.join(' + ')) : st.fixed} sheet${!st.keep && st.fixed === 1 ? '' : 's'}</b><button type="button" data-f="1" ${st.fixed >= 40 && !st.keep ? 'disabled' : ''} aria-label="More sheets">+</button></div></div>`;
+    const v = value();
+    let bar;
+    if (st.n > 1) bar = `<div class="wbar whole" style="grid-template-columns:repeat(${st.n},minmax(0,1fr))">${Array.from({ length: st.n }, (_, i) => `<div class="wc">Booklet ${i + 1}</div>`).join('')}</div>`;
+    else {
+      const ss = []; let a = 1; v.forEach(x => { ss.push([a, a + x - 1]); a += x; });
+      bar = `<div class="wbar" style="grid-template-columns:repeat(10,minmax(0,1fr))">${Array.from({ length: 10 }, (_, k) => {
+        const i = k + 1, p = ss.findIndex(([x, y]) => i >= x && i <= y), [x, y] = ss[p];
+        return `<div class="wc p${p % 2} ${i === x ? 'f' : ''} ${i === y ? 'l' : ''}">${i}${i < 10 ? `<button type="button" class="wcut ${st.cuts.has(i) ? 'on' : ''}" data-cut="${i}" aria-label="${st.cuts.has(i) ? 'Join' : 'Split'} after sheet ${i}"></button>` : ''}</div>`;
+      }).join('')}</div>`;
     }
-    el.innerHTML = `<div class="segs">${seg}</div>${body}`;
-    onChange(value());
+    const chips = st.n > 1 ? '' : `<div class="wchips">${SPLITS.map(([l, sp]) => `<button type="button" class="chipb ${JSON.stringify(sp) === JSON.stringify(v) ? 'on' : ''}" data-split="${l}">${l}</button>`).join('')}</div>`;
+    el.innerHTML = `<div class="wtop"><div class="counter"><button type="button" data-n="-1" ${st.n <= 1 ? 'disabled' : ''} aria-label="Fewer booklets">−</button><b>${st.n} booklet${st.n > 1 ? 's' : ''}</b><button type="button" data-n="1" ${st.n >= 4 ? 'disabled' : ''} aria-label="More booklets">+</button></div>${chips}</div>${bar}`;
   };
   el.addEventListener('click', e => {
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.m) { st.mode = t.dataset.m; st.keep = null; }
-    else if (t.dataset.n) {
-      st.n = Math.max(1, Math.min(4, st.n + +t.dataset.n));
-      st.cuts = new Set([...st.cuts].filter(c => c < st.n * 10));
-      const per = [...st.cuts].filter(c => c < 10);  // a new booklet copies the first one's splits
-      st.cuts = new Set(Array.from({ length: st.n }, (_, b) => per.map(c => c + b * 10)).flat().concat([...st.cuts].filter(c => c % 10 === 0)));
-    }
+    if (t.dataset.n) st.n = Math.max(1, Math.min(4, st.n + +t.dataset.n));
     else if (t.dataset.cut) { const c = +t.dataset.cut; st.cuts.has(c) ? st.cuts.delete(c) : st.cuts.add(c); }
-    else if (t.dataset.split) { const v = SPLITS.find(([l]) => l === t.dataset.split)[1]; st.cuts = cutsFrom(Array(st.n).fill(v).flat()); }
-    else if (t.dataset.f) { if (st.keep) { st.fixed = st.keep[0]; st.keep = null; } st.fixed = Math.max(1, Math.min(40, st.fixed + +t.dataset.f)); }
+    else if (t.dataset.split) st.cuts = cutsFrom(SPLITS.find(([l]) => l === t.dataset.split)[1]);
     else return;
     draw();
   });
   draw();
   return { value };
 }
-function describeWorkload(w) {
-  if (!w.length) return 'One package for everything handed in together.';
-  const sum = w.reduce((a, b) => a + b, 0);
-  if (sum % 10 && 10 % sum) return w.length === 1 ? `${w[0]} sheet${w[0] === 1 ? '' : 's'} per package, counting on from the last one.` : `Packages of ${w.join(', then ')} sheets, counting on.`;
-  if (sum === 1) return 'Every sheet is its own package.';
-  const per = sum % 10 === 0 ? w : Array(10 / sum).fill(w).flat(), ss = [];
-  let a = 1; per.forEach(x => { ss.push(a === a + x - 1 ? `${a}` : `${a}–${a + x - 1}`); a += x; });
-  if (per.length === 1) return `${sum / 10 > 1 ? `${sum / 10} booklets` : 'A whole booklet'} per package.`;
-  return `${sum < 10 ? 'Follows each booklet' : `${per.length} packages`}: sheets ${ss.join(', ')}.`;
-}
-function previewWorkload(w, level, next) {
-  // mirrors station/workloads.py preview()
-  if (!w || !w.length || !level || !next) return [];
-  const LV = ['7A', '6A', '5A', '4A', '3A', '2A', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
-  const total = w.reduce((a, b) => a + b, 0), tied = 10 % total === 0;
-  let lv = level.toUpperCase(), n = +next, i = 0;
-  const out = [];
-  for (let k = 0; k < 2; k++) {
-    let a, b;
-    if (tied) {
-      const off = (n - 1) % total, start = n - off;
-      let cum = 0;
-      for (const size of w) { if (off >= cum && off < cum + size) { a = Math.max(start + cum, n); b = start + cum + size - 1; break; } cum += size; }
-    } else { a = n; b = n + w[i % w.length] - 1; i++; }
-    b = Math.min(b, 200);
-    out.push(a === b ? `${lv} ${a}` : `${lv} ${a}–${b}`);
-    if (b >= 200 && LV.indexOf(lv) >= 0 && LV.indexOf(lv) < LV.length - 1) { lv = LV[LV.indexOf(lv) + 1]; n = 1; } else n = b + 1;
-  }
-  return out;
-}
 function studentDialog(s = null) {
   const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2>
     <form class="form" id="sform">
-      <div class="two"><label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
-        <label class="field"><span>Written on the stack as</span><input class="inp" name="short_name" value="${esc(s ? s.short_name || '' : '')}" maxlength="30"></label></div>
-      <small class="hint" id="shint"></small>
+      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
       <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3"></label>
         <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" inputmode="numeric"></label></div>
-      <div class="field"><span>Workload</span><div id="wpick"></div><small class="hint" id="whint"></small></div>
+      <div class="field"><span>Workload</span><div id="wpick"></div></div>
       <div class="ferr" id="serr"></div>
-      <div class="acts" style="margin-top:4px">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
+      <div class="acts">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
     </form>`, { wide: true });
   const f = d.querySelector('#sform');
-  let w = s ? (s.workload || []) : [];
-  const hint = () => {
-    const pv = previewWorkload(w, f.level.value.trim(), f.next_sheet.value.trim());
-    $('whint').textContent = describeWorkload(w) + (pv.length ? ` Next: ${pv.join(', then ')}.` : '');
-  };
-  const picker = workloadPicker($('wpick'), w, v => { w = v; if ($('whint')) hint(); });
-  const nameHint = debounce(async () => {
-    const name = f.name.value.trim();
-    if (!name) { $('shint').textContent = ''; return; }
-    const short = f.short_name.value.trim();
-    const t = name.split(/\s+/);
-    const shown = short || (t.length > 1 ? `${t[0]} ${t[t.length - 1][0]}.` : t[0]);
-    try {
-      const r = await post('/api/students/check-name', { name, short_name: short, id: s ? s.id : null });
-      $('shint').innerHTML = r.clashes.length ? `<span class="bad">“${esc(shown)}” could also be ${esc(r.clashes.join(' or '))}. Write more of the name.</span>` : `Write “${esc(shown)}” or any close form of the name.`;
-    } catch (e) { /* hint only */ }
-  }, 250);
-  ['input', 'change'].forEach(ev => { f.level.addEventListener(ev, hint); f.next_sheet.addEventListener(ev, hint); });
-  f.name.addEventListener('input', nameHint); f.short_name.addEventListener('input', nameHint);
-  hint(); nameHint();
+  const picker = workloadPicker($('wpick'), s ? (s.workload || []) : [10]);
   f.onsubmit = async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
@@ -1581,7 +1506,7 @@ function confirmDialog(title, text, label, fn) {
 }
 function detailsDialog() {
   const s = S.ws;
-  const d = openDialog(`<h2 id="dlgTitle">Worksheet details</h2><div class="sub">Read from the worksheet. Fix anything that’s wrong.</div>
+  const d = openDialog(`<h2 id="dlgTitle">Worksheet details</h2>
     <form class="form" id="dform"><div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s.level || '')}" maxlength="3" placeholder="e.g. C"></label>
       <label class="field"><span>First sheet</span><input class="inp" name="first_sheet" value="${s.first_sheet || ''}" inputmode="numeric"></label></div>
       <div class="two"><label class="field"><span>Number of sheets</span><input class="inp" name="sheet_count" value="${s.sheet_count || ''}" inputmode="numeric"></label>
@@ -1602,7 +1527,7 @@ function detailsDialog() {
   };
 }
 function passwordDialog() {
-  const d = openDialog(`<h2 id="dlgTitle">Change password</h2><div class="sub">Other browsers signed in to your account will be signed out.</div>
+  const d = openDialog(`<h2 id="dlgTitle">Change password</h2>
     <form class="form" id="pform"><label class="field"><span>Current password</span><input class="inp" type="password" name="current_password" autocomplete="current-password"></label>
       <label class="field"><span>New password</span><input class="inp" type="password" name="new_password" autocomplete="new-password" placeholder="At least 8 characters"></label>
       <div class="ferr" id="perr"></div><div class="acts" style="margin-top:4px"><button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">Change password</button></div></form>`);

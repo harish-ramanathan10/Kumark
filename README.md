@@ -15,15 +15,11 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
 0. The first time you open Kumark, create an instructor account. Each instructor can
    have their own. Kumark keeps you signed in on that computer for 30 days.
-1. **Students and workloads.** Add each student (name, level, next sheet) and pick a
-   **workload**:
-   - **As handed in**: everything a student hands in together is one package.
-   - **Booklets**: any number of whole booklets (1 to 4), or split them any way. Click
-     between two sheets on the booklet bar to split or join there, or use *Halves*,
-     *Thirds*, *Quarters* or *Fifths*. A 3 + 4 + 3 student's packages are always sheets
-     1-3, 4-7 and 8-10 of each booklet.
-   - **Fixed count**: the same number of sheets each time, counting on from where the
-     last package ended.
+1. **Students and workloads.** Add each student (name, level, next sheet) and set their
+   **workload** in booklets. With one booklet, click between two sheets on the booklet bar
+   to split or join there, or pick *Whole*, *Halves*, *Thirds*, *Quarters* or *Fifths*: a
+   *Thirds* student's packages are always sheets 1-3, 4-7 and 8-10. With two to four
+   booklets, each package is that many whole booklets.
 2. **Write the name.** On the first sheet of each student's pile, write their name across
    the top. Any close form works: "Maya P.", "Maya Patel", "maya", "Patel, Maya", "M. Patel"
    or a small misspelling such as "Mya P.". Kumark files the pile under the student whose

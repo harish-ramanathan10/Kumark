@@ -122,7 +122,7 @@ def create(data: dict) -> dict:
         "name": name[:80], "grade": "", "subject": "Math",
         "level": _level(data.get("level")), "next_sheet": _int(data.get("next_sheet"), 1),
         "notes": str(data.get("notes", ""))[:2000], "active": 1, "created_at": time.time(),
-        "short_name": _short(data.get("short_name")), "workload": json.dumps(workloads.parse(data.get("workload"))), "workload_pos": 0,
+        "short_name": _short(data.get("short_name")), "workload": json.dumps(workloads.parse(data["workload"]) if "workload" in data else [10]), "workload_pos": 0,
     })
     return get(sid)
 

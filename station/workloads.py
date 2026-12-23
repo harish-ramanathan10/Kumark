@@ -23,6 +23,7 @@ PRESETS = [
     ([5, 5], "Halves"),
     ([3, 4, 3], "Thirds"),
     ([2, 3, 2, 3], "Quarters"),
+    ([2, 2, 2, 2, 2], "Fifths"),
 ]
 
 

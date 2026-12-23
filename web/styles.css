@@ -768,25 +768,38 @@ html[data-theme=office] {
 .rng input { accent-color: var(--ink); width: 100%; }
 @media (max-width: 720px) { .rngs { grid-template-columns: 1fr; } .tsgrid { grid-template-columns: 1fr 1fr; } .tsgrid .field:first-child { grid-column: 1 / -1; } }
 .segs button { padding: 0 8px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-#wpick { display: grid; gap: 12px; }
-.wtop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
-.counter { display: inline-flex; align-items: center; height: 36px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; }
-.counter button { width: 34px; height: 100%; font-size: 18px; color: var(--ink); }
+#wpick { display: grid; gap: 10px; }
+.wtop { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+.counter { display: inline-flex; align-items: center; height: 44px; border: 1px solid var(--line); border-radius: 10px; background: #fff; overflow: hidden; }
+.counter button { width: 36px; height: 100%; font-size: 19px; line-height: 1; color: var(--ink); transition: background .15s; }
+.counter button:hover:not(:disabled) { background: var(--card2); }
 .counter button:disabled { color: var(--tx3); cursor: default; }
-.counter b { min-width: 92px; text-align: center; font-size: 13.5px; font-variant-numeric: tabular-nums; }
-.wbar { display: grid; height: 40px; user-select: none; }
-.wc { position: relative; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--ink); background: var(--sky); border-right: 1px solid rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
-.wc.p1 { background: #CFE9F8; }
-.wc.f { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
-.wc.l { border-top-right-radius: 8px; border-bottom-right-radius: 8px; margin-right: 4px; border-right: 0; }
-.wc.bk:not(.l) { border-right: 2px solid #fff; }
-.wcut { position: absolute; top: -4px; bottom: -4px; right: -9px; width: 14px; z-index: 2; border-radius: 4px; }
+.counter b { min-width: 82px; text-align: center; font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.wchips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.wchips .chipb { height: 44px; padding: 0 4px; border-radius: 10px; border-width: 1px; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wchips .chipb:hover:not(.on) { border-color: #C9D5DE; color: var(--ink); }
+.wbar { display: grid; height: 44px; user-select: none; }
+.wc { position: relative; display: flex; align-items: center; justify-content: center; font-size: 12.5px; font-weight: 600; color: var(--ink); background: var(--sky); border-right: 1px solid rgba(255,255,255,.65); font-variant-numeric: tabular-nums; transition: background .2s, margin .2s, border-radius .2s; }
+.wc.p1 { background: #D4ECF9; }
+.wc.f { border-top-left-radius: 10px; border-bottom-left-radius: 10px; }
+.wc.l { border-top-right-radius: 10px; border-bottom-right-radius: 10px; margin-right: 6px; border-right: 0; }
+.wcut { position: absolute; top: -4px; bottom: -4px; right: -8px; width: 16px; z-index: 2; border-radius: 6px; cursor: pointer; }
 .wc.l .wcut { right: -11px; }
-.wcut::after { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: transparent; transition: background .12s; }
+.wcut::after { content: ""; position: absolute; left: 7px; top: 10px; bottom: 10px; width: 2px; border-radius: 2px; background: transparent; transition: background .12s; }
 .wcut:hover::after, .wcut:focus-visible::after { background: var(--ink); }
 .wcut.on:hover::after { background: var(--red); }
-.wbk { display: grid; margin-top: -6px; font-size: 11.5px; color: var(--tx3); }
-.wbk span { text-align: center; }
+.wbar.whole .wc { border-radius: 0; font-size: 13px; border-right: 2px solid #fff; }
+.wbar.whole .wc:first-child { border-radius: 10px 0 0 12px; }
+.wbar.whole .wc:last-child { border-radius: 0 10px 10px 0; border-right: 0; }
+.wchips .chipb.on { box-shadow: inset 0 0 0 1px var(--ink); }
+@media (max-width: 560px) {
+  .wtop { grid-template-columns: 1fr; }
+  .counter { justify-self: start; }
+  .wchips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .wchips .chipb { flex: 1 1 28%; height: 40px; }
+  .wc { font-size: 11px; }
+}
 .wc.l:last-child { margin-right: 0; }
 .dialog > h2 + :not(.sub) { margin-top: 18px; }
 @media (max-width: 480px) { .segs button { font-size: 12.5px; padding: 0 4px; } }
+.ferr:empty { display: none; }
