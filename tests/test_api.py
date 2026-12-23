@@ -47,14 +47,20 @@ def test_sign_in_is_required(http):
     for path in ("/api/overview", "/api/settings", "/api/students", "/api/submissions", "/api/review", "/api/export/questions.csv", "/api/pages/1/image.png"):
         assert http(path, expect=401)["signed_out"]
     http("/api/students", {"name": "X"}, expect=401)
-    http("/api/auth/signup", {"name": "Richa", "email": "bad", "password": "password123"}, expect=400)
-    r = http("/api/auth/signup", {"name": "Richa Arora", "email": "richa@example.com", "password": "password123"})
+    http("/api/auth/signup", {"name": "Richa", "email": "bad", "password": "password123", "centre_name": "North Centre"}, expect=400)
+    http("/api/auth/signup", {"name": "Richa Arora", "email": "richa@example.com", "password": "password123"}, expect=400)  # first account names the centre
+    r = http("/api/auth/signup", {"name": "Richa Arora", "email": "richa@example.com", "password": "password123", "centre_name": "North Centre"})
+    assert http("/api/auth/status")["centre_name"] == "North Centre"
     assert r["signed_in"] and r["account"]["initials"] == "RA"
     cookie = next(c for c in http.jar if c.name == "kumark_session")
     assert cookie.expires and cookie.expires - time.time() > 29 * 86400  # stays signed in
     assert http("/api/overview")["worksheets"] == 0
     assert http("/api/account")["email"] == "richa@example.com"
     assert http("/api/auth/status")["signed_in"]
+    # later instructors don't need to name the centre
+    http("/api/auth/signout", {})
+    http("/api/auth/signup", {"name": "Second Instructor", "email": "two@example.com", "password": "password456"})
+    assert http("/api/auth/status")["centre_name"] == "North Centre"
     http("/api/auth/signout", {})
     http("/api/overview", expect=401)
     http("/api/auth/signin", {"email": "richa@example.com", "password": "nope"}, expect=400)
@@ -65,7 +71,7 @@ def test_sign_in_is_required(http):
 
 
 def test_every_endpoint(http):
-    http("/api/auth/signup", {"name": "Richa Arora", "email": "richa@example.com", "password": "password123"})
+    http("/api/auth/signup", {"name": "Richa Arora", "email": "richa@example.com", "password": "password123", "centre_name": "North Centre"})
     # static app
     html, _ = http("/")
     assert b'id="root"' in html

@@ -43,7 +43,7 @@ _load_env_file()
 
 @dataclass
 class Settings:
-    centre_name: str = "Kumon Centre"
+    centre_name: str = ""  # set when the first account is created
     tutor_name: str = ""
     # "gemini" grades with Google Gemini. "demo" only grades Kumark's own
     # sample worksheets (so the app can be tried without a key).

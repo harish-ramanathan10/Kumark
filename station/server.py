@@ -57,10 +57,16 @@ def api_auth_status(req):
 @route("POST", "/api/auth/signup")
 def api_auth_signup(req):
     b = req.json()
+    first_account = not auth.has_accounts()
+    centre = str(b.get("centre_name") or "").strip()[:80]
+    if first_account and not centre:
+        raise ApiError("Enter your centre's name")
     try:
         acc = auth.create_account(b.get("name", ""), b.get("email", ""), b.get("password", ""))
     except auth.AuthError as e:
         raise ApiError(str(e))
+    if first_account:
+        config.update_settings({"centre_name": centre})
     req.set_session(auth.start_session(acc["id"]))
     return {"signed_in": True, "account": auth.public(acc)}
 
@@ -277,7 +283,7 @@ def api_sample(req):
     level = ai.clean_level(qy.get("level", "C")) or "C"
     first = int(qy["first"]) if qy.get("first", "").isdigit() else 131
     count = max(1, min(4, int(qy["count"]) if qy.get("count", "").isdigit() else 1))
-    pdf = samples.make_pdf(qy.get("name", "Maya P.")[:40], level, first, count, seed=int(time.time()))
+    pdf = samples.make_pdf(qy.get("name", "Sample Student")[:40], level, first, count, seed=int(time.time()))
     return Raw(pdf, "application/pdf", f"kumark_sample_{level}{first}.pdf", download=True)
 
 

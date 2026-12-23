@@ -117,7 +117,7 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
                  "topic": "Division with remainders", "grade_table": grade_table, "questions": questions}
 
 
-def make_pdf(name: str = "Maya P.", level: str = "C", first: int = 131, count: int = 2, seed: int | None = None) -> bytes:
+def make_pdf(name: str = "Sample Student", level: str = "C", first: int = 131, count: int = 2, seed: int | None = None) -> bytes:
     rng = random.Random(seed if seed is not None else f"{name}{level}{first}")
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=letter)

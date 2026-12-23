@@ -142,11 +142,12 @@ function drawAuthForm(mode, firstRun, note = '') {
   const up = mode === 'signup';
   $('authbox').innerHTML = `
     <h2>${up ? (firstRun ? 'Set up Kumark' : 'Create an account') : 'Welcome back'}</h2>
-    <div class="sub">${up ? (firstRun ? 'Create the first instructor account for this centre.' : 'Each instructor gets their own sign-in.') : esc(note || 'Sign in to keep marking.')}</div>
+    <div class="sub">${up ? (firstRun ? 'Name your centre and create the first instructor account.' : 'Each instructor at your centre gets their own sign-in.') : esc(note || 'Sign in to keep marking.')}</div>
     <div class="seg2 ${up ? 'right' : ''}"><span class="knob"></span><button type="button" class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button type="button" class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>
     <form class="form" id="authform" novalidate>
-      ${up ? '<label class="field"><span>Your name</span><input class="inp" name="name" autocomplete="name" placeholder="Richa Arora" maxlength="60"></label>' : ''}
-      <label class="field"><span>Email</span><input class="inp" name="email" type="email" autocomplete="${up ? 'email' : 'username'}" placeholder="you@example.com"></label>
+      ${up && firstRun ? '<label class="field"><span>Centre name</span><input class="inp" name="centre_name" autocomplete="organization" maxlength="80"></label>' : ''}
+      ${up ? '<label class="field"><span>Your name</span><input class="inp" name="name" autocomplete="name" maxlength="60"></label>' : ''}
+      <label class="field"><span>Email</span><input class="inp" name="email" type="email" autocomplete="${up ? 'email' : 'username'}"></label>
       <label class="field"><span>Password</span><div class="pw"><input class="inp" name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${up ? 'At least 8 characters' : ''}"><button type="button" data-act="pw" aria-label="Show password">${ic('eye', 18)}</button></div></label>
       <div class="ferr" id="autherr"></div>
       <button class="btn p" type="submit">${up ? 'Create account' : 'Sign in'}</button>
@@ -166,6 +167,7 @@ function drawAuthForm(mode, firstRun, note = '') {
     const data = Object.fromEntries(new FormData(form));
     form.querySelectorAll('.inp').forEach(i => i.classList.remove('err'));
     const bad = (name, msg) => { err.textContent = msg; const i = form[name]; if (i) { i.classList.add('err'); i.focus(); } };
+    if (up && firstRun && !String(data.centre_name || '').trim()) return bad('centre_name', 'Enter your centre’s name');
     if (up && !String(data.name || '').trim()) return bad('name', 'Enter your name');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(data.email || '').trim())) return bad('email', 'Enter a valid email address');
     if (up && String(data.password || '').length < 8) return bad('password', 'Use a password of at least 8 characters');
@@ -215,7 +217,7 @@ function drawSide(active) {
     <div class="slab"><span>Students</span><a href="#/students">All</a></div>
     <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? 'Next ' + esc(nextOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
     <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
-      <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc(S.ov && S.ov.settings ? S.ov.settings.centre_name : S.centre || '')}</small></div></button></div>`;
+      <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc((S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || (S.me ? S.me.email : ''))}</small></div></button></div>`;
   if (side._h !== html) { side.innerHTML = html; side._h = html; }
 }
 
@@ -268,7 +270,7 @@ async function pToday() {
   drawSide('today');
   const d = new Date();
   render(`
-    <div class="phead"><div class="t"><div class="eyebrow">${esc(d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))} · ${esc(S.settings.centre_name || '')}</div><h1>${esc(d.toLocaleDateString(undefined, { weekday: 'long' }))}</h1></div>
+    <div class="phead"><div class="t"><div class="eyebrow">${esc([d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }), S.settings.centre_name].filter(Boolean).join(' · '))}</div><h1>${esc(d.toLocaleDateString(undefined, { weekday: 'long' }))}</h1></div>
       <div class="r"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span><kbd>Ctrl K</kbd></button></div></div>
     <div class="grid stagger">
       <div class="card tray" data-act="new" role="button" tabindex="0" aria-label="New worksheet"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
@@ -736,7 +738,7 @@ async function pSettings() {
         <div class="srow"><div class="l"><b>Demo mode</b><small>Grade Kumark’s sample worksheets without a key</small></div>${sw('demo', s.ai_provider === 'demo')}</div>
       </div></div>
       <div class="sgroup"><h2>Centre</h2><div class="card">
-        <div class="srow"><div class="l"><b>Centre name</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80"></div>
+        <div class="srow"><div class="l"><b>Centre name</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80" placeholder="Your centre’s name"></div>
         <div class="srow"><div class="l"><b>Minutes to mark a page by hand</b><small>From your time study; used for “time saved”</small></div><input class="inp" data-k="manual_minutes_per_page" type="number" min="0.2" max="20" step="0.1" value="${s.manual_minutes_per_page}" style="max-width:110px"></div>
       </div></div>
       <div class="sgroup"><h2>Data</h2><div class="card">
@@ -912,7 +914,7 @@ function navFor() { const h = location.hash || '#/'; for (const [rx, , nav] of R
 function studentDialog(s = null) {
   const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2><div class="sub">${s ? 'Level and next sheet update automatically after each worksheet. Change them here if you mark by hand.' : 'Use first name and last initial. Level and sheet are read from the first worksheet.'}</div>
     <form class="form" id="sform">
-      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" placeholder="Maya P." maxlength="80" required></label>
+      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" placeholder="First name and last initial" maxlength="80" required></label>
       <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" placeholder="Optional, e.g. C" maxlength="3"></label>
         <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" placeholder="Optional" inputmode="numeric"></label></div>
       <label class="field"><span>Grade</span><input class="inp" name="grade" value="${esc(s ? s.grade : '')}" placeholder="Optional" maxlength="40"></label>
