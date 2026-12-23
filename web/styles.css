@@ -826,4 +826,6 @@ html[data-theme=erp] {
   [data-theme=erp] .auth { grid-template-columns: 1fr; }
   [data-theme=erp] .auth .art h1 { font-size: 30px; }
   [data-theme=erp] .whead { display: none; }
+  [data-theme=erp] .wr { height: auto; padding: 12px 16px; }
+  [data-theme=erp] .chips i { width: 9px; }
 }
