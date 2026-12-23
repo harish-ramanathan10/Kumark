@@ -7,12 +7,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 
 @pytest.fixture()
-def station(tmp_path):
-    from station import config, db, pipeline
+def kumark(tmp_path):
+    from station import config, db
     db.close()
     config.reset_for_tests(tmp_path / "data")
     config.ensure_dirs()
-    config.update_settings({"device_mode": "simulated", "ai_provider": "simulated", "demo_mode": False})
-    pipeline.clear_cache()
+    config.update_settings({"ai_provider": "demo"})
     yield config
     db.close()
+
+
+def wait_for(sid, timeout=120):
+    import time
+    from station import submissions
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        s = submissions.get(sid)
+        if not s["running"] and s["status"] not in ("uploaded", "grading"):
+            return s
+        time.sleep(0.2)
+    raise AssertionError("grading timed out")

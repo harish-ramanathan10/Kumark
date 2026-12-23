@@ -1,4 +1,4 @@
-"""Student records (first name + last initial only, by design)."""
+"""Students and their progress."""
 from __future__ import annotations
 
 import time
@@ -6,16 +6,20 @@ import time
 from . import db
 
 
-def list_all(include_inactive: bool = False) -> list[dict]:
-    rows = db.q("SELECT * FROM student" + ("" if include_inactive else " WHERE active=1") + " ORDER BY display_name")
+def _pct(score, total):
+    return round(100 * score / total, 1) if total else None
+
+
+def list_all(include_archived: bool = False) -> list[dict]:
+    rows = db.q("SELECT * FROM student" + ("" if include_archived else " WHERE active=1") + " ORDER BY name COLLATE NOCASE")
     for r in rows:
-        r["recent_scores"] = [
-            x["score"] for x in db.q(
-                """SELECT p.score FROM page p JOIN batch b ON b.id=p.batch_id
-                   WHERE b.student_id=? AND p.score IS NOT NULL ORDER BY p.id DESC LIMIT 7""",
-                (r["id"],),
-            )
-        ][::-1]
+        subs = db.q("""SELECT score, max_score, created_at FROM submission WHERE student_id=? AND status IN ('graded','needs_review','approved')
+                       ORDER BY id DESC LIMIT 8""", (r["id"],))
+        r["trend"] = [_pct(s["score"], s["max_score"]) for s in reversed(subs)]
+        r["last_score"] = r["trend"][-1] if r["trend"] else None
+        r["avg_score"] = round(sum(x for x in r["trend"] if x is not None) / len(r["trend"]), 1) if r["trend"] else None
+        r["worksheets"] = db.one("SELECT COUNT(*) n FROM submission WHERE student_id=?", (r["id"],))["n"]
+        r["last_at"] = subs[0]["created_at"] if subs else None
     return rows
 
 
@@ -23,33 +27,62 @@ def get(student_id: int) -> dict | None:
     s = db.one("SELECT * FROM student WHERE id=?", (student_id,))
     if not s:
         return None
-    s["sheets"] = db.q(
-        """SELECT p.id page_id, p.sheet_id, p.side, p.score, b.id batch_id, b.finished_at
-           FROM page p JOIN batch b ON b.id=p.batch_id
-           WHERE b.student_id=? AND p.score IS NOT NULL ORDER BY p.id DESC LIMIT 40""",
-        (student_id,),
-    )
-    s["often_wrong"] = db.q(
-        """SELECT p.sheet_id, a.question_no, a.read_text, a.key_text FROM answer a
-           JOIN page p ON p.id=a.page_id JOIN batch b ON b.id=p.batch_id
-           WHERE b.student_id=? AND a.verdict='wrong' ORDER BY a.id DESC LIMIT 12""",
-        (student_id,),
-    )
+    subs = db.q("""SELECT id, level, first_sheet, sheet_count, page_count, status, score, max_score, created_at, filename
+                   FROM submission WHERE student_id=? ORDER BY id DESC""", (student_id,))
+    for x in subs:
+        x["pct"] = _pct(x["score"], x["max_score"])
+    s["submissions"] = subs
+    done = [x for x in subs if x["status"] in ("graded", "needs_review", "approved")]
+    s["trend"] = [{"id": x["id"], "pct": x["pct"], "at": x["created_at"], "label": f"{x['level']} {x['first_sheet'] or ''}".strip()} for x in reversed(done[:20])]
+    s["skills"] = db.q(
+        """SELECT COALESCE(NULLIF(q.skill,''),'Other') skill, COUNT(*) n, SUM(q.mark) marks
+           FROM question q JOIN submission sb ON sb.id=q.submission_id
+           WHERE sb.student_id=? GROUP BY 1 ORDER BY n DESC LIMIT 12""", (student_id,))
+    for k in s["skills"]:
+        k["pct"] = _pct(k["marks"], k["n"])
+    s["recent_mistakes"] = db.q(
+        """SELECT q.number, q.question_text, q.student_answer, q.correct_answer, q.mark, q.skill, p.sheet_label, q.submission_id
+           FROM question q JOIN page p ON p.id=q.page_id JOIN submission sb ON sb.id=q.submission_id
+           WHERE sb.student_id=? AND q.mark<1 ORDER BY q.id DESC LIMIT 10""", (student_id,))
+    tot = db.one("""SELECT COUNT(*) n, COALESCE(SUM(page_count),0) pages FROM submission WHERE student_id=?""", (student_id,))
+    s["stats"] = {"worksheets": tot["n"], "pages": tot["pages"],
+                  "avg": round(sum(x["pct"] for x in done if x["pct"] is not None) / len(done), 1) if done else None,
+                  "best": max((x["pct"] for x in done if x["pct"] is not None), default=None)}
     return s
 
 
-def create(display_name: str, level: str, next_sheet: int, grade: str = "", subject: str = "Math") -> dict:
-    name = display_name.strip()
+def create(data: dict) -> dict:
+    name = str(data.get("name", "")).strip()
     if not name:
         raise ValueError("Name is required")
-    sid = db.insert("student", {"display_name": name, "grade": grade.strip(), "subject": subject, "level": level.strip().upper(),
-                                "next_sheet": int(next_sheet), "active": 1, "created_at": time.time()})
+    sid = db.insert("student", {
+        "name": name[:80], "grade": str(data.get("grade", "")).strip()[:40], "subject": "Math",
+        "level": str(data.get("level", "A")).strip().upper()[:6] or "A", "next_sheet": int(data.get("next_sheet") or 1),
+        "notes": str(data.get("notes", ""))[:2000], "active": 1, "created_at": time.time(),
+    })
     return get(sid)
 
 
-def update(student_id: int, changes: dict) -> dict | None:
-    allowed = {k: v for k, v in changes.items() if k in ("display_name", "grade", "subject", "level", "next_sheet", "active")}
-    if "level" in allowed:
-        allowed["level"] = str(allowed["level"]).upper()
+def update(student_id: int, data: dict) -> dict | None:
+    allowed = {}
+    for k in ("name", "grade", "level", "next_sheet", "notes", "active"):
+        if k in data:
+            v = data[k]
+            if k == "level":
+                v = str(v).upper()[:6]
+            elif k in ("next_sheet", "active"):
+                v = int(v)
+            else:
+                v = str(v)
+            allowed[k] = v
+    if "name" in allowed and not allowed["name"].strip():
+        raise ValueError("Name is required")
     db.update("student", student_id, allowed)
     return get(student_id)
+
+
+def delete(student_id: int) -> None:
+    from . import submissions
+    for s in db.q("SELECT id FROM submission WHERE student_id=?", (student_id,)):
+        submissions.delete(s["id"])
+    db.run("DELETE FROM student WHERE id=?", (student_id,))

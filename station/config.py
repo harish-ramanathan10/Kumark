@@ -1,34 +1,32 @@
-"""Kumark station settings.
+"""Kumark settings.
 
-Settings live in data/settings.json (editable from the Devices screen).
-Secrets (the Gemini API key) live in a .env file next to this repo's README
-and are never written to settings.json.
+Settings live in data/settings.json (edited on the Settings screen).
+The Gemini API key lives only in the .env file next to README.md.
 """
 from __future__ import annotations
 
 import json
 import os
 import threading
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
+VERSION = "2.0.0"
 
-DIRS = {
-    "scans": DATA / "scans",
-    "crops": DATA / "crops",
-    "prints": DATA / "prints",
-    "templates": DATA / "templates",
-    "keys": DATA / "keys",
-    "calibration": DATA / "calibration",
-    "sim_queue": DATA / "sim_queue",
-}
+
+def dirs() -> dict[str, Path]:
+    return {
+        "uploads": DATA / "uploads",
+        "pages": DATA / "pages",
+        "corrections": DATA / "corrections",
+        "exports": DATA / "exports",
+    }
 
 
 def _load_env_file() -> None:
-    """Minimal .env loader (KEY=value lines), so no extra package is needed."""
     env_path = ROOT / ".env"
     if not env_path.exists():
         return
@@ -37,8 +35,7 @@ def _load_env_file() -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        key, value = key.strip(), value.strip().strip('"').strip("'")
-        os.environ.setdefault(key, value)
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
 
 
 _load_env_file()
@@ -46,45 +43,35 @@ _load_env_file()
 
 @dataclass
 class Settings:
-    centre_name: str = "Clarkson Centre"
-    # "real" uses NAPS2 + SumatraPDF on Windows; "simulated" fakes both so the
-    # whole flow can be tried without the printer.
-    device_mode: str = "simulated"
-    printer_name: str = "Brother DCP-L2550DW series"
-    scanner_driver: str = "wia"  # wia or twain
-    scanner_device: str = "DCP-L2550DW"  # partial name match for NAPS2
-    naps2_path: str = r"C:\Program Files\NAPS2\NAPS2.Console.exe"
-    sumatra_path: str = r"C:\Program Files\SumatraPDF\SumatraPDF.exe"
-    scan_dpi: int = 300
-    scan_mode: str = "gray"
-    duplex_print: bool = True
-    duplex_edge: str = "duplexlong"  # duplexlong or duplexshort
-    # How the stack sits in the paper tray relative to scan order. Set by the
-    # week-1 paper-handling test; "same" keeps scan order, "reverse" flips it.
-    print_stack_order: str = "same"
-    # AI reading: "gemini", "simulated" (only for simulated sheets) or "none"
-    ai_provider: str = "simulated"
+    centre_name: str = "Kumon Centre"
+    tutor_name: str = ""
+    # "gemini" grades with Google Gemini. "demo" only grades Kumark's own
+    # sample worksheets (so the app can be tried without a key).
+    ai_provider: str = "gemini"
     gemini_model: str = "gemini-2.5-flash"
-    review_threshold: float = 0.85
-    demo_mode: bool = False  # use cached AI readings only (works offline)
-    mark_color_black: bool = True
-    # Minutes a tutor spends marking one sheet side by hand (from the time study);
-    # 0 means not measured yet.
-    manual_minutes_per_sheet: float = 0.0
+    review_threshold: float = 0.8  # questions the AI is less sure about go to Review
+    page_dpi: int = 150
+    extra_instructions: str = ""  # added to the grading prompt (centre rules)
+    corrections_worked_solutions: bool = True
+    corrections_include_pages: bool = True
+    manual_minutes_per_page: float = 2.0  # time study baseline for "time saved"
 
     @property
     def gemini_api_key(self) -> str:
         return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
-_lock = threading.Lock()
+_lock = threading.RLock()
 _settings: Settings | None = None
-SETTINGS_FILE = DATA / "settings.json"
+
+
+def settings_file() -> Path:
+    return DATA / "settings.json"
 
 
 def ensure_dirs() -> None:
     DATA.mkdir(parents=True, exist_ok=True)
-    for d in DIRS.values():
+    for d in dirs().values():
         d.mkdir(parents=True, exist_ok=True)
 
 
@@ -94,9 +81,9 @@ def get_settings() -> Settings:
         if _settings is None:
             ensure_dirs()
             s = Settings()
-            if SETTINGS_FILE.exists():
+            if settings_file().exists():
                 try:
-                    saved = json.loads(SETTINGS_FILE.read_text(encoding="utf-8"))
+                    saved = json.loads(settings_file().read_text(encoding="utf-8"))
                     names = {f.name for f in fields(Settings)}
                     for k, v in saved.items():
                         if k in names:
@@ -109,37 +96,46 @@ def get_settings() -> Settings:
 
 def update_settings(changes: dict) -> Settings:
     s = get_settings()
-    names = {f.name: f for f in fields(Settings)}
+    types = {f.name: type(getattr(s, f.name)) for f in fields(Settings)}
     with _lock:
         for k, v in changes.items():
-            if k not in names:
+            if k not in types:
                 continue
-            current = getattr(s, k)
-            if isinstance(current, bool):
-                v = bool(v)
-            elif isinstance(current, int):
-                v = int(v)
-            elif isinstance(current, float):
+            t = types[k]
+            if t is bool:
+                v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
+            elif t is float:
                 v = float(v)
+            elif t is int:
+                v = int(v)
             else:
                 v = str(v)
             setattr(s, k, v)
-        SETTINGS_FILE.write_text(json.dumps(asdict(s), indent=2), encoding="utf-8")
+        settings_file().write_text(json.dumps(asdict(s), indent=2), encoding="utf-8")
     return s
+
+
+def save_api_key(key: str) -> None:
+    env = ROOT / ".env"
+    lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
+    lines = [l for l in lines if not l.strip().startswith("GEMINI_API_KEY=")]
+    if key:
+        lines.append(f"GEMINI_API_KEY={key}")
+    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    os.environ["GEMINI_API_KEY"] = key
 
 
 def public_settings() -> dict:
     s = get_settings()
     d = asdict(s)
-    d["gemini_key_set"] = bool(s.gemini_api_key)
+    k = s.gemini_api_key
+    d["gemini_key_set"] = bool(k)
+    d["gemini_key_hint"] = f"…{k[-4:]}" if len(k) > 8 else ""
+    d["version"] = VERSION
     return d
 
 
 def reset_for_tests(data_dir: Path) -> None:
-    """Point the station at a fresh data folder (used by tests)."""
-    global DATA, SETTINGS_FILE, _settings
+    global DATA, _settings
     DATA = data_dir
-    SETTINGS_FILE = DATA / "settings.json"
-    for k in list(DIRS):
-        DIRS[k] = DATA / DIRS[k].name
     _settings = None

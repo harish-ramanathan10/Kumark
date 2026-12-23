@@ -1,4 +1,4 @@
-"""SQLite storage for the Kumark station (one file: data/kumark.db)."""
+"""SQLite storage (data/kumark.db)."""
 from __future__ import annotations
 
 import json
@@ -12,87 +12,82 @@ from . import config
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS student (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  display_name TEXT NOT NULL,
+  name TEXT NOT NULL,
   grade TEXT DEFAULT '',
   subject TEXT DEFAULT 'Math',
-  level TEXT NOT NULL,
+  level TEXT NOT NULL DEFAULT 'A',
   next_sheet INTEGER NOT NULL DEFAULT 1,
+  notes TEXT DEFAULT '',
   active INTEGER NOT NULL DEFAULT 1,
   created_at REAL NOT NULL
 );
-CREATE TABLE IF NOT EXISTS batch (
+CREATE TABLE IF NOT EXISTS submission (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  student_id INTEGER NOT NULL REFERENCES student(id),
-  level TEXT NOT NULL,
-  first_sheet INTEGER NOT NULL,
-  count INTEGER NOT NULL,
-  sides INTEGER NOT NULL DEFAULT 2,
-  status TEXT NOT NULL DEFAULT 'setup',
-  message TEXT DEFAULT '',
+  student_id INTEGER NOT NULL REFERENCES student(id) ON DELETE CASCADE,
+  level TEXT DEFAULT '',
+  first_sheet INTEGER,
+  sheet_count INTEGER,
+  filename TEXT DEFAULT '',
+  pdf_path TEXT NOT NULL,
+  page_count INTEGER DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'uploaded',
   progress REAL DEFAULT 0,
+  message TEXT DEFAULT '',
   error TEXT DEFAULT '',
-  started_at REAL NOT NULL,
-  finished_at REAL
+  score REAL,
+  max_score REAL,
+  summary TEXT DEFAULT '{}',
+  model TEXT DEFAULT '',
+  sample_truth TEXT DEFAULT '',
+  grading_seconds REAL,
+  tutor_seconds REAL,
+  created_at REAL NOT NULL,
+  graded_at REAL,
+  approved_at REAL
 );
 CREATE TABLE IF NOT EXISTS page (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  batch_id INTEGER NOT NULL REFERENCES batch(id),
-  sheet_id TEXT,
-  side TEXT NOT NULL,
-  scan_path TEXT NOT NULL,
-  scan_index INTEGER NOT NULL,
-  match_score REAL,
-  align_score REAL,
-  homography TEXT,
-  status TEXT NOT NULL DEFAULT 'scanned',
-  score INTEGER
+  submission_id INTEGER NOT NULL REFERENCES submission(id) ON DELETE CASCADE,
+  page_no INTEGER NOT NULL,
+  image_path TEXT NOT NULL,
+  width INTEGER,
+  height INTEGER,
+  sheet_label TEXT DEFAULT '',
+  topic TEXT DEFAULT '',
+  status TEXT DEFAULT 'pending',
+  score REAL,
+  max_score REAL,
+  raw TEXT DEFAULT ''
 );
-CREATE TABLE IF NOT EXISTS answer (
+CREATE TABLE IF NOT EXISTS question (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  page_id INTEGER NOT NULL REFERENCES page(id),
-  question_no INTEGER NOT NULL,
-  crop_path TEXT,
-  ink_ratio REAL,
-  read_text TEXT,
-  confidence REAL,
-  key_text TEXT,
-  verdict TEXT,
-  ai_verdict TEXT,
+  page_id INTEGER NOT NULL REFERENCES page(id) ON DELETE CASCADE,
+  submission_id INTEGER NOT NULL REFERENCES submission(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL,
+  number TEXT NOT NULL,
+  question_text TEXT DEFAULT '',
+  student_answer TEXT DEFAULT '',
+  correct_answer TEXT DEFAULT '',
+  working TEXT DEFAULT '',
+  mark REAL NOT NULL,
+  ai_mark REAL NOT NULL,
+  feedback TEXT DEFAULT '',
+  skill TEXT DEFAULT '',
+  confidence REAL DEFAULT 1,
+  box TEXT DEFAULT '',
   needs_review INTEGER NOT NULL DEFAULT 0,
-  review_reason TEXT DEFAULT '',
-  source TEXT DEFAULT 'ai',
   reviewed_at REAL
-);
-CREATE TABLE IF NOT EXISTS print_job (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  batch_id INTEGER NOT NULL REFERENCES batch(id),
-  pdf_path TEXT NOT NULL,
-  duplex INTEGER NOT NULL,
-  status TEXT NOT NULL,
-  sent_at REAL NOT NULL
 );
 CREATE TABLE IF NOT EXISTS event (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  batch_id INTEGER,
+  submission_id INTEGER,
   type TEXT NOT NULL,
   at REAL NOT NULL,
   meta TEXT DEFAULT '{}'
 );
-CREATE TABLE IF NOT EXISTS ai_cache (
-  crop_hash TEXT PRIMARY KEY,
-  model TEXT,
-  read_text TEXT,
-  confidence REAL,
-  legible INTEGER,
-  created_at REAL NOT NULL
-);
-CREATE TABLE IF NOT EXISTS calibration (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  side TEXT NOT NULL,
-  matrix TEXT NOT NULL,
-  rms_mm REAL,
-  created_at REAL NOT NULL
-);
+CREATE INDEX IF NOT EXISTS ix_sub_student ON submission(student_id);
+CREATE INDEX IF NOT EXISTS ix_q_sub ON question(submission_id);
+CREATE INDEX IF NOT EXISTS ix_page_sub ON page(submission_id);
 """
 
 _local = threading.local()
@@ -138,14 +133,13 @@ def insert(table: str, row: dict[str, Any]) -> int:
 
 
 def update(table: str, row_id: int, changes: dict[str, Any]) -> None:
-    if not changes:
-        return
-    sets = ", ".join(f"{k}=?" for k in changes)
-    run(f"UPDATE {table} SET {sets} WHERE id=?", [*changes.values(), row_id])
+    if changes:
+        sets = ", ".join(f"{k}=?" for k in changes)
+        run(f"UPDATE {table} SET {sets} WHERE id=?", [*changes.values(), row_id])
 
 
-def log_event(batch_id: int | None, type_: str, **meta: Any) -> None:
-    insert("event", {"batch_id": batch_id, "type": type_, "at": time.time(), "meta": json.dumps(meta)})
+def log_event(submission_id: int | None, type_: str, **meta: Any) -> None:
+    insert("event", {"submission_id": submission_id, "type": type_, "at": time.time(), "meta": json.dumps(meta)})
 
 
 def close() -> None:
