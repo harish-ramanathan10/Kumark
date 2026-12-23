@@ -213,19 +213,19 @@ textarea.inp { height: auto; min-height: 92px; padding: 12px 14px; resize: verti
 .tgroup { display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.45); flex: none; transition: background .2s; }
 .tgroup.on { background: rgba(255,255,255,.9); box-shadow: 0 1px 3px rgba(0,0,0,.06); }
 .tg { padding: 0 8px 0 9px; font-weight: 700; font-size: 13.5px; white-space: nowrap; display: flex; align-items: center; gap: 6px; }
-.tg em { font: 900 12.5px var(--head); font-style: normal; color: #fff; background: var(--ind); padding: 2px 7px; border-radius: 7px; }
+.tg em { font: 900 12.5px var(--head); font-style: normal; color: #fff; background: var(--ind); min-width: 24px; text-align: center; padding: 2px 7px; border-radius: 7px; }
 .tg em.top { background: var(--ok); } .tg em.low { background: var(--red); }
 .tgroup .tab { height: 28px; min-width: 30px; padding: 0 9px; border-radius: 8px; justify-content: center; text-transform: lowercase; }
 .tgroup .tab.on { background: var(--ink); color: #fff; box-shadow: none; }
 .gpills { justify-self: end; display: inline-flex; gap: 4px; flex-wrap: nowrap; }
-.gp { font: 900 12.5px var(--head); color: #fff; background: var(--ind); padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
+.gp { font: 900 13px var(--head); color: #fff; background: var(--ind); min-width: 28px; text-align: center; padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
 .gp.top { background: var(--ok); } .gp.low { background: var(--red); } .gp.more { background: var(--card2); color: var(--tx2); }
 .rv .gpills { margin-left: auto; }
 .sgrades { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
-.sg { background: #fff; border-radius: 12px; padding: 8px 12px; min-width: 104px; border-left: 4px solid var(--ind); }
+.sg { background: #fff; border-radius: 12px; padding: 8px 12px; min-width: 92px; border-left: 4px solid var(--ind); }
 .sg.top { border-left-color: var(--ok); } .sg.low { border-left-color: var(--red); }
 .sg small { display: block; font-size: 11.5px; color: var(--tx3); font-weight: 600; }
-.sg b { display: block; font: 900 18px var(--head); letter-spacing: -.3px; }
+.sg b { display: block; font: 900 22px var(--head); letter-spacing: -.3px; }
 .sg span { display: block; font-size: 11.5px; color: var(--tx2); }
 .sheet { position: relative; width: min(600px, calc(100% - 40px)); margin: 0 auto; background: #fff; border-radius: 4px; box-shadow: 0 1px 2px rgba(0,0,0,.08), 0 22px 46px -24px rgba(0,0,0,.45); }
 .sheet img { display: block; width: 100%; height: auto; border-radius: 4px; opacity: 0; transition: opacity .25s; }

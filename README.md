@@ -36,7 +36,8 @@ Each sheet is two pages (front **a** and back **b**). The front prints a grade b
 as `100% | ~90% | ~80% | ~70% | 69%~` with the allowed number of mistakes under each
 grade (or `A ~90% | B ~70% | ...` on older sheets). Kumark reads that box, counts the
 sheet's mistakes across both pages (any question that isn't fully correct), and gives
-the sheet the matching grade, for example **80% (8)**. That grade is shown for the sheet
+the sheet the matching grade, shown as **10, 9, 8, 7 or 6** (or the letter on older
+A/B/C/D sheets), or as the printed **80%** where there's room. That grade is shown for the sheet
 and circled in the grade box on the corrections PDF. If the box can't be read, Kumark
 falls back to 100 / 90 / 80 / 70 / 69%~ by percentage and says so.
 

@@ -62,9 +62,11 @@ const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
 const busy = st => st === 'queued' || st === 'grading';
 const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Approved', ''], failed: ['Failed', 'red'] };
 const stateHtml = st => { const [t, c] = STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
-const gradeText = g => g ? `${String(g.grade).replace(/^~\s*/, '')}${g.points ? ` (${g.points})` : ''}` : '';
+// Short form (10, 9, 8 ... or a letter) where space is tight; the printed label (80%, A) where there's room. Never both.
+const gradeShort = g => !g ? '' : g.points ? String(g.points) : String(g.grade).replace(/^~\s*/, '');
+const gradeLong = g => !g ? '' : String(g.grade).replace(/^~\s*/, '');
 const gradeCls = g => g && g.points === 10 ? 'top' : g && g.points != null && g.points <= 6 ? 'low' : '';
-const gradePills = (gs, max = 3) => `<span class="gpills">${gs.slice(0, max).map(g => `<span class="gp ${gradeCls(g)}" title="${esc(g.label)}: ${g.mistakes} mistake${g.mistakes === 1 ? '' : 's'}">${esc(String(g.grade).replace(/^~\s*/, ''))}</span>`).join('')}${gs.length > max ? `<span class="gp more">+${gs.length - max}</span>` : ''}</span>`;
+const gradePills = (gs, max = 3) => `<span class="gpills">${gs.slice(0, max).map(g => `<span class="gp ${gradeCls(g)}" title="${esc(g.label)}: ${esc(gradeLong(g))}, ${g.mistakes} mistake${g.mistakes === 1 ? '' : 's'}">${esc(gradeShort(g))}</span>`).join('')}${gs.length > max ? `<span class="gp more">+${gs.length - max}</span>` : ''}</span>`;
 const scoreHtml = s => (s.grades || []).length ? gradePills(s.grades)
   : s.max_score ? `<span class="sc ${s.status === 'needs_review' || s.status === 'graded' ? 'red' : ''}">${fm(s.score)}/${fm(s.max_score)}</span>` : '<span class="sc mu">—</span>';
 const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
@@ -461,7 +463,7 @@ function drawTabs() {
     const idx = sh.page_ids.map(id => pages.findIndex(p => p.id === id)).filter(i => i >= 0);
     idx.forEach(i => done.add(i));
     const on = idx.includes(S.pi);
-    parts.push(`<div class="tgroup ${on ? 'on' : ''}"><span class="tg">${esc(sh.label)} <em class="${gradeCls(sh)}">${esc(gradeText(sh))}</em></span>${idx.map(i => `<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(pages[i].side || 'p' + pages[i].page_no)}</button>`).join('')}</div>`);
+    parts.push(`<div class="tgroup ${on ? 'on' : ''}"><span class="tg">${esc(sh.label)} <em class="${gradeCls(sh)}" title="${esc(gradeLong(sh))}">${esc(gradeShort(sh))}</em></span>${idx.map(i => `<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(pages[i].side || 'p' + pages[i].page_no)}</button>`).join('')}</div>`);
   }
   pages.forEach((p, i) => { if (!done.has(i)) parts.push(`<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(p.sheet_label || 'Page ' + p.page_no)}</button>`); });
   el.innerHTML = parts.join('');
@@ -517,14 +519,14 @@ function drawScore(justApproved) {
   const sm = s.summary || {};
   el.innerHTML = `<div class="bigseal ${s.status === 'approved' ? 'done' : ''} ${justApproved ? 'stamped' : ''}" id="seal"><div><b>${fm(s.score)}</b><small>OF ${fm(s.max_score)}</small></div></div>
     <div style="min-width:0"><h2>${esc(sm.headline || (pct(s.score, s.max_score) >= 90 ? 'Strong work' : 'Marked'))}</h2><p>${esc(sm.overall_comment || (sm.error ? 'The AI summary isn’t available right now. The marks are still correct.' : ''))}</p>
-      ${(s.sheets || []).length ? `<div class="sgrades">${s.sheets.map(sh => `<div class="sg ${gradeCls(sh)}"><small>${esc(sh.label)}</small><b>${esc(gradeText(sh))}</b><span>${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}${sh.grade_from_box ? '' : ' · grade box not found'}</span></div>`).join('')}</div>` : ''}</div>`;
+      ${(s.sheets || []).length ? `<div class="sgrades">${s.sheets.map(sh => `<div class="sg ${gradeCls(sh)}"><small>${esc(sh.label)}</small><b>${esc(gradeLong(sh))}</b><span>${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}${sh.grade_from_box ? '' : ' · grade box not found'}</span></div>`).join('')}</div>` : ''}</div>`;
 }
 function drawQuestions() {
   const p = curPage(), el = $('qcard');
   if (!p || !el) return;
   const locked = S.ws.status === 'approved';
   const sh = sheetOf(p.id);
-  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)} on this page${sh ? ` · sheet ${esc(gradeText(sh))}` : ''}</small></div>
+  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)} on this page${sh ? ` · sheet ${esc(gradeLong(sh))}` : ''}</small></div>
     ${p.questions.length ? p.questions.map(q => qrow(q, locked)).join('') : '<div class="empty" style="padding:20px">No questions were found on this page.</div>'}`;
 }
 function qrow(q, locked) {
