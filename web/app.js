@@ -463,7 +463,8 @@ function drawTabs() {
     const idx = sh.page_ids.map(id => pages.findIndex(p => p.id === id)).filter(i => i >= 0);
     idx.forEach(i => done.add(i));
     const on = idx.includes(S.pi);
-    parts.push(`<div class="tgroup ${on ? 'on' : ''}"><span class="tg">${esc(sh.label)} <em class="${gradeCls(sh)}" title="${esc(gradeLong(sh))}">${esc(gradeShort(sh))}</em></span>${idx.map(i => `<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(pages[i].side || 'p' + pages[i].page_no)}</button>`).join('')}</div>`);
+    const pseg = idx.length > 1 ? `<span class="pseg">${idx.map(i => `<button class="${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}" aria-label="Page ${esc(pages[i].side || pages[i].page_no)}">${esc(pages[i].side || pages[i].page_no)}</button>`).join('')}</span>` : '';
+    parts.push(`<div class="tgroup ${on ? 'on' : ''}" data-act="page" data-i="${on ? S.pi : idx[0]}" role="button" tabindex="0" title="${esc(sh.label)}: ${esc(gradeLong(sh))}, ${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}"><span class="tgrade ${gradeCls(sh)}">${esc(gradeShort(sh))}</span><span class="tglab">${esc(sh.label)}</span>${pseg}</div>`);
   }
   pages.forEach((p, i) => { if (!done.has(i)) parts.push(`<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(p.sheet_label || 'Page ' + p.page_no)}</button>`); });
   el.innerHTML = parts.join('');
@@ -1148,7 +1149,7 @@ document.addEventListener('keydown', e => {
   }
   if (!S.me) return;
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('palette').classList.contains('on')) closePalette(); else if (!S.dlg) openPalette(); return; }
-  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-href],.tray')) { e.preventDefault(); e.target.click(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-href],.tray,.tgroup')) { e.preventDefault(); e.target.click(); return; }
   if (typing(e) || S.dlg || $('palette').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newWorksheet(); return; }
   if (/^#\/w\/\d+$/.test(location.hash) && S.ws && !busy(S.ws.status) && S.ws.status !== 'failed') {
