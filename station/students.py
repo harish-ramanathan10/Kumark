@@ -119,7 +119,7 @@ def create(data: dict) -> dict:
     if not name:
         raise ValueError("Name is required")
     sid = db.insert("student", {
-        "name": name[:80], "grade": str(data.get("grade", "")).strip()[:40], "subject": "Math",
+        "name": name[:80], "grade": "", "subject": "Math",
         "level": _level(data.get("level")), "next_sheet": _int(data.get("next_sheet"), 1),
         "notes": str(data.get("notes", ""))[:2000], "active": 1, "created_at": time.time(),
         "short_name": _short(data.get("short_name")), "workload": json.dumps(workloads.parse(data.get("workload"))), "workload_pos": 0,
@@ -129,7 +129,7 @@ def create(data: dict) -> dict:
 
 def update(student_id: int, data: dict) -> dict | None:
     allowed = {}
-    for k in ("name", "grade", "level", "next_sheet", "notes", "active", "short_name", "workload"):
+    for k in ("name", "level", "next_sheet", "notes", "active", "short_name", "workload"):
         if k in data:
             v = data[k]
             if k == "level":

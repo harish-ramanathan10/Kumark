@@ -532,7 +532,6 @@ textarea.inp { height: auto; min-height: 92px; padding: 12px 14px; resize: verti
 /* Both looks share one structure: breadcrumbs, a page title, actions, and
    lists with column headings. Office adds a blue top bar; Modern keeps its
    red side bar and round seals. */
-.topbar { display: none; }
 .back { display: none !important; }
 .crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--tx3); margin-bottom: 10px; flex-wrap: wrap; }
 .crumbs a { color: var(--tx2); font-weight: 600; }
@@ -542,15 +541,6 @@ textarea.inp { height: auto; min-height: 92px; padding: 12px 14px; resize: verti
 .whead:hover { background: none !important; }
 .whead span:last-child { justify-self: end; }
 .approved-chip { height: 46px; padding: 0 16px; border-radius: 999px; background: var(--brand-t); color: var(--brand-d); font-weight: 700; }
-.looks { display: flex; gap: 10px; flex-wrap: wrap; }
-.look { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 8px 6px; border-radius: 14px; border: 2px solid transparent; font-weight: 600; font-size: 13px; color: var(--tx2); transition: border-color .2s, color .2s; }
-.look:hover { color: var(--ink); }
-.look.on { border-color: var(--brand); color: var(--ink); }
-.lk { position: relative; width: 104px; height: 64px; border-radius: 8px; overflow: hidden; background: #F6F7F9; outline: 1px solid var(--line); }
-.lk i { position: absolute; display: block; }
-.lk-modern i:nth-child(1) { left: 0; top: 0; bottom: 0; width: 26px; background: #E5402A; }
-.lk-modern i:nth-child(2) { left: 34px; top: 10px; width: 40px; height: 8px; border-radius: 4px; background: #121418; }
-.lk-modern i:nth-child(3) { left: 34px; top: 26px; right: 8px; bottom: 8px; border-radius: 6px; background: #ECEAE5; }
 
 /* ============================ stacks (both looks) */
 :root { --p0: #2F6FDE; --p1: #0F9D74; --p2: #C2410C; --p3: #7C3AED; --p4: #B45309; --p5: #0E7490; --p6: #BE185D; --p7: #4D7C0F; }
@@ -727,7 +717,6 @@ html[data-theme=office] {
 [data-theme=office] .empty .seal { background: var(--sky); color: var(--ink); }
 [data-theme=office] .sitem .seal.sm { background: var(--ink); color: #fff; }
 [data-theme=office] .sitem.info .seal.sm { background: var(--card2); color: var(--tx2); }
-[data-theme=office] .look.on { border-color: var(--ink); }
 /* overlays */
 [data-theme=office] .dialog { border-radius: 20px; }
 [data-theme=office] .dialog h2 { font-family: var(--head); font-weight: 700; letter-spacing: -.4px; }
@@ -761,6 +750,43 @@ html[data-theme=office] {
 }
 .addpart { margin-top: 10px; }
 .dialog > .field + .field { margin-top: 14px; }
-.lk-office i:nth-child(1) { left: 0; top: 0; bottom: 0; width: 26px; background: #98D2F2; }
-.lk-office i:nth-child(2) { left: 34px; top: 10px; width: 40px; height: 8px; border-radius: 4px; background: #101215; }
-.lk-office i:nth-child(3) { left: 34px; top: 26px; right: 8px; bottom: 8px; border-radius: 6px; background: #fff; outline: 1px solid #E1E8EE; }
+.inp.sel { max-width: 240px; }
+.ver { text-align: center; color: var(--tx3); font-size: 12px; margin: 6px 0 24px; }
+.tsgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.segs { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px; padding: 4px; border-radius: 12px; background: var(--card2); }
+.segs button { height: 36px; border-radius: 9px; font-weight: 600; color: var(--tx2); transition: background .15s, color .15s; }
+.segs button.on { background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(16,18,21,.08); }
+.tune { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 12px; }
+.tune summary { cursor: pointer; font-weight: 600; color: var(--tx2); list-style: none; display: flex; align-items: center; gap: 6px; }
+.tune summary::-webkit-details-marker { display: none; }
+.tune summary::after { content: "›"; transform: rotate(90deg); transition: transform .2s; font-size: 16px; }
+.tune[open] summary::after { transform: rotate(-90deg); }
+.tune .mini { margin: 10px 18px 0 0; }
+.rngs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 22px; margin-top: 12px; }
+.rng { display: grid; grid-template-columns: minmax(0, 1fr) 84px 36px; align-items: center; gap: 10px; font-size: 13px; color: var(--tx2); min-height: 30px; }
+.rng b { text-align: right; color: var(--ink); font-size: 12.5px; }
+.rng input { accent-color: var(--ink); width: 100%; }
+@media (max-width: 720px) { .rngs { grid-template-columns: 1fr; } .tsgrid { grid-template-columns: 1fr 1fr; } .tsgrid .field:first-child { grid-column: 1 / -1; } }
+.segs button { padding: 0 8px; font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#wpick { display: grid; gap: 12px; }
+.wtop { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.counter { display: inline-flex; align-items: center; height: 36px; border: 1.5px solid var(--line); border-radius: 10px; background: #fff; }
+.counter button { width: 34px; height: 100%; font-size: 18px; color: var(--ink); }
+.counter button:disabled { color: var(--tx3); cursor: default; }
+.counter b { min-width: 92px; text-align: center; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.wbar { display: grid; height: 40px; user-select: none; }
+.wc { position: relative; display: flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; color: var(--ink); background: var(--sky); border-right: 1px solid rgba(255,255,255,.7); font-variant-numeric: tabular-nums; }
+.wc.p1 { background: #CFE9F8; }
+.wc.f { border-top-left-radius: 8px; border-bottom-left-radius: 8px; }
+.wc.l { border-top-right-radius: 8px; border-bottom-right-radius: 8px; margin-right: 4px; border-right: 0; }
+.wc.bk:not(.l) { border-right: 2px solid #fff; }
+.wcut { position: absolute; top: -4px; bottom: -4px; right: -9px; width: 14px; z-index: 2; border-radius: 4px; }
+.wc.l .wcut { right: -11px; }
+.wcut::after { content: ""; position: absolute; left: 6px; top: 6px; bottom: 6px; width: 2px; border-radius: 2px; background: transparent; transition: background .12s; }
+.wcut:hover::after, .wcut:focus-visible::after { background: var(--ink); }
+.wcut.on:hover::after { background: var(--red); }
+.wbk { display: grid; margin-top: -6px; font-size: 11.5px; color: var(--tx3); }
+.wbk span { text-align: center; }
+.wc.l:last-child { margin-right: 0; }
+.dialog > h2 + :not(.sub) { margin-top: 18px; }
+@media (max-width: 480px) { .segs button { font-size: 12.5px; padding: 0 4px; } }

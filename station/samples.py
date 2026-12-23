@@ -209,15 +209,25 @@ def stack_pdfs(piles: list[dict], mode: str = "one_side", second_reversed: bool 
     return [(1, pdf_from(up, "Sample stack, first pass")), (2, pdf_from(down, "Sample stack, second pass"))]
 
 
-def demo_stack(mode: str = "one_side", names: list[str] | None = None) -> list[tuple[int, bytes]]:
-    """A small ready-made stack for trying Kumark: three students, names on first sheets."""
-    names = names or ["Maya Patel", "Arjun Singh", "Chloe Nguyen"]
-    piles = [
-        {"name": names[0], "write": _short(names[0]), "level": "C", "first": 131, "count": 3},
-        {"name": names[1], "write": _short(names[1]), "level": "B", "first": 91, "count": 2, "perfect": True},
-        {"name": names[2], "write": _short(names[2]), "level": "C", "first": 66, "count": 2, "upside_down": [67]},
-    ]
-    return stack_pdfs(piles, mode, seed=7)
+def stack_parts(piles: list[dict], mode: str = "one_side", second_reversed: bool = True, second_upside_down: bool = False,
+                seed=0, per_part: int = 50) -> list[tuple[int, int, bytes]]:
+    """Like stack_pdfs, but split into parts of at most `per_part` sheets: [(part, pass, pdf)]."""
+    sheets = stack_sheets(piles, seed)
+    out = []
+    for k in range(0, len(sheets), per_part):
+        chunk, part = sheets[k:k + per_part], k // per_part + 1
+        if mode == "both_sides":
+            out.append((part, 0, pdf_from([f for sh in chunk for f in sh], f"Test stack, part {part}")))
+            continue
+        up = [u for u, _ in chunk]
+        down = [d for _, d in chunk]
+        if second_reversed:
+            down.reverse()
+        if second_upside_down:
+            down = [upside_down(*d) for d in down]
+        out.append((part, 1, pdf_from(up, f"Test stack, part {part}, first pass")))
+        out.append((part, 2, pdf_from(down, f"Test stack, part {part}, second pass")))
+    return out
 
 
 def _short(name: str) -> str:
@@ -245,3 +255,102 @@ def make_pdf(name: str = "Sample Student", level: str = "C", first: int = 131, c
     c.setSubject("kumark-sample:" + json.dumps(truth, separators=(",", ":")))
     c.save()
     return buf.getvalue()
+
+
+# ------------------------------------------------------------------ test stacks
+SCRAMBLE = {  # presets: chance (0-100) of each mix-up
+    "neat": {"shuffle": 0, "turned": 0, "upside": 0, "blank": 0, "missing": 0, "repeat": 0, "no_name": 0, "name_later": 0,
+             "name_forms": 0, "misspell": 0, "own_name": 50},
+    "some": {"shuffle": 10, "turned": 5, "upside": 5, "blank": 10, "missing": 5, "repeat": 5, "no_name": 5, "name_later": 5,
+             "name_forms": 30, "misspell": 5, "own_name": 50},
+    "messy": {"shuffle": 30, "turned": 12, "upside": 12, "blank": 25, "missing": 15, "repeat": 15, "no_name": 15, "name_later": 15,
+              "name_forms": 60, "misspell": 15, "own_name": 50},
+    "chaos": {"shuffle": 60, "turned": 25, "upside": 25, "blank": 40, "missing": 30, "repeat": 25, "no_name": 30, "name_later": 30,
+              "name_forms": 90, "misspell": 30, "own_name": 40},
+}
+
+
+def _misspell(word: str, rng: random.Random) -> str:
+    if len(word) < 4:
+        return word
+    i = rng.randint(1, len(word) - 2)
+    return word[:i] + word[i + 1:] if rng.random() < 0.5 else word[:i] + word[i + 1] + word[i] + word[i + 2:]
+
+
+def written_form(name: str, rng: random.Random, forms: float, misspell: float) -> str:
+    """How an instructor might write a student's name on the first sheet."""
+    t = name.split()
+    first, last = t[0], (t[-1] if len(t) > 1 else "")
+    style = "short"
+    if last and rng.random() < forms:
+        style = rng.choice(["first", "full", "surname_first", "initial", "short"])
+    if rng.random() < misspell:
+        first = _misspell(first, rng)
+    if style == "first" or not last:
+        return first
+    if style == "full":
+        return f"{first} {last}"
+    if style == "surname_first":
+        return f"{last}, {first}"
+    if style == "initial":
+        return f"{first[0]}. {last}"
+    return f"{first} {last[0]}."
+
+
+def test_stack(students: list[dict], opts: dict, mode: str = "one_side") -> tuple[list[tuple[int, int, bytes]], dict]:
+    """A test stack from real students: [(part, pass, pdf)], plus a summary of what was mixed up.
+
+    opts: count (students in the stack), sheets_min, sheets_max, the mix-up
+    chances in SCRAMBLE (0-100), second_reversed, second_upside_down, seed.
+    """
+    rng = random.Random(opts.get("seed") if opts.get("seed") not in (None, "") else random.randrange(10 ** 9))
+    p = {k: max(0, min(100, float(opts.get(k, v)))) / 100 for k, v in SCRAMBLE["some"].items()}
+    count = max(1, min(int(opts.get("count") or 4), len(students), 12))
+    lo = max(1, min(int(opts.get("sheets_min") or 2), 20))
+    hi = max(lo, min(int(opts.get("sheets_max") or 5), 20))
+    chosen = rng.sample(students, count)
+    piles, notes = [], {"students": [], "mixups": 0}
+    for s in chosen:
+        level = s.get("level") or rng.choice(["A", "B", "C", "D"])
+        start = int(s.get("next_sheet") or 1) if s.get("level") else rng.randint(1, 150)
+        n = rng.randint(lo, hi)
+        if rng.random() < p["repeat"]:
+            start = max(1, start - rng.randint(1, min(10, start)))
+        nums = list(range(start, min(start + n, 201)))
+        mix = []
+        if len(nums) > 2 and rng.random() < p["missing"]:
+            nums.pop(rng.randint(1, len(nums) - 2))
+            mix.append("missing sheet")
+        if len(nums) > 2 and rng.random() < p["shuffle"]:
+            rng.shuffle(nums)
+            mix.append("shuffled")
+        write = "" if rng.random() < p["no_name"] else written_form(s["name"], rng, p["name_forms"], p["misspell"])
+        write_on = 1 if (len(nums) > 1 and write and rng.random() < p["name_later"]) else 0
+        if not write:
+            mix.append("no name")
+        elif write_on:
+            mix.append("name on second sheet")
+        turned = [x for x in nums if rng.random() < p["turned"]]
+        upside = [x for x in nums if x not in turned and rng.random() < p["upside"]]
+        if turned:
+            mix.append(f"{len(turned)} turned over")
+        if upside:
+            mix.append(f"{len(upside)} upside down")
+        blank = rng.random() < p["blank"]
+        if blank:
+            mix.append("blank page after")
+        piles.append({"name": s["name"], "write": write, "write_on": write_on, "level": level, "first": nums[0] if nums else start,
+                      "count": len(nums), "order": nums, "own": s["name"] if rng.random() < p["own_name"] else "",
+                      "turned": turned, "upside_down": upside, "blank_after": blank, "perfect": rng.random() < 0.15})
+        notes["students"].append({"name": s["name"], "sheets": label_range(level, nums), "written": write or "(none)", "mixups": mix})
+        notes["mixups"] += len(mix)
+    files = stack_parts(piles, mode, second_reversed=bool(opts.get("second_reversed", True)),
+                        second_upside_down=bool(opts.get("second_upside_down", False)), seed=rng.randrange(10 ** 6))
+    notes["sheets"] = sum(pl["count"] + (1 if pl["blank_after"] else 0) for pl in piles)
+    return files, notes
+
+
+def label_range(level: str, nums: list[int]) -> str:
+    if not nums:
+        return ""
+    return f"{level} {min(nums)}" if len(nums) == 1 else f"{level} {min(nums)}\u2013{max(nums)}"

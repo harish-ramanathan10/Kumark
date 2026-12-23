@@ -96,15 +96,7 @@ const scoreHtml = s => (s.grades || []).length ? gradePills(s.grades)
 const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-/* ---- looks: "office" (the default) or "modern" ---- */
-const THEMES = { office: 'Office', modern: 'Modern' };
-function getTheme() { try { const t = localStorage.getItem('kumark-theme'); return t === 'modern' || t === 'sun' ? 'modern' : 'office'; } catch (e) { return 'office'; } }
-function setTheme(t, animate = false) {
-  const apply = () => { try { localStorage.setItem('kumark-theme', t); } catch (e) { /* private window: this session only */ } document.documentElement.dataset.theme = t; };
-  if (animate && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
-  else apply();
-}
-setTheme(getTheme());
+document.documentElement.dataset.theme = 'office';
 
 class SignedOut extends Error {}
 async function api(path, body) {
@@ -913,7 +905,7 @@ function newStack({ file = null, stackId = null, part = null } = {}) {
       <li>${two ? 'Scan, turn the stack over side to side, then scan again.' : 'Scan both sides.'} Up to 50 sheets per part.</li></ol>`}
     <div id="parts"></div>
     ${part ? '' : `<button class="btn g sm addpart" data-act="addPart">${ic('plus', 15, 2.4)}Add a part</button>`}
-    <div class="acts">${demo && !part ? `<button class="btn g" data-act="demoStack">Sample stack</button>` : ''}<span class="grow"></span><button class="btn g" data-act="cancelStack">Cancel</button><button class="btn p" id="kstart" disabled>Read the stack</button></div>`, { wide: true, onClose: () => {
+    <div class="acts"><span class="grow"></span><button class="btn g" data-act="cancelStack">Cancel</button><button class="btn p" id="kstart" disabled>Read the stack</button></div>`, { wide: true, onClose: () => {
     if (S.newStack !== st) return;
     S.newStack = null;
     if (st.id && !st.fixed) post(`/api/stacks/${st.id}/delete`).catch(() => {});  // closed before reading: nothing to keep
@@ -1040,7 +1032,7 @@ async function pStudent(id) {
   S.student = s;
   const st = s.stats || {};
   render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><h1 class="sm">${esc(s.name)}</h1>
-      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}<span class="mc">Workload <b>${esc(s.workload_label)}</b></span><span class="mc">Name to write <b>${esc(s.write_name)}</b></span>${s.grade ? `<span class="mc">${esc(s.grade)}</span>` : ''}</div></div>
+      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}<span class="mc">Workload <b>${esc(s.workload_label)}</b></span><span class="mc">Written as <b>${esc(s.write_name)}</b></span></div></div>
     <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}One-student upload</button></div></div>
     ${(s.clashes || []).length ? `<div class="banner">${ic('alert', 20)}<div class="grow"><b>“${esc(s.write_name)}” could also be ${esc(s.clashes.join(' or '))}.</b> Give one of them a longer name to write, such as “${esc(s.name.split(' ')[0])} ${esc((s.name.split(' ').slice(-1)[0] || '').slice(0, 2))}.”, so stacks sort without asking.</div><button class="btn s sm" data-act="editStudent">Edit</button></div>` : ''}
     <div class="prof stagger">
@@ -1099,44 +1091,33 @@ async function pSettings() {
   if (location.hash !== '#/settings') return;
   S.settings = s;
   const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-act="toggle" data-k="${k}" role="switch" aria-checked="${on}" aria-label="${k}"></button>`;
-  render(crumbs([['Settings']]) + `<div class="phead"><div class="t"><div class="eyebrow">Kumark ${esc(s.version)}</div><h1>Settings</h1></div></div>
+  const opt = (k, v, l) => `<option value="${v}" ${s[k] === v ? 'selected' : ''}>${l}</option>`;
+  render(`<div class="phead"><div class="t"><h1>Settings</h1></div></div>
     <div class="set stagger">
-      <div class="sgroup"><h2>Your account</h2><div class="card">
+      <div class="sgroup"><h2>Account</h2><div class="card">
         <div class="srow"><div class="l"><b>Name</b></div><input class="inp" id="accName" value="${esc(S.me.name)}" maxlength="60"></div>
-        <div class="srow"><div class="l"><b>Email</b></div><span class="mu">${esc(S.me.email)}</span></div>
-        <div class="srow"><div class="l"><b>Password</b></div><button class="btn s sm" data-act="pwchange">Change password</button></div>
-        <div class="srow"><div class="l"><b>Sign out</b></div><button class="btn danger sm" data-act="signout">${ic('out', 16)}Sign out</button></div>
-      </div></div>
-      <div class="sgroup"><h2>Appearance</h2><div class="card">
-        <div class="srow"><div class="l"><b>Look</b><small>Saved on this computer</small></div>
-          <div class="looks">${Object.entries(THEMES).map(([k, l]) => `<button class="look ${getTheme() === k ? 'on' : ''}" data-act="theme" data-t="${k}" aria-pressed="${getTheme() === k}"><span class="lk lk-${k}"><i></i><i></i><i></i></span>${l}</button>`).join('')}</div></div>
+        <div class="srow"><div class="l"><b>${esc(S.me.email)}</b></div><div class="keyrow"><button class="btn s sm" data-act="pwchange">Change password</button><button class="btn s sm" data-act="signout">${ic('out', 16)}Sign out</button></div></div>
+        <div class="srow"><div class="l"><b>Centre</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80"></div>
       </div></div>
       <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
-        <div class="srow"><div class="l"><b>Scanner</b></div><select class="inp" data-k="scanner_mode" style="max-width:280px"><option value="one_side" ${s.scanner_mode === 'one_side' ? 'selected' : ''}>One side per pass</option><option value="both_sides" ${s.scanner_mode === 'both_sides' ? 'selected' : ''}>Both sides in one pass</option></select></div>
-        <div class="srow"><div class="l"><b>Printing</b></div><select class="inp" data-k="print_mode" style="max-width:280px"><option value="duplex" ${s.print_mode === 'duplex' ? 'selected' : ''}>Double-sided, automatic</option><option value="simplex" ${s.print_mode === 'simplex' ? 'selected' : ''}>One side at a time</option></select></div>
-        <div class="srow"><div class="l"><b>Printer setup</b><small>${s.setup_done ? '<span class="ok-t">Done</span>' : 'Not run yet'}</small></div><div class="keyrow"><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button>${s.setup_done ? '<button class="btn g sm" data-act="resetSetup">Reset</button>' : ''}</div></div>
+        <div class="srow"><div class="l"><b>Scanner</b></div><select class="inp sel" data-k="scanner_mode">${opt('scanner_mode', 'one_side', 'One side per pass')}${opt('scanner_mode', 'both_sides', 'Both sides in one pass')}</select></div>
+        <div class="srow"><div class="l"><b>Printing</b></div><select class="inp sel" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div>
+        <div class="srow"><div class="l"><b>Printer setup</b><small>${s.setup_done ? '<span class="ok-t">Done</span>' : 'Not run yet'}</small></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
       </div></div>
-      <div class="sgroup"><h2>Corrections</h2><div class="card">
-        <div class="srow"><div class="l"><b>Mark correct questions</b><small>A fully correct page always gets one large tick</small></div>${sw('overlay_correct', s.overlay_correct)}</div>
-        <div class="srow"><div class="l"><b>Ask me to check answers below</b></div><select class="inp" data-k="review_threshold" style="max-width:150px">${[0.6, 0.7, 0.8, 0.9].map(v => `<option value="${v}" ${Math.abs(s.review_threshold - v) < 0.001 ? 'selected' : ''}>${Math.round(v * 100)}% sure</option>`).join('')}</select></div>
-        <div class="srow stack"><div class="l"><b>Centre marking rules</b><small>Extra instructions for the AI</small></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
+      <div class="sgroup"><h2>Marking</h2><div class="card">
+        <div class="srow"><div class="l"><b>Tick correct questions</b></div>${sw('overlay_correct', s.overlay_correct)}</div>
+        <div class="srow stack"><div class="l"><b>Marking rules</b><small>Extra instructions for the AI</small></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
       </div></div>
-      <div class="sgroup"><h2>Gemini AI</h2><div class="card">
-        <div class="srow"><div class="l"><b>API key</b><small>${s.gemini_key_set ? `Saved (${esc(s.gemini_key_hint)}). Stored only in the .env file on this computer.` : 'Free from aistudio.google.com/apikey. Created by someone 18 or older.'}</small></div>
-          <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste your key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button></div></div>
-        <div class="srow"><div class="l"><b>Model</b><small id="modelhint">Kumark switches automatically if a model isn’t available</small></div><select class="inp" id="model" data-k="gemini_model" style="max-width:240px"><option>${esc(s.gemini_model)}</option></select></div>
-        <div class="srow"><div class="l"><b>Test the connection</b><small id="testres">Checks the key and the model</small></div><button class="btn s sm" data-act="test">Test</button></div>
-        <div class="srow"><div class="l"><b>Demo mode</b><small>Try Kumark without a key</small></div>${sw('demo', s.ai_provider === 'demo')}</div>
+      <div class="sgroup"><h2>AI</h2><div class="card">
+        <div class="srow"><div class="l"><b>Gemini key</b><small id="testres">${s.gemini_key_set ? `Saved (${esc(s.gemini_key_hint)})` : 'From aistudio.google.com/apikey'}</small></div>
+          <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button>${s.gemini_key_set ? '<button class="btn g sm" data-act="test">Test</button>' : ''}</div></div>
+        <div class="srow"><div class="l"><b>Demo mode</b><small>No key needed</small></div>${sw('demo', s.ai_provider === 'demo')}</div>
       </div></div>
-      <div class="sgroup"><h2>Centre</h2><div class="card">
-        <div class="srow"><div class="l"><b>Centre name</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80"></div>
-        <div class="srow"><div class="l"><b>Minutes to mark a page by hand</b><small>From your time study; used for “time saved”</small></div><input class="inp" data-k="manual_minutes_per_page" type="number" min="0.2" max="20" step="0.1" value="${s.manual_minutes_per_page}" style="max-width:110px"></div>
-      </div></div>
-      <div class="sgroup"><h2>Data</h2><div class="card">
-        <div class="srow"><div class="l"><b>Sample worksheet</b></div><a class="btn s sm" href="/api/sample.pdf?count=2" download>${ic('download', 16)}Download</a></div>
-        ${s.ai_provider === 'demo' ? `<div class="srow"><div class="l"><b>Sample stack</b></div><button class="btn s sm" data-act="demoStack">${ic('stack', 16)}Try it</button></div>` : ''}
+      <div class="sgroup"><h2>Tools</h2><div class="card">
+        <div class="srow"><div class="l"><b>Test stack</b><small>A scrambled stack made from your students</small></div><button class="btn s sm" data-act="testStack">${ic('stack', 16)}Make one</button></div>
         <div class="srow"><div class="l"><b>Export</b></div><div class="keyrow"><a class="btn s sm" href="/api/export/submissions.csv" download>Worksheets</a><a class="btn s sm" href="/api/export/questions.csv" download>Questions</a></div></div>
       </div></div>
+      <div class="ver">Kumark ${esc(s.version)}</div>
     </div>`);
   const save = async (k, v, quiet) => {
     try {
@@ -1161,16 +1142,79 @@ async function pSettings() {
     if (!v) { e.target.value = S.me.name; snack('Enter your name', true); return; }
     try { S.me = await post('/api/account', { name: v }); drawSide('settings'); snack('Saved'); } catch (er) { fail(er); }
   });
-  if (s.gemini_key_set && s.ai_provider !== 'demo') {
-    api('/api/ai/models').then(r => {
-      const m = $('model');
-      if (!m || !r.models.length) return;
-      const list = r.models.includes(s.gemini_model) ? r.models : [s.gemini_model, ...r.models];
-      m.innerHTML = list.map(x => `<option ${x === s.gemini_model ? 'selected' : ''}>${esc(x)}</option>`).join('');
-    }).catch(() => {});
-  }
+
 }
 
+
+
+/* ---- test stacks ---- */
+const SCRAMBLE = {
+  neat: { shuffle: 0, turned: 0, upside: 0, blank: 0, missing: 0, repeat: 0, no_name: 0, name_later: 0, name_forms: 0, misspell: 0, own_name: 50 },
+  some: { shuffle: 10, turned: 5, upside: 5, blank: 10, missing: 5, repeat: 5, no_name: 5, name_later: 5, name_forms: 30, misspell: 5, own_name: 50 },
+  messy: { shuffle: 30, turned: 12, upside: 12, blank: 25, missing: 15, repeat: 15, no_name: 15, name_later: 15, name_forms: 60, misspell: 15, own_name: 50 },
+  chaos: { shuffle: 60, turned: 25, upside: 25, blank: 40, missing: 30, repeat: 25, no_name: 30, name_later: 30, name_forms: 90, misspell: 30, own_name: 40 },
+};
+const MIXUPS = [['shuffle', 'Shuffled piles'], ['turned', 'Sheets turned over'], ['upside', 'Sheets upside down'], ['blank', 'Blank pages between piles'],
+  ['missing', 'A sheet missing'], ['repeat', 'Repeats'], ['no_name', 'No name written'], ['name_later', 'Name on the second sheet'],
+  ['name_forms', 'Name written other ways'], ['misspell', 'Name misspelt'], ['own_name', 'Student’s own name on sheets']];
+function testStackDialog() {
+  const roster = S.students.length;
+  if (!roster) { snack('Add some students first', true); return; }
+  const two = (S.settings || {}).scanner_mode === 'one_side';
+  const st = { level: 'some', o: { ...SCRAMBLE.some }, count: Math.min(4, roster), lo: 2, hi: 5, rev: true, flip: false };
+  const d = openDialog(`<h2 id="dlgTitle">Test stack</h2>
+    <div class="tsgrid">
+      <label class="field"><span>Students</span><input class="inp" type="number" id="tsCount" min="1" max="${Math.min(12, roster)}" value="${st.count}"></label>
+      <label class="field"><span>Sheets each, from</span><input class="inp" type="number" id="tsLo" min="1" max="20" value="${st.lo}"></label>
+      <label class="field"><span>to</span><input class="inp" type="number" id="tsHi" min="1" max="20" value="${st.hi}"></label>
+    </div>
+    <div class="field"><span>How scrambled</span><div class="segs" id="tsLevel">${['neat', 'some', 'messy', 'chaos'].map(k => `<button type="button" data-l="${k}" class="${k === st.level ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>
+    <details class="tune"><summary>Fine-tune</summary><div class="rngs" id="tsRngs"></div>
+      ${two ? `<label class="mini"><input type="checkbox" id="tsRev" checked> Second pass comes out reversed</label><label class="mini"><input type="checkbox" id="tsFlip"> Second pass upside down</label>` : ''}</details>
+    <div class="acts"><button class="btn s" id="tsDl">${ic('download', 16)}Download PDFs</button><span class="grow"></span><button class="btn p" id="tsMake">${ic('stack', 16)}Make stack</button></div>`, { wide: true });
+  const rngs = () => {
+    $('tsRngs').innerHTML = MIXUPS.map(([k, l]) => `<label class="rng"><span>${l}</span><input type="range" min="0" max="100" step="5" value="${st.o[k]}" data-k="${k}"><b>${st.o[k]}%</b></label>`).join('');
+  };
+  rngs();
+  $('tsLevel').addEventListener('click', e => {
+    const b = e.target.closest('[data-l]');
+    if (!b) return;
+    st.level = b.dataset.l; st.o = { ...SCRAMBLE[st.level] };
+    d.querySelectorAll('#tsLevel button').forEach(x => x.classList.toggle('on', x === b));
+    rngs();
+  });
+  $('tsRngs').addEventListener('input', e => {
+    const r = e.target.closest('input[type=range]');
+    if (!r) return;
+    st.o[r.dataset.k] = +r.value;
+    r.nextElementSibling.textContent = r.value + '%';
+    d.querySelectorAll('#tsLevel button').forEach(x => x.classList.remove('on'));
+  });
+  const opts = () => {
+    const n = v => Math.max(1, Math.min(20, parseInt(v, 10) || 1));
+    let lo = n($('tsLo').value), hi = n($('tsHi').value);
+    if (hi < lo) [lo, hi] = [hi, lo];
+    return { ...st.o, count: Math.max(1, Math.min(roster, 12, parseInt($('tsCount').value, 10) || 1)), sheets_min: lo, sheets_max: hi,
+      second_reversed: $('tsRev') ? $('tsRev').checked : true, second_upside_down: $('tsFlip') ? $('tsFlip').checked : false };
+  };
+  $('tsMake').onclick = withBusy($('tsMake'), async () => {
+    const r = await post('/api/test-stack', { options: opts(), action: 'create' });
+    closeDialog();
+    loadMeta().then(() => drawSide('stacks'));
+    location.hash = '#/stacks/' + r.id;
+    snack(`Test stack: ${r.notes.students.length} students, ${r.notes.sheets} sheets`);
+  });
+  $('tsDl').onclick = withBusy($('tsDl'), async () => {
+    const res = await fetch('/api/test-stack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options: opts(), action: 'download' }) });
+    if (res.status === 401) { signedOut(); return; }
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || 'Could not make the test stack'); }
+    const url = URL.createObjectURL(await res.blob());
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'Kumark test stack.zip' });
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    snack('Downloaded, with an answer key');
+  });
+}
 
 /* ---- printer setup ---- */
 function setupDialog() {
@@ -1388,14 +1432,76 @@ function upload(file, st) {
 }
 function navFor() { const h = location.hash || '#/'; for (const [rx, , nav] of ROUTES) if (rx.test(h)) return nav; return 'today'; }
 
-const PRESETS = [['', 'As handed in'], ['10', 'Whole booklet'], ['5,5', '5 + 5'], ['2,3', '2 + 3'], ['3,4,3', '3 + 4 + 3'], ['20', 'Two booklets']];
-function parseWorkload(v) {
-  const parts = String(v || '').split(/[\s,+]+/).filter(Boolean);
-  if (!parts.length) return [];
-  const w = parts.map(Number);
-  if (w.some(n => !Number.isInteger(n) || n < 1 || n > 20)) return null;
-  if (w.length > 10 || w.reduce((a, b) => a + b, 0) > 40) return null;
-  return w;
+const SPLITS = [['Whole', [10]], ['Halves', [5, 5]], ['Thirds', [3, 4, 3]], ['Quarters', [2, 3, 2, 3]], ['Fifths', [2, 2, 2, 2, 2]]];
+/* The workload picker. A workload is a list of set sizes: [20] two whole booklets, [3, 4, 3] a booklet in thirds,
+   [7] seven sheets each time. Booklet workloads are drawn as a bar of sheets with cuts between them. */
+function workloadPicker(el, w, onChange) {
+  const st = { mode: 'handed', n: 1, cuts: new Set(), fixed: 5, keep: null };
+  const cutsFrom = sizes => { const c = new Set(); let t = 0; sizes.slice(0, -1).forEach(x => { t += x; c.add(t); }); return c; };
+  const sum = w.reduce((a, b) => a + b, 0);
+  if (!w.length) st.mode = 'handed';
+  else if (sum % 10 === 0) { st.mode = 'booklets'; st.n = sum / 10; st.cuts = cutsFrom(w); }
+  else if (10 % sum === 0) { st.mode = 'booklets'; st.cuts = cutsFrom(Array(10 / sum).fill(w).flat()); }
+  else if (w.every(x => x === w[0])) { st.mode = 'fixed'; st.fixed = w[0]; }
+  else { st.mode = 'fixed'; st.keep = w; st.fixed = w[0]; }
+  const value = () => {
+    if (st.mode === 'handed') return [];
+    if (st.mode === 'fixed') return st.keep || [st.fixed];
+    const out = []; let last = 0;
+    [...st.cuts].sort((a, b) => a - b).concat(st.n * 10).forEach(c => { out.push(c - last); last = c; });
+    return out;
+  };
+  const sets = () => { const v = value(), out = []; let a = 1; v.forEach(x => { out.push([a, a + x - 1]); a += x; }); return out; };
+  const draw = () => {
+    const seg = [['handed', 'As handed in'], ['booklets', 'Booklets'], ['fixed', 'Fixed count']]
+      .map(([k, l]) => `<button type="button" data-m="${k}" class="${st.mode === k ? 'on' : ''}">${l}</button>`).join('');
+    let body = '';
+    if (st.mode === 'booklets') {
+      const total = st.n * 10, ss = sets();
+      const pkg = i => ss.findIndex(([a, b]) => i >= a && i <= b);
+      const cells = Array.from({ length: total }, (_, k) => {
+        const i = k + 1, p = pkg(i), [a, b] = ss[p];
+        return `<div class="wc p${p % 2} ${i === a ? 'f' : ''} ${i === b ? 'l' : ''} ${i % 10 === 0 && i < total ? 'bk' : ''}">${st.n <= 2 ? `<span>${i}</span>` : ''}${i < total ? `<button type="button" class="wcut ${st.cuts.has(i) ? 'on' : ''}" data-cut="${i}" aria-label="${st.cuts.has(i) ? 'Join' : 'Split'} after sheet ${i}" title="${st.cuts.has(i) ? 'Join' : 'Split here'}"></button>` : ''}</div>`;
+      }).join('');
+      const same = SPLITS.find(([, v]) => JSON.stringify(Array(st.n).fill(v).flat()) === JSON.stringify(value()));
+      body = `<div class="wtop"><div class="counter"><button type="button" data-n="-1" ${st.n <= 1 ? 'disabled' : ''} aria-label="Fewer booklets">−</button><b>${st.n} booklet${st.n > 1 ? 's' : ''}</b><button type="button" data-n="1" ${st.n >= 4 ? 'disabled' : ''} aria-label="More booklets">+</button></div>
+        <div class="chipset">${SPLITS.map(([l]) => `<button type="button" class="chipb ${same && same[0] === l ? 'on' : ''}" data-split="${l}">${st.n > 1 && l !== 'Whole' ? `Each in ${l.toLowerCase()}` : l}</button>`).join('')}</div></div>
+        <div class="wbar" style="grid-template-columns:repeat(${total},minmax(0,1fr))">${cells}</div>
+        ${st.n > 1 ? `<div class="wbk" style="grid-template-columns:repeat(${st.n},1fr)">${Array.from({ length: st.n }, (_, i) => `<span>Booklet ${i + 1}</span>`).join('')}</div>` : ''}`;
+    } else if (st.mode === 'fixed') {
+      body = `<div class="wtop"><div class="counter"><button type="button" data-f="-1" ${st.fixed <= 1 && !st.keep ? 'disabled' : ''} aria-label="Fewer sheets">−</button><b>${st.keep ? esc(st.keep.join(' + ')) : st.fixed} sheet${!st.keep && st.fixed === 1 ? '' : 's'}</b><button type="button" data-f="1" ${st.fixed >= 40 && !st.keep ? 'disabled' : ''} aria-label="More sheets">+</button></div></div>`;
+    }
+    el.innerHTML = `<div class="segs">${seg}</div>${body}`;
+    onChange(value());
+  };
+  el.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.m) { st.mode = t.dataset.m; st.keep = null; }
+    else if (t.dataset.n) {
+      st.n = Math.max(1, Math.min(4, st.n + +t.dataset.n));
+      st.cuts = new Set([...st.cuts].filter(c => c < st.n * 10));
+      const per = [...st.cuts].filter(c => c < 10);  // a new booklet copies the first one's splits
+      st.cuts = new Set(Array.from({ length: st.n }, (_, b) => per.map(c => c + b * 10)).flat().concat([...st.cuts].filter(c => c % 10 === 0)));
+    }
+    else if (t.dataset.cut) { const c = +t.dataset.cut; st.cuts.has(c) ? st.cuts.delete(c) : st.cuts.add(c); }
+    else if (t.dataset.split) { const v = SPLITS.find(([l]) => l === t.dataset.split)[1]; st.cuts = cutsFrom(Array(st.n).fill(v).flat()); }
+    else if (t.dataset.f) { if (st.keep) { st.fixed = st.keep[0]; st.keep = null; } st.fixed = Math.max(1, Math.min(40, st.fixed + +t.dataset.f)); }
+    else return;
+    draw();
+  });
+  draw();
+  return { value };
+}
+function describeWorkload(w) {
+  if (!w.length) return 'One package for everything handed in together.';
+  const sum = w.reduce((a, b) => a + b, 0);
+  if (sum % 10 && 10 % sum) return w.length === 1 ? `${w[0]} sheet${w[0] === 1 ? '' : 's'} per package, counting on from the last one.` : `Packages of ${w.join(', then ')} sheets, counting on.`;
+  if (sum === 1) return 'Every sheet is its own package.';
+  const per = sum % 10 === 0 ? w : Array(10 / sum).fill(w).flat(), ss = [];
+  let a = 1; per.forEach(x => { ss.push(a === a + x - 1 ? `${a}` : `${a}–${a + x - 1}`); a += x; });
+  if (per.length === 1) return `${sum / 10 > 1 ? `${sum / 10} booklets` : 'A whole booklet'} per package.`;
+  return `${sum < 10 ? 'Follows each booklet' : `${per.length} packages`}: sheets ${ss.join(', ')}.`;
 }
 function previewWorkload(w, level, next) {
   // mirrors station/workloads.py preview()
@@ -1418,31 +1524,24 @@ function previewWorkload(w, level, next) {
   return out;
 }
 function studentDialog(s = null) {
-  const cur = s ? (s.workload || []).join(',') : '';
-  const preset = PRESETS.some(([v]) => v === cur) ? cur : 'custom';
   const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2>
     <form class="form" id="sform">
-      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
-      <label class="field"><span>Name staff write on the first sheet</span><input class="inp" name="short_name" value="${esc(s ? s.short_name || '' : '')}" maxlength="30"><small class="hint" id="shint"></small></label>
+      <div class="two"><label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
+        <label class="field"><span>Written on the stack as</span><input class="inp" name="short_name" value="${esc(s ? s.short_name || '' : '')}" maxlength="30"></label></div>
+      <small class="hint" id="shint"></small>
       <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3"></label>
         <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" inputmode="numeric"></label></div>
-      <div class="field"><span>Workload</span><div class="chipset" id="wchips">${PRESETS.map(([v, l]) => `<button type="button" class="chipb ${preset === v ? 'on' : ''}" data-w="${v}">${l}</button>`).join('')}<button type="button" class="chipb ${preset === 'custom' ? 'on' : ''}" data-w="custom">Custom</button></div>
-        <input class="inp" name="workload" id="wcustom" value="${esc(preset === 'custom' ? cur.replace(/,/g, ' + ') : '')}" placeholder="3 + 4 + 3" ${preset === 'custom' ? '' : 'hidden'}><small class="hint" id="whint"></small></div>
-      <label class="field"><span>Grade</span><input class="inp" name="grade" value="${esc(s ? s.grade : '')}" maxlength="40"></label>
+      <div class="field"><span>Workload</span><div id="wpick"></div><small class="hint" id="whint"></small></div>
       <div class="ferr" id="serr"></div>
       <div class="acts" style="margin-top:4px">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
     </form>`, { wide: true });
   const f = d.querySelector('#sform');
-  let chosen = preset === 'custom' ? null : preset;
-  const wval = () => chosen !== null ? chosen : f.workload.value;
+  let w = s ? (s.workload || []) : [];
   const hint = () => {
-    const w = parseWorkload(wval());
     const pv = previewWorkload(w, f.level.value.trim(), f.next_sheet.value.trim());
-    $('whint').textContent = w === null ? 'Numbers from 1 to 20, such as 3 + 4 + 3'
-      : !w.length ? 'One package per hand-in.'
-      : (pv.length ? `Next: ${pv.join(', then ')}` : (10 % w.reduce((a, b) => a + b, 0) === 0 ? 'Follows the booklet' : 'Counts on from the last package'));
-    $('whint').classList.toggle('bad', w === null);
+    $('whint').textContent = describeWorkload(w) + (pv.length ? ` Next: ${pv.join(', then ')}.` : '');
   };
+  const picker = workloadPicker($('wpick'), w, v => { w = v; if ($('whint')) hint(); });
   const nameHint = debounce(async () => {
     const name = f.name.value.trim();
     if (!name) { $('shint').textContent = ''; return; }
@@ -1451,19 +1550,10 @@ function studentDialog(s = null) {
     const shown = short || (t.length > 1 ? `${t[0]} ${t[t.length - 1][0]}.` : t[0]);
     try {
       const r = await post('/api/students/check-name', { name, short_name: short, id: s ? s.id : null });
-      $('shint').innerHTML = r.clashes.length ? `<span class="bad">“${esc(shown)}” could also be ${esc(r.clashes.join(' or '))}. Use a longer name to write.</span>` : `Staff write “${esc(shown)}” on the first sheet of each pile.`;
+      $('shint').innerHTML = r.clashes.length ? `<span class="bad">“${esc(shown)}” could also be ${esc(r.clashes.join(' or '))}. Write more of the name.</span>` : `Write “${esc(shown)}” or any close form of the name.`;
     } catch (e) { /* hint only */ }
   }, 250);
-  d.querySelector('#wchips').addEventListener('click', e => {
-    const b = e.target.closest('[data-w]');
-    if (!b) return;
-    d.querySelectorAll('#wchips .chipb').forEach(x => x.classList.toggle('on', x === b));
-    chosen = b.dataset.w === 'custom' ? null : b.dataset.w;
-    f.workload.hidden = chosen !== null;
-    if (chosen === null) f.workload.focus();
-    hint();
-  });
-  ['input', 'change'].forEach(ev => { f.workload.addEventListener(ev, hint); f.level.addEventListener(ev, hint); f.next_sheet.addEventListener(ev, hint); });
+  ['input', 'change'].forEach(ev => { f.level.addEventListener(ev, hint); f.next_sheet.addEventListener(ev, hint); });
   f.name.addEventListener('input', nameHint); f.short_name.addEventListener('input', nameHint);
   hint(); nameHint();
   f.onsubmit = async e => {
@@ -1471,9 +1561,7 @@ function studentDialog(s = null) {
     const data = Object.fromEntries(new FormData(f));
     if (!data.name.trim()) { $('serr').textContent = 'Enter a name'; f.name.focus(); return; }
     if (data.next_sheet && !/^\d+$/.test(data.next_sheet.trim())) { $('serr').textContent = 'Next sheet must be a whole number'; return; }
-    const w = parseWorkload(wval());
-    if (w === null) { $('serr').textContent = 'Workload sets must be numbers from 1 to 20'; return; }
-    data.workload = w;
+    data.workload = picker.value();
     if (!data.next_sheet) delete data.next_sheet;
     const btn = f.querySelector('button[type=submit]');
     btn.classList.add('busy'); btn.disabled = true;
@@ -1626,13 +1714,7 @@ document.addEventListener('click', async e => {
       case 'addPart': if (S.newStack) S.newStack.addPart(); return;
       case 'rmPart': if (S.newStack) S.newStack.rmPart(+a.dataset.part); return;
       case 'cancelStack': if (S.newStack) S.newStack.cancel(); else closeDialog(); return;
-      case 'demoStack': withBusy(a, async () => {
-        if (S.newStack) S.newStack.cancel();
-        const r = await post('/api/stacks/demo');
-        closeAll();
-        location.hash = '#/stacks/' + r.id;
-        snack('Reading the sample stack');
-      })(); return;
+      case 'testStack': testStackDialog(); return;
       case 'kmenu': stackMenu(a); return;
       case 'kretry': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/retry`); drawStack(); pollStack(S.stack.id); })(); return;
       case 'kdelete': confirmDialog('Delete this stack?', 'Its scans are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${S.stack.id}/delete`); location.hash = '#/stacks'; snack('Deleted'); }); return;
@@ -1678,13 +1760,6 @@ document.addEventListener('click', async e => {
       case 'acct': openMenu(a, [{ icon: 'settings', label: 'Settings', fn: () => { location.hash = '#/settings'; } }, '-', { icon: 'out', label: 'Sign out', fn: signOut }]); return;
       case 'signout': signOut(); return;
       case 'pwchange': passwordDialog(); return;
-      case 'theme': {
-        if (getTheme() === a.dataset.t) return;
-        setTheme(a.dataset.t, true);
-        document.querySelectorAll('.look').forEach(b => { b.classList.toggle('on', b.dataset.t === a.dataset.t); b.setAttribute('aria-pressed', b.dataset.t === a.dataset.t); });
-        snack(`${THEMES[a.dataset.t]} look on`);
-        return;
-      }
       case 'wsmenu': wsMenu(a); return;
       case 'details': detailsDialog(); return;
       case 'corr': window.open(`/api/submissions/${S.ws.id}/corrections.pdf`, '_blank', 'noopener'); return;
@@ -1723,21 +1798,25 @@ document.addEventListener('click', async e => {
         a.classList.toggle('on', on); a.setAttribute('aria-checked', on);
         try {
           S.settings = await post('/api/settings', k === 'demo' ? { ai_provider: on ? 'demo' : 'gemini' } : { [k]: on });
-          snack(k === 'overlay_correct' ? (on ? 'Correct questions will get a tick' : 'Only wrong and half-right questions will be marked') : 'Saved');
+          snack('Saved');
         } catch (er) { a.classList.toggle('on', !on); fail(er); }
         return;
       }
       case 'savekey': {
         const v = $('key').value.trim();
         if (!v) { snack('Paste the key first', true); return; }
-        withBusy(a, async () => { await post('/api/settings', { gemini_api_key_new: v, ai_provider: 'gemini' }); snack('Key saved'); route(); })();
+        withBusy(a, async () => {
+          await post('/api/settings', { gemini_api_key_new: v, ai_provider: 'gemini' });
+          try { const r = await post('/api/ai/test'); snack(`Key saved. Connected to ${r.model}.`); } catch (er) { snack(`Key saved, but ${er.message}`, true); }
+          route();
+        })();
         return;
       }
       case 'test': withBusy(a, async () => {
         $('testres').textContent = 'Testing…';
         try {
           const r = await post('/api/ai/test');
-          $('testres').innerHTML = `<span class="ok-t">Connected to ${esc(r.model)} in ${r.seconds}s</span>${r.switched_from ? ` · switched from ${esc(r.switched_from)}` : ''}`;
+          $('testres').innerHTML = `<span class="ok-t">Connected to ${esc(r.model)}</span>`;
         } catch (er) { $('testres').textContent = er.message; throw er; }
       })(); return;
       case 'export': openMenu(a, [{ icon: 'download', label: 'Worksheets (CSV)', fn: () => { location.href = '/api/export/submissions.csv'; } }, { icon: 'download', label: 'Questions (CSV)', fn: () => { location.href = '/api/export/questions.csv'; } }]); return;

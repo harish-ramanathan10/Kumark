@@ -15,14 +15,20 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
 0. The first time you open Kumark, create an instructor account. Each instructor can
    have their own. Kumark keeps you signed in on that computer for 30 days.
-1. **Students and workloads.** Add each student with their **workload**: the set sizes
-   they repeat, such as *Whole booklet*, *5 + 5*, *2 + 3*, *3 + 4 + 3*, *Two booklets*
-   or any custom split. Workloads that add up to 1, 2, 5 or 10 follow the booklet
-   (a 3 + 4 + 3 student's packages are always sheets 1-3, 4-7 and 8-10); others count
-   on from where the last package ended. *As handed in* keeps everything a student
-   handed in together as one package.
-2. **Write the name.** On the first sheet of each student's pile, write their first
-   name and last initial across the top, such as "Maya P.". Only the first sheet needs it.
+1. **Students and workloads.** Add each student (name, level, next sheet) and pick a
+   **workload**:
+   - **As handed in**: everything a student hands in together is one package.
+   - **Booklets**: any number of whole booklets (1 to 4), or split them any way. Click
+     between two sheets on the booklet bar to split or join there, or use *Halves*,
+     *Thirds*, *Quarters* or *Fifths*. A 3 + 4 + 3 student's packages are always sheets
+     1-3, 4-7 and 8-10 of each booklet.
+   - **Fixed count**: the same number of sheets each time, counting on from where the
+     last package ended.
+2. **Write the name.** On the first sheet of each student's pile, write their name across
+   the top. Any close form works: "Maya P.", "Maya Patel", "maya", "Patel, Maya", "M. Patel"
+   or a small misspelling such as "Mya P.". Kumark files the pile under the student whose
+   first name and initial match best, and checks it against the sheet numbers. Only the
+   first sheet needs a name.
 3. **Scan a stack** (or press **N**). Put the piles in the scanner as one stack. With a
    one-sided scanner, scan it, turn the stack over side to side and scan it again; with
    a two-sided scanner, scan once. Up to 50 sheets at a time; bigger stacks go in parts.
@@ -92,13 +98,6 @@ for page.
 Also included: student profiles, a review queue, insights (AI grading accuracy, time
 saved, where marks are lost) and CSV export.
 
-## Two looks
-
-Kumark has two looks that share every feature and the same layout: **Office** (the
-default), in Kumon's sky blue (#98D2F2) with black ink, and **Modern**, with a red side
-bar and round seals. Switch in **Settings > Appearance**; the choice is
-saved per computer.
-
 ## Set up on Windows
 
 1. Install **Python 3.12** from python.org. On the first installer screen, tick
@@ -115,13 +114,12 @@ Google requires Gemini API users to be **18 or older**, so an adult (a parent, t
 adviser or the centre manager) should create the key with their Google account.
 
 1. Sign in at **https://aistudio.google.com** and click **Get API key > Create API key**.
-2. In Kumark, go to **Settings > Gemini AI**, paste the key and click **Save**.
-3. Click **Test**.
+2. In Kumark, go to **Settings > AI**, paste the key and click **Save**. Kumark checks
+   the connection straight away.
 
 Notes:
 - The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
   your key can use and switches automatically if a model is retired or not on your tier.
-  You can pick a model in Settings.
 - On the free tier, Google may use what you send to improve its products. Kumark sends
   only page images, but they include the student's handwriting and possibly their name.
   Get the centre manager's OK. Linking a billing account makes it a paid service, which
@@ -132,11 +130,15 @@ Notes:
 
 ## Try it without a key
 
-Turn on **Settings > Demo mode**, then click **Scan a stack > Use a sample stack**
-(three students' practice sheets, read and sorted like a real stack), or upload a sample
-PDF from http://127.0.0.1:8000/api/sample.pdf. These are Kumark's own division sheets,
-not Kumon material. In demo mode the printer setup can use simulated scans. Demo mode
-can't grade real worksheets.
+Turn on **Settings > Demo mode**, add a few students, then open **Settings > Test stack**.
+Pick how many students and sheets, and how scrambled the stack should be (*Neat*, *Some*,
+*Messy* or *Chaos*). **Fine-tune** sets the chance of each mix-up: shuffled piles, sheets
+turned over or upside down, blank pages, missing sheets, repeats, no name, the name on the
+second sheet, names written other ways or misspelt, and the student's own name on later
+sheets. **Make stack** reads and sorts it straight away. **Download PDFs** gives you the
+scanner files and an answer key, to scan through a real setup or upload later. The sheets
+are Kumark's own division sheets, not Kumon material. In demo mode the printer setup can
+use simulated scans. Demo mode can't grade real worksheets.
 
 ## Tips for good results
 
@@ -156,7 +158,8 @@ can't grade real worksheets.
 Double-click `test.bat`, or run `.venv\Scripts\python -m pytest -q tests`. The tests read
 and sort sample stacks end to end in both scanner modes (with names, shuffles, turned and
 upside-down sheets, blank pages and mismatched passes), check every mix-up in the plan,
-sort 1,500 random stacks without a single misfiled page, check that each print page
+sort 2,000 random stacks (names written many ways) without a single misfiled page,
+make test stacks at every scramble level, check that each print page
 carries its own face's marks at the right spot, run the printer setup, grade
 sample PDFs end to end, call every API endpoint with good and bad input (signed in and
 signed out), check the marking rules and that the corrections PDF matches the original

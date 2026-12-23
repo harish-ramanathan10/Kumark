@@ -395,15 +395,34 @@ def api_stack_print_file(req, sid, name):
     return Raw(p.read_bytes(), "application/pdf", safe_name(f"Kumark {name}"), download=req.query.get("download") == "1")
 
 
-@route("POST", "/api/stacks/demo")
-def api_stack_demo(req):
-    """A ready-made sample stack (demo mode), read and sorted like a real one."""
+@route("POST", "/api/test-stack")
+def api_test_stack(req):
+    """A test stack made from your students, scrambled as you choose."""
+    b = req.json()
+    opts = b.get("options") or {}
+    roster = students.list_all()
+    if not roster:
+        raise ApiError("Add some students first")
     mode = config.get_settings().scanner_mode
-    names = [s["name"] for s in students.list_all()][:3]
+    files, notes = samples.test_stack(roster, opts, mode)
+    if b.get("action") == "download":
+        import io
+        import zipfile
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+            for part, pass_no, pdf in files:
+                z.writestr(f"test_stack_part{part}" + ("" if pass_no == 0 else f"_pass{pass_no}") + ".pdf", pdf)
+            lines = ["Kumark test stack: what to expect", ""]
+            for st in notes["students"]:
+                lines.append(f"{st['name']}: {st['sheets']}, written \"{st['written']}\"" + (f" ({', '.join(st['mixups'])})" if st["mixups"] else ""))
+            z.writestr("answer_key.txt", "\n".join(lines) + "\n")
+        return Raw(buf.getvalue(), "application/zip", "Kumark test stack.zip", download=True)
     st = stacks.create(req.account["id"])
-    for pass_no, pdf in samples.demo_stack(mode, names if len(names) == 3 else None):
-        stacks.add_file(st["id"], 1, pass_no, pdf, f"sample_stack_pass{pass_no}.pdf")
-    return stacks.start(st["id"])
+    for part, pass_no, pdf in files:
+        stacks.add_file(st["id"], part, pass_no, pdf, f"test_stack_part{part}_pass{pass_no}.pdf")
+    out = stacks.start(st["id"])
+    out["notes"] = notes
+    return out
 
 
 # ------------------------------------------------------------------ setup

@@ -115,9 +115,36 @@ def test_two_students_with_the_same_short_name():
     assert res[0]["state"] == "unsure" and set(res[0]["suggestions"]) >= {1, 7}
 
 
-def test_name_that_disagrees_with_the_sheet_numbers_goes_to_staff():
+def test_a_clear_name_wins_even_when_the_numbers_disagree():
     sheets, runs, res = sort([sheet("F", 12, "Maya P."), sheet("F", 13)])
-    assert res[0]["state"] == "unsure" and "Maya Patel is on C 131" in res[0]["reason"]
+    assert res[0]["student_id"] == 1 and "numbers_differ" in res[0]["tags"]
+    # but not when the name is only half right and another student fits the numbers
+    st = STUDENTS + [{"id": 9, "name": "Maya Ross", "short_name": "", "level": "F", "next_sheet": 12}]
+    sheets, runs, res = sort([sheet("C", 131, "Maya R."), sheet("C", 132)], st)
+    assert res[0]["state"] == "unsure" or res[0]["student_id"] == 1
+
+
+@pytest.mark.parametrize("written", ["Maya P.", "Maya Patel", "maya patel", "Maya", "Patel, Maya", "Patel Maya", "Patel", "Mya P.", "MAYA P", "M. Patel", "Patel M."])
+def test_any_way_of_writing_the_name(written):
+    sheets, runs, res = sort([sheet("C", 131, written), sheet("C", 132)])
+    assert res[0]["student_id"] == 1, (written, res[0])
+
+
+def test_short_forms_and_accents():
+    st = [{"id": 1, "name": "Christopher Lee", "short_name": "", "level": "D", "next_sheet": 20},
+          {"id": 2, "name": "Zoë O'Brien", "short_name": "", "level": "B", "next_sheet": 5},
+          {"id": 3, "name": "Arjun Singh", "short_name": "", "level": "E", "next_sheet": 80}]
+    for written, want in (("Chris L.", 1), ("Chris", 1), ("Zoe O.", 2), ("Arjn S", 3), ("arjun", 3)):
+        sheets, runs, res = sort([sheet("A", 1, written)], st)
+        assert res[0]["student_id"] == want, (written, res[0])
+
+
+def test_first_name_only_with_two_students_of_that_name():
+    st = STUDENTS + [{"id": 7, "name": "Maya Kim", "short_name": "", "level": "E", "next_sheet": 40}]
+    sheets, runs, res = sort([sheet("E", 40, "Maya"), sheet("E", 41)], st)
+    assert res[0]["student_id"] == 7 and "same_name" in res[0]["tags"]  # the sheet numbers decide
+    sheets, runs, res = sort([sheet("B", 5, "Maya")], st)
+    assert res[0]["state"] == "unsure"  # neither fits: staff decide
 
 
 def test_unknown_name_offers_a_new_student():
@@ -214,8 +241,9 @@ def S(level, *ns):
 def test_workload_parsing_and_names():
     assert workloads.parse("3, 4, 3") == [3, 4, 3] == workloads.parse("3+4+3") == workloads.parse([3, 4, 3])
     assert workloads.parse("") == [] and workloads.describe([]) == "As handed in"
-    assert workloads.describe([2, 3]) == "2 + 3" and workloads.describe([20]) == "Two booklets"
-    for bad in ("0", "21", "a", "5,5,5,5,5,5,5,5,5,5,5"):
+    assert workloads.describe([2, 3]) == "2 + 3" and workloads.describe([20]) == "2 booklets" and workloads.describe([3, 4, 3]) == "Thirds"
+    assert workloads.parse("30") == [30] and workloads.parse([1] * 40) == [1] * 40
+    for bad in ("0", "41", "a", "20,20,5"):
         with pytest.raises(ValueError):
             workloads.parse(bad)
 
@@ -318,7 +346,7 @@ def test_random_stacks_never_misfile():
     filed under the student it belongs to, or left for staff. Never wrong."""
     rng = random.Random(20261223)
     filed = left = 0
-    for trial in range(1500):
+    for trial in range(2000):
         n_students = rng.randint(2, 7)
         names = rng.sample([(f, l) for f in FIRST for l in LAST], n_students)
         students = []
@@ -345,12 +373,24 @@ def test_random_stacks_never_misfile():
                 rng.shuffle(seq)
             if rng.random() < 0.1 and len(seq) > 2:  # a missing sheet
                 seq.pop(rng.randint(1, len(seq) - 2))
-            written = f"{s['name'].split()[0]} {s['name'].split()[1][0]}."
+            fn, ln = s["name"].split()
             mode = rng.random()
             if mode < 0.08:
                 written = ""  # name forgotten
-            elif mode < 0.14:
-                written = written[:-3] + rng.choice("ABCDEFGHJKLMNOPRSTW") + "."  # misread initial
+            elif mode < 0.15:
+                written = f"{fn} {rng.choice('ABCDEFGHJKLMNOPRSTW')}."  # misread initial
+            elif mode < 0.27:
+                written = fn  # first name only
+            elif mode < 0.37:
+                written = f"{fn} {ln}"  # full name
+            elif mode < 0.42:
+                written = f"{ln}, {fn}"  # surname first
+            elif mode < 0.47:
+                written = fn[:-1] + f" {ln[0]}."  # a letter missed
+            elif mode < 0.52:
+                written = f"{fn[0]}. {ln}"  # initial and surname
+            else:
+                written = f"{fn} {ln[0]}."
             own = s["name"] if rng.random() < 0.4 else ""
             on = 0 if rng.random() > 0.1 else min(1, len(seq) - 1)
             for k, (l, m) in enumerate(seq):

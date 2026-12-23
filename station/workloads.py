@@ -16,11 +16,13 @@ from .levels import label, linear, next_position
 
 PRESETS = [
     ([], "As handed in"),
-    ([10], "Whole booklet"),
-    ([5, 5], "5 + 5"),
-    ([2, 3], "2 + 3"),
-    ([3, 4, 3], "3 + 4 + 3"),
-    ([20], "Two booklets"),
+    ([10], "1 booklet"),
+    ([20], "2 booklets"),
+    ([30], "3 booklets"),
+    ([40], "4 booklets"),
+    ([5, 5], "Halves"),
+    ([3, 4, 3], "Thirds"),
+    ([2, 3, 2, 3], "Quarters"),
 ]
 
 
@@ -41,13 +43,11 @@ def parse(v) -> list[int]:
             n = int(float(p))
         except (TypeError, ValueError):
             raise ValueError(f"'{p}' isn't a number of sheets") from None
-        if not 1 <= n <= 20:
-            raise ValueError("Each set must be between 1 and 20 sheets")
+        if not 1 <= n <= 40:
+            raise ValueError("Each set must be between 1 and 40 sheets")
         out.append(n)
-    if len(out) > 10:
-        raise ValueError("Use at most 10 sets in a workload")
     if sum(out) > 40:
-        raise ValueError("A workload can add up to at most 40 sheets")
+        raise ValueError("A workload can cover at most 4 booklets (40 sheets)")
     return out
 
 

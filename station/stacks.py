@@ -443,7 +443,7 @@ def _desired_packages(runs, results, sheets, students, leave_out: set, decisions
                     tags.add("upside_down")
                 if s["turned"]:
                     tags.add("turned")
-            tags |= {t for t in run_tags.get(sid, set()) if t in ("name_later", "no_name", "repeat", "same_name", "reordered", "gap", "name_unclear", "split")}
+            tags |= {t for t in run_tags.get(sid, set()) if t in ("name_later", "no_name", "repeat", "same_name", "reordered", "gap", "name_unclear", "split", "numbers_differ")}
             page_ids = []
             for s in sorting.sheet_order(sh):
                 faces = [s["up"], s["down"]]
@@ -664,7 +664,7 @@ def approve_clean(stack_id: int, account_id: int | None) -> dict:
     return out
 
 
-FLAG_TAGS = {"corrected", "part_set", "missing", "name_later", "no_name", "same_name", "reordered", "gap", "name_unclear"}
+FLAG_TAGS = {"corrected", "part_set", "missing", "name_later", "no_name", "same_name", "reordered", "gap", "name_unclear", "numbers_differ"}
 
 
 def mark_printed(stack_id: int) -> dict:

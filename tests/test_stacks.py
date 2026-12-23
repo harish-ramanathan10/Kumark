@@ -1,4 +1,6 @@
 """Stacks end to end over real HTTP, in demo mode: scan, read, sort, review, print."""
+import io
+import zipfile
 import json
 import sqlite3
 import subprocess
@@ -221,7 +223,7 @@ def test_duplicates_part_sets_and_approve_all(http):
 def test_workloads_and_name_clashes(http):
     signin(http)
     a = http("/api/students", {"name": "Maya Patel", "level": "C", "next_sheet": 131, "workload": "3+4+3"})
-    assert a["workload"] == [3, 4, 3] and a["workload_label"] == "3 + 4 + 3" and a["write_name"] == "Maya P."
+    assert a["workload"] == [3, 4, 3] and a["workload_label"] == "Thirds" and a["write_name"] == "Maya P."
     assert a["next_packages"] == ["C 131\u2013133", "C 134\u2013137"]
     assert http("/api/students/check-name", {"name": "Maya Peters"})["clashes"] == ["Maya Patel"]
     assert http("/api/students/check-name", {"name": "Maya Peters", "short_name": "Maya Pe."})["clashes"] == []
@@ -277,3 +279,25 @@ def test_database_from_2_2_is_upgraded(tmp_path, kumark):
     db.run("INSERT INTO page (page_no, image_path) VALUES (1, 'y.png')")  # a page with no worksheet yet
     assert db.one("SELECT COUNT(*) n FROM question")["n"] == 1
     assert db.one("SELECT kind FROM submission")["kind"] == "upload"
+
+
+@pytest.mark.parametrize("mode", ["one_side", "both_sides"])
+def test_test_stack_generator(http, mode):
+    signin(http)
+    http("/api/test-stack", {"options": {}, "action": "create"}, expect=400)  # no students yet
+    students(http)
+    http("/api/settings", {"scanner_mode": mode})
+    neat = {k: 0 for k in ("shuffle", "turned", "upside", "blank", "missing", "repeat", "no_name", "name_later", "name_forms", "misspell", "own_name")}
+    r = http("/api/test-stack", {"options": {**neat, "count": 3, "sheets_min": 2, "sheets_max": 3, "seed": 5}, "action": "create"})
+    s = wait(http, r["id"])
+    assert s["status"] == "review", s["items"]
+    assert sorted({p["student_name"] for p in s["packages"]}) == sorted(x["name"] for x in r["notes"]["students"])
+    assert s["counts"]["sheets"] == r["notes"]["sheets"]
+    # a scrambled stack still reads, and every package it files belongs to a student in the stack
+    r = http("/api/test-stack", {"options": {"shuffle": 60, "turned": 30, "upside": 30, "blank": 40, "name_forms": 90, "count": 3, "seed": 11}, "action": "create"})
+    s = wait(http, r["id"])
+    assert s["status"] in ("review", "sort"), s["status"]
+    assert {p["student_name"] for p in s["packages"]} <= {x["name"] for x in r["notes"]["students"]}
+    z, _ = http("/api/test-stack", {"options": {"count": 2, "seed": 2}, "action": "download"})
+    names = zipfile.ZipFile(io.BytesIO(z)).namelist()
+    assert "answer_key.txt" in names and len([n for n in names if n.endswith(".pdf")]) == (2 if mode == "one_side" else 1)
