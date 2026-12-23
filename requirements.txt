@@ -1,7 +1,10 @@
-# Kumark station (Windows, Python 3.12 recommended)
-opencv-python-headless>=4.8
-numpy>=1.26
-reportlab>=4.0
+# Kumark 2 (Windows, Python 3.12 recommended)
 requests>=2.31
+pypdfium2>=4.20
+pypdf>=4.0
+Pillow>=10.0
+reportlab>=4.0
+numpy>=1.26
+opencv-python-headless>=4.8
 # for running the tests (optional)
 pytest>=8

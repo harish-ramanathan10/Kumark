@@ -1,141 +1,111 @@
-"""Synthetic Kumon-style worksheets for demo mode, simulation and tests.
+"""Sample completed worksheets (PDF) for trying Kumark without real sheets.
 
-These are NOT Kumon material: they are simple division sheets drawn by Kumark
-so the whole flow can be tried before real blank sheets are scanned in.
+These are Kumark's own simple division sheets, NOT Kumon material. Each PDF
+stores what was written in its metadata so the demo grader can mark it
+without an AI key. With a Gemini key, the AI grades them from the images
+like any other worksheet.
 """
 from __future__ import annotations
 
+import io
 import json
 import random
-from pathlib import Path
 
 import cv2
 import numpy as np
+from PIL import Image
+from reportlab.lib.pagesizes import letter
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfgen import canvas
 
-from . import templates
-
-DPI = 300
-W, H = int(8.5 * DPI), int(11 * DPI)  # US Letter at 300 dpi
+DPI = 200
+W, H = int(8.5 * DPI), int(11 * DPI)
 FONT = cv2.FONT_HERSHEY_SIMPLEX
 HAND = cv2.FONT_HERSHEY_SCRIPT_SIMPLEX
 
 
-def _problems(level: str, number: int, side: str) -> list[tuple[str, str]]:
-    seed = sum(ord(c) for c in level) * 1000 + number * 2 + (1 if side == "b" else 0)
-    rng = random.Random(seed)
+def _problems(level: str, number: int, side: str) -> list[dict]:
+    rng = random.Random(f"{level}{number}{side}")
     out = []
     for _ in range(10):
-        b = rng.randint(2, 9)
-        a = rng.randint(2, 12 if level >= "C" else 9)
-        out.append((f"{a * b} / {b} =", str(a)))
+        b = rng.randint(3, 9)
+        q = rng.randint(2, 9)
+        r = rng.randint(0, b - 1) if rng.random() < 0.8 else 0
+        n = b * q + r
+        ans = f"{q} R{r}" if r else str(q)
+        work = f"{b} x {q} = {b * q}" + (f"; {n} - {b * q} = {r} left over" if r else ", nothing left over")
+        out.append({"n": n, "b": b, "answer": ans, "working": work, "has_rem": r > 0})
     return out
 
 
-def _layout() -> list[tuple[int, int, int, int, int]]:
-    """(q, problem_x, baseline_y, region_x, region_y) for 10 questions in 2 columns."""
-    rows = []
-    for i in range(10):
-        col, row = divmod(i, 5)
-        x = 180 + col * 1180
-        y = 900 + row * 470
-        rows.append((i + 1, x, y, x + 560, y - 150))
-    return rows
+def _div_sign(img, x, y, size, color, thick):
+    cv2.line(img, (x, y - size // 3), (x + size, y - size // 3), color, thick, cv2.LINE_AA)
+    cv2.circle(img, (x + size // 2, y - size // 3 - size // 3), max(3, thick), color, -1, cv2.LINE_AA)
+    cv2.circle(img, (x + size // 2, y - size // 3 + size // 3), max(3, thick), color, -1, cv2.LINE_AA)
 
 
-REGION_W, REGION_H = 440, 220
-
-
-def render_blank(level: str, number: int, side: str) -> tuple[np.ndarray, dict, dict]:
+def render_page(level: str, number: int, side: str, rng: random.Random, name: str) -> tuple[np.ndarray, dict]:
     img = np.full((H, W), 255, np.uint8)
-    sid = templates.sheet_id(level, number, side)
-    cv2.putText(img, "Name", (180, 300), FONT, 1.6, 120, 3, cv2.LINE_AA)
-    cv2.line(img, (360, 310), (1300, 310), 170, 3)
-    cv2.putText(img, "Time", (1420, 300), FONT, 1.6, 120, 3, cv2.LINE_AA)
-    cv2.line(img, (1580, 310), (1900, 310), 170, 3)
     label = f"{level} {number} {side}"
-    (tw, _), _ = cv2.getTextSize(label, FONT, 2.6, 7)
-    cv2.putText(img, label, (W - 180 - tw, 310), FONT, 2.6, 20, 7, cv2.LINE_AA)
-    cv2.line(img, (180, 400), (W - 180, 400), 20, 6)
-    cv2.putText(img, "Division", (180, 560), FONT, 2.0, 20, 5, cv2.LINE_AA)
-    cv2.putText(img, "Divide. Write the answer in the space provided.", (180, 650), FONT, 1.3, 110, 3, cv2.LINE_AA)
-    # A few printed rules make the page easy to align (real sheets have plenty).
-    cv2.rectangle(img, (150, 150), (W - 150, H - 150), 200, 3)
-    regions = []
-    probs = _problems(level, number, side)
-    for (q, x, y, rx, ry), (text, ans) in zip(_layout(), probs):
-        cv2.putText(img, f"({q})", (x, y), FONT, 1.3, 120, 3, cv2.LINE_AA)
-        cv2.putText(img, text, (x + 120, y), FONT, 2.3, 20, 5, cv2.LINE_AA)
-        regions.append({"q": q, "x": rx, "y": ry, "w": REGION_W, "h": REGION_H})
-    cv2.putText(img, "kumark sample sheet - not Kumon material", (180, H - 200), FONT, 1.0, 150, 2, cv2.LINE_AA)
-    template = {"title": "Division (sample)", "dpi": DPI, "regions": regions, "score_box": {"x": W - 420, "y": 520}}
-    key = {str(q): ans for (q, *_), (_, ans) in zip(_layout(), probs)}
-    return img, template, key
-
-
-def install_samples(levels: dict[str, range] | None = None) -> list[str]:
-    """Create sample templates + keys, e.g. {"B": range(1, 21), "C": range(121, 141)}."""
-    levels = levels or {"B": range(81, 101), "C": range(121, 141)}
-    made = []
-    for level, numbers in levels.items():
-        for n in numbers:
-            for side in ("a", "b"):
-                sid = templates.sheet_id(level, n, side)
-                if templates.exists(sid):
-                    continue
-                img, tpl, key = render_blank(level, n, side)
-                templates.save(sid, img, tpl)
-                templates.save_key(sid, key, checked_by="sample generator")
-                made.append(sid)
-    return made
-
-
-def fill(sid: str, rng: random.Random, wrong_rate: float = 0.12, blank_rate: float = 0.02) -> tuple[np.ndarray, dict]:
-    """A filled-in copy of a sample sheet, plus the truth of what was written."""
-    level, number, side = templates.parse_sheet_id(sid)
-    img, tpl, key = render_blank(level, number, side)
-    img = img.copy()
-    cv2.putText(img, "Maya P.", (400, 290), HAND, 2.4, 60, 4, cv2.LINE_AA)
-    cv2.putText(img, f"{rng.randint(4, 12)} min", (1600, 290), HAND, 2.0, 60, 4, cv2.LINE_AA)
-    truth = {}
-    for r in tpl["regions"]:
-        q = r["q"]
-        ans = key[str(q)]
+    cv2.rectangle(img, (90, 90), (W - 90, H - 90), 205, 2)
+    cv2.putText(img, "Name", (130, 220), FONT, 1.0, 120, 2, cv2.LINE_AA)
+    cv2.line(img, (240, 228), (820, 228), 170, 2)
+    cv2.putText(img, name, (270, 214), HAND, 1.5, 60, 3, cv2.LINE_AA)
+    cv2.putText(img, "Time", (900, 220), FONT, 1.0, 120, 2, cv2.LINE_AA)
+    cv2.line(img, (1000, 228), (1200, 228), 170, 2)
+    cv2.putText(img, f"{rng.randint(4, 12)} min", (1020, 214), HAND, 1.3, 60, 3, cv2.LINE_AA)
+    (tw, _), _ = cv2.getTextSize(label, FONT, 1.7, 4)
+    cv2.putText(img, label, (W - 130 - tw, 225), FONT, 1.7, 20, 4, cv2.LINE_AA)
+    cv2.line(img, (130, 290), (W - 130, 290), 20, 4)
+    cv2.putText(img, "Division with remainders", (130, 390), FONT, 1.3, 20, 3, cv2.LINE_AA)
+    cv2.putText(img, "Divide. Write the remainder with R.  Example: 14 / 4 = 3 R2", (130, 450), FONT, 0.85, 110, 2, cv2.LINE_AA)
+    questions = []
+    for i, p in enumerate(_problems(level, number, side)):
+        col, row = divmod(i, 5)
+        x, y = 130 + col * 760, 640 + row * 300
+        cv2.putText(img, f"({i + 1})", (x, y), FONT, 0.9, 120, 2, cv2.LINE_AA)
+        cv2.putText(img, str(p["n"]), (x + 80, y), FONT, 1.5, 20, 3, cv2.LINE_AA)
+        (nw, _), _ = cv2.getTextSize(str(p["n"]), FONT, 1.5, 3)
+        _div_sign(img, x + 100 + nw, y, 34, 20, 3)
+        cv2.putText(img, f"{p['b']}  =", (x + 160 + nw, y), FONT, 1.5, 20, 3, cv2.LINE_AA)
         roll = rng.random()
-        if roll < blank_rate:
-            truth[q] = ""
-            continue
-        written = ans if roll > wrong_rate + blank_rate else str(int(ans) + rng.choice([-1, 1, 2]))
-        truth[q] = written
-        ox = r["x"] + 40 + rng.randint(-15, 25)
-        oy = r["y"] + 160 + rng.randint(-20, 15)
-        cv2.putText(img, written, (ox, oy), HAND, rng.uniform(3.4, 4.2), rng.randint(40, 80), rng.randint(6, 9), cv2.LINE_AA)
-    return img, truth
+        if roll < 0.05:
+            written = ""
+        elif roll < 0.17 and p["has_rem"]:
+            written = p["answer"].split(" R")[0]
+        elif roll < 0.27:
+            q_wrong = int(p["answer"].split(" ")[0]) + rng.choice([-1, 1])
+            written = f"{q_wrong} R{rng.randint(1, p['b'] - 1)}" if p["has_rem"] else str(q_wrong)
+        else:
+            written = p["answer"]
+        ax = x + 400
+        if written:
+            cv2.putText(img, written, (ax + rng.randint(-10, 20), y + rng.randint(-8, 8)), HAND, rng.uniform(1.9, 2.3), rng.randint(45, 80), rng.randint(4, 6), cv2.LINE_AA)
+        box = [round((y - 95) / H * 1000), round((ax - 20) / W * 1000), round((y + 45) / H * 1000), round((ax + 300) / W * 1000)]
+        questions.append({"number": str(i + 1), "question": f"{p['n']} ÷ {p['b']} =", "student_answer": written,
+                          "correct_answer": p["answer"], "working": p["working"], "skill": "Division with remainders", "box_2d": box})
+    # a little scanner texture
+    noise = np.random.default_rng(rng.randint(0, 9999)).normal(0, 3, img.shape)
+    img = np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+    return img, {"sheet_label": label, "topic": "Division with remainders", "questions": questions}
 
 
-def scan_effects(img: np.ndarray, rng: random.Random) -> np.ndarray:
-    """Make a clean render look like a feeder scan: skew, shift, scale, noise."""
-    h, w = img.shape
-    angle = rng.uniform(-1.2, 1.2)
-    scale = rng.uniform(0.985, 1.015)
-    m = cv2.getRotationMatrix2D((w / 2, h / 2), angle, scale)
-    m[0, 2] += rng.uniform(-30, 30)
-    m[1, 2] += rng.uniform(-30, 30)
-    out = cv2.warpAffine(img, m, (w, h), borderValue=245)
-    noise = np.random.default_rng(rng.randint(0, 10**6)).normal(0, 4, out.shape)
-    out = np.clip(out.astype(np.float32) + noise, 0, 255).astype(np.uint8)
-    return cv2.GaussianBlur(out, (3, 3), 0)
-
-
-def simulate_scan(sheet_ids: list[str], out_dir: Path, seed: int = 7) -> list[Path]:
-    """Write scanned-looking PNGs for these sheets, with a truth sidecar for each."""
-    out_dir.mkdir(parents=True, exist_ok=True)
-    rng = random.Random(seed)
-    paths = []
-    for i, sid in enumerate(sheet_ids, start=1):
-        filled, truth = fill(sid, rng)
-        scanned = scan_effects(filled, rng)
-        p = out_dir / f"page_{i:04d}.png"
-        cv2.imwrite(str(p), scanned)
-        p.with_suffix(".truth.json").write_text(json.dumps({"sheet_id": sid, "truth": truth}), encoding="utf-8")
-        paths.append(p)
-    return paths
+def make_pdf(name: str = "Maya P.", level: str = "C", first: int = 131, count: int = 2, seed: int | None = None) -> bytes:
+    rng = random.Random(seed if seed is not None else f"{name}{level}{first}")
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    truth = {"pages": []}
+    for n in range(first, first + count):
+        for side in ("a", "b"):
+            img, t = render_page(level, n, side, rng, name)
+            truth["pages"].append(t)
+            pil = Image.fromarray(img)
+            jb = io.BytesIO()
+            pil.save(jb, format="JPEG", quality=80)
+            jb.seek(0)
+            c.drawImage(ImageReader(jb), 0, 0, width=letter[0], height=letter[1])
+            c.showPage()
+    c.setTitle(f"Sample worksheets {level} {first}-{first + count - 1} ({name})")
+    c.setSubject("kumark-sample:" + json.dumps(truth, separators=(",", ":")))
+    c.save()
+    return buf.getvalue()
