@@ -95,8 +95,8 @@ saved, where marks are lost) and CSV export.
 ## Two looks
 
 Kumark has two looks that share every feature and the same layout: **Office** (the
-default), light blue with a top bar in the style of business software, and **Modern**,
-with a red side bar and round seals. Switch in **Settings > Appearance**; the choice is
+default), in Kumon's sky blue (#98D2F2) with black ink, and **Modern**, with a red side
+bar and round seals. Switch in **Settings > Appearance**; the choice is
 saved per computer.
 
 ## Set up on Windows

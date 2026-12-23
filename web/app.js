@@ -167,7 +167,7 @@ function renderAuth(mode, firstRun, note = '') {
   root.innerHTML = `<div class="auth">
     <div class="art"><div class="ring2"></div><div class="bigsun"></div>
       <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
-      <h1>Marking, streamlined.</h1><p>Drop in a scanned worksheet, check the marks in seconds, and print the corrections straight onto the page.</p></div>
+      <h1>Marking, streamlined.</h1><p>Scan, check, print.</p></div>
     <div class="formside"><div class="box" id="authbox"></div></div></div>`;
   drawAuthForm(mode, firstRun, note);
 }
@@ -176,7 +176,7 @@ function drawAuthForm(mode, firstRun, note = '') {
   const up = mode === 'signup';
   $('authbox').innerHTML = `
     <h2>${up ? (firstRun ? 'Set up Kumark' : 'Create an account') : 'Welcome back'}</h2>
-    <div class="sub">${up ? (firstRun ? 'Name your centre and create the first instructor account.' : 'Each instructor at your centre gets their own sign-in.') : esc(note || 'Sign in to keep marking.')}</div>
+    <div class="sub">${up ? (firstRun ? 'Set up your centre.' : 'Each instructor gets their own sign-in.') : esc(note || '')}</div>
     <div class="seg2 ${up ? 'right' : ''}"><span class="knob"></span><button type="button" class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button type="button" class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>
     <form class="form" id="authform" novalidate>
       ${up && firstRun ? '<label class="field"><span>Centre name</span><input class="inp" name="centre_name" autocomplete="organization" maxlength="80"></label>' : ''}
@@ -186,7 +186,7 @@ function drawAuthForm(mode, firstRun, note = '') {
       <div class="ferr" id="autherr"></div>
       <button class="btn p" type="submit">${up ? 'Create account' : 'Sign in'}</button>
     </form>
-    <div class="fine">You stay signed in on this computer for 30 days.</div>`;
+    <div class="fine">Stays signed in for 30 days</div>`;
   const form = $('authform');
   setTimeout(() => form.querySelector('input').focus(), 60);
   $('authbox').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (b.dataset.mode !== mode) drawAuthForm(b.dataset.mode, firstRun); });
@@ -229,7 +229,6 @@ async function signOut() {
 /* ============================================================ shell */
 async function enterApp() {
   root.innerHTML = `<div class="app" id="app">
-    <header class="topbar" id="topbar"></header>
     <aside class="side" id="side"></aside><div class="scrim2" id="scrim2"></div>
     <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">K</span><b>Kumark</b><button class="icb" data-act="newStack" aria-label="Scan a stack">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
   $('scrim2').onclick = () => $('app').classList.remove('menu-open');
@@ -254,20 +253,11 @@ function drawSide(active) {
     <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
       <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc((S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || (S.me ? S.me.email : ''))}</small></div></button></div>`;
   if (side._h !== html) { side.innerHTML = html; side._h = html; }
-  const top = $('topbar');
-  if (top) {
-    const centre = (S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || '';
-    const th = `<button class="tb-ic tb-menu" data-act="menu" aria-label="Menu">${ic('menu', 18)}</button>
-      <a class="tb-brand" href="#/"><span class="seal">K</span><b>Kumark</b>${centre ? `<span class="tb-centre">${esc(centre)}</span>` : ''}</a>
-      <button class="tb-search" data-act="palette">${ic('search', 16)}<span>Search students, worksheets and pages</span><kbd>Ctrl K</kbd></button>
-      <div class="tb-r"><button class="tb-ic" data-act="newStack" title="Scan a stack (N)" aria-label="Scan a stack">${ic('plus', 18, 2.2)}</button>
-        <a class="tb-ic" href="#/review" title="To review" aria-label="To review">${ic('review', 18)}${o.to_review ? `<span class="tb-badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}</a>
-        <a class="tb-ic" href="#/settings" title="Settings" aria-label="Settings">${ic('settings', 18)}</a>
-        <button class="tb-acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><span class="tb-name">${esc(S.me ? S.me.name : '')}</span>${ic('chev', 14)}</button></div>`;
-    if (top._h !== th) { top.innerHTML = th; top._h = th; }
-  }
 }
-function crumbs(list) { return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a>${list.map(([t, h]) => `${ic('next', 12)}${h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`}`).join('')}</nav>`; }
+function crumbs(list) {
+  if (list.length < 2) return '';  // top-level pages need no trail
+  return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a>${list.map(([t, h]) => `${ic('next', 12)}${h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`}`).join('')}</nav>`;
+}
 const WHEAD = `<div class="wr whead" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
 
 function render(html) {
@@ -325,7 +315,7 @@ async function pToday() {
       <div class="r only-search"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span><kbd>Ctrl K</kbd></button></div></div>
     <div class="grid stagger">
       <div class="card tray" data-act="newStack" role="button" tabindex="0" aria-label="Scan a stack"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
-        <div style="min-width:0"><h2>Scan a stack</h2><p>Write each student’s name on the first sheet of their pile, then scan the whole stack. Kumark marks it and sorts it into each student’s packages.</p>
+        <div style="min-width:0"><h2>Scan a stack</h2><p>Name the first sheet of each pile, then scan.</p>
           <div class="picks"><button class="btn p sm" data-act="newStack">${ic('scan', 16)}Scan a stack</button><button class="btn s sm" data-act="new">${ic('person', 16)}One student</button></div></div></div>
       <div class="card stats" id="stats"></div>
     </div>
@@ -343,26 +333,29 @@ function drawToday() {
   if (ks) {
     const list = o.stacks || [];
     ks.innerHTML = `<div class="lh"><h2>Recent stacks</h2><a href="#/stacks">All stacks</a></div>` + (list.length ? KHEAD + list.map(krow).join('')
-      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b>Scan a stack of worksheets from several students to have it marked and sorted.</div>`);
+      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b></div>`);
   }
   const wk = o.worksheets_week || 0, tr = o.to_review || 0;
   const st = $('stats');
   if (st) st.innerHTML = `
     <div class="st"><small>Marked this week</small><b>${wk}</b><div class="chips">${wk ? chips(Math.min(wk, 20), Math.min(wk, 20), 'f') + (wk > 20 ? `<em>+${wk - 20}</em>` : '') : '<span class="none">None yet</span>'}</div></div>
-    <div class="st"><small>Average score</small><b>${o.avg_score == null ? '–' : Math.round(o.avg_score)}<sub>${o.avg_score == null ? '' : '%'}</sub></b><div class="chips">${o.avg_score == null ? '<span class="none">After the first worksheet</span>' : chips(Math.round(o.avg_score / 10), 10, 'f')}</div></div>
-    <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b><div class="chips">${o.agreement == null ? '<span class="none">After your first approval</span>' : chips(Math.round(o.agreement / 10), 10, 'f')}</div></div>
-    <div class="st"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b><div class="chips">${tr ? chips(Math.min(tr, 20), Math.min(tr, 20), 'r') + (tr > 20 ? `<em>+${tr - 20}</em>` : '') : '<span class="none">All caught up</span>'}</div></div>`;
+    <div class="st"><small>Average score</small><b>${o.avg_score == null ? '–' : Math.round(o.avg_score)}<sub>${o.avg_score == null ? '' : '%'}</sub></b><div class="chips">${o.avg_score == null ? '' : chips(Math.round(o.avg_score / 10), 10, 'f')}</div></div>
+    <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b><div class="chips">${o.agreement == null ? '' : chips(Math.round(o.agreement / 10), 10, 'f')}</div></div>
+    <div class="st"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b><div class="chips">${tr ? chips(Math.min(tr, 20), Math.min(tr, 20), 'r') + (tr > 20 ? `<em>+${tr - 20}</em>` : '') : ''}</div></div>`;
   const rc = $('recent');
-  if (rc) rc.innerHTML = (o.recent || []).length ? WHEAD + (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b>Packages from your stacks and one-student uploads appear here.</div>`;
+  if (rc) rc.innerHTML = (o.recent || []).length ? WHEAD + (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b></div>`;
   const todo = subs.filter(s => s.status === 'needs_review' || s.status === 'graded');
   const tor = $('tor');
   if (tor) tor.innerHTML = `<h2>To review ${todo.length ? `<span>${todo.length}</span>` : ''}</h2>` + (todo.length
     ? todo.slice(0, 5).map(s => `<div class="rv" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="av">${esc(ini(s.student_name))}</span><div style="min-width:0"><b>${esc(s.student_name)}${s.pending_review ? `<span class="flag">${s.pending_review} unsure</span>` : ''}</b><small>${esc(sheetsOf(s) || s.page_count + ' pages')} · ${esc(ago(s.graded_at || s.created_at))}</small></div>${scoreHtml(s)}</div>`).join('')
       + (todo.length > 5 ? `<a class="link" href="#/review" style="display:block;text-align:center;padding:6px">See all ${todo.length}</a>` : '')
-    : `<div class="empty" style="padding:20px 10px 24px"><span class="seal">✓</span><b>All caught up</b>Nothing is waiting for you.</div>`);
+    : `<div class="empty" style="padding:20px 10px 24px"><span class="seal">✓</span><b>All caught up</b></div>`);
 }
-function wrow(s) {
-  return `<div class="wr" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="nm"><span class="av">${esc(ini(s.student_name))}</span><span>${esc(s.student_name)}</span></span>
+function wrow(s, byDate = false) {
+  const lead = byDate
+    ? `<span class="nm"><span class="av">${ic(s.stack_id ? 'stack' : 'sheets', 15)}</span><span>${esc(new Date(s.created_at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span></span>`
+    : `<span class="nm"><span class="av">${esc(ini(s.student_name))}</span><span>${esc(s.student_name)}</span></span>`;
+  return `<div class="wr" data-href="#/w/${s.id}" role="link" tabindex="0">${lead}
     <span class="mu">${esc(sheetsOf(s) || (s.page_count ? s.page_count + ' pages' : ''))}${s.minutes ? ' · ' + num1(s.minutes) + ' min' : ''}</span>${stateHtml(s.status)}${busy(s.status) || s.status === 'failed' ? '<span class="sc mu">—</span>' : scoreHtml(s)}</div>`;
 }
 const KHEAD = `<div class="wr whead krow" aria-hidden="true"><span>Stack</span><span>Students</span><span>Status</span><span>Packages</span></div>`;
@@ -387,7 +380,7 @@ function pollToday() {
 /* ============================================================ WORKSHEETS */
 async function pWorksheets() {
   document.title = 'Worksheets · Kumark';
-  render(crumbs([['Worksheets']]) + `<div class="phead"><div class="t"><div class="eyebrow">Every package from a stack, and every one-student upload</div><h1>Worksheets</h1></div>
+  render(crumbs([['Worksheets']]) + `<div class="phead"><div class="t"><h1>Worksheets</h1></div>
     <div class="r"><button class="btn p" data-act="newStack">${ic('scan', 18)}Scan a stack</button><button class="btn s" data-act="new">${ic('person', 18)}One student</button><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div></div></div>
     <div class="card" id="wlist"><div class="empty">Loading…</div></div>`);
   const draw = async () => {
@@ -395,7 +388,7 @@ async function pWorksheets() {
     try {
       const r = await api('/api/submissions?q=' + encodeURIComponent(q));
       if (!$('wlist')) return;
-      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a student’s name, a level like C, or a sheet number.' : 'Scan a stack, or upload one student’s worksheet, to see it here.'}</div>`;
+      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a name, level or sheet number.' : ''}</div>`;
       stagger($('wlist'));
       if (r.submissions.some(s => busy(s.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/worksheets') draw(); }, 3000); }
     } catch (e) { fail(e); }
@@ -449,18 +442,15 @@ function wsHeader(s) {
   const done = !busy(s.status) && s.status !== 'failed';
   const trail = s.stack_id ? [['Stacks', '#/stacks'], [stackName({ created_at: s.stack_created_at }), `#/stacks/${s.stack_id}`]] : [['Worksheets', '#/worksheets']];
   return crumbs([...trail, [s.student_name + (sheetsOf(s) ? ' · ' + sheetsOf(s) : '')]]) + `<div class="phead">
-    <div class="t"><div class="eyebrow">${s.stack_id ? `Package from a stack · scanned ${esc(ago(s.stack_created_at))}` : `One-student upload · ${esc(ago(s.created_at))}`}</div><h1 class="sm">${esc(s.student_name)}</h1>
+    <div class="t"><h1 class="sm">${esc(s.student_name)}</h1>
       <div class="meta" id="metachips">${metaChips(s, minutes, done)}</div></div>
     <div class="r" id="wsacts">${wsActions(s)}</div></div>`;
 }
 function metaChips(s, minutes, done) {
   return [
-    s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : (done ? '<span class="mc miss" data-act="details">Level?</span>' : ''),
-    s.first_sheet ? `<span class="mc">Sheets <b>${esc(sheetsOf(s).replace(/^\S+\s/, '') || s.first_sheet)}</b></span>` : (done ? '<span class="mc miss" data-act="details">Sheet?</span>' : ''),
-    `<span class="mc">${s.page_count} page${s.page_count === 1 ? '' : 's'}</span>`,
+    s.level && s.first_sheet ? `<span class="mc"><b>${esc(sheetsOf(s))}</b></span>` : (done ? '<span class="mc miss" data-act="details">Level and sheet?</span>' : ''),
     minutes || (done ? '<span class="mc miss" data-act="details">Minutes?</span>' : ''),
-    s.student_level ? `<span class="mc">Next <b>${esc(s.student_level)} ${s.student_next || 1}</b></span>` : '',
-    tagsHtml(s.tags, 'mc'),
+    tagsHtml((s.tags || []).filter(t => FLAG.has(t) || String(t).startsWith('missing:')), 'mc'),
   ].join('');
 }
 function wsActions(s) {
@@ -598,7 +588,7 @@ function drawQuestions() {
   if (!p || !el) return;
   const locked = S.ws.status === 'approved';
   const sh = sheetOf(p.id);
-  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)} on this page${sh ? ` · sheet ${esc(gradeLong(sh))}` : ''}${p.upside_down ? ' · upside down in the stack' : ''}${p.corrected ? ' · ' + esc(p.corrected) : ''}</small></div>
+  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)}/${fm(p.max_score)}${sh ? ` · ${esc(gradeLong(sh))}` : ''}${p.upside_down ? ' · upside down' : ''}${p.corrected ? ' · ' + esc(p.corrected) : ''}</small></div>
     ${p.questions.length ? p.questions.map(q => qrow(q, locked)).join('') : '<div class="empty" style="padding:20px">No questions were found on this page.</div>'}`;
 }
 function qrow(q, locked) {
@@ -672,7 +662,7 @@ function refreshMeta() {
 /* ============================================================ REVIEW */
 async function pReview() {
   document.title = 'Review · Kumark';
-  render(crumbs([['Review']]) + `<div class="phead"><div class="t"><div class="eyebrow">Check, then approve</div><h1>To review</h1></div></div><div id="rvbody"><div class="card empty">Loading…</div></div>`);
+  render(crumbs([['Review']]) + `<div class="phead"><div class="t"><h1>To review</h1></div></div><div id="rvbody"><div class="card empty">Loading…</div></div>`);
   let subs, unsure;
   try { [subs, unsure] = await Promise.all([api('/api/submissions'), api('/api/review')]); } catch (e) { fail(e); return; }
   if (location.hash !== '#/review') return;
@@ -691,7 +681,7 @@ async function pReview() {
       ${k ? `<span class="grow"></span>${clean ? `<button class="btn s sm" data-act="approveClean" data-id="${k}">${ic('check', 16, 2.6)}Approve all with no flags (${clean})</button>` : ''}<a class="link" href="#/stacks/${k}">Open stack</a>` : ''}</div>
       ${WHEAD}<div class="stagger">${ws.sort((a, b) => (a.stack_pos ?? a.id) - (b.stack_pos ?? b.id)).map(wrow).join('')}</div></div>`;
   });
-  $('rvbody').innerHTML = (blocks.length ? blocks.join('') : `<div class="card"><div class="empty"><span class="seal">✓</span><b>All caught up</b>Every marked worksheet has been approved.</div></div>`)
+  $('rvbody').innerHTML = (blocks.length ? blocks.join('') : `<div class="card"><div class="empty"><span class="seal">✓</span><b>All caught up</b></div></div>`)
     + (items.length ? `<div class="lh" style="padding:6px 4px 12px"><h2>Answers Kumark wasn’t sure about</h2><span class="mu">${items.length}</span></div>
       <div class="sgrid stagger" id="unsure">${items.map(unsureCard).join('')}</div>` : '');
   stagger($('rvbody'));
@@ -717,7 +707,7 @@ function unsureCard(it) {
 /* ============================================================ STACKS */
 async function pStacks() {
   document.title = 'Stacks · Kumark';
-  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><div class="eyebrow">Mixed stacks from several students, marked and sorted</div><h1>Stacks</h1></div>
+  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><h1>Stacks</h1></div>
     <div class="r"><button class="btn p" data-act="newStack">${ic('scan', 18)}Scan a stack</button></div></div>
     <div class="card" id="klist"><div class="empty">Loading…</div></div>`);
   const draw = async () => {
@@ -725,7 +715,7 @@ async function pStacks() {
     try { r = await api('/api/stacks'); } catch (e) { fail(e); return; }
     if (location.hash !== '#/stacks' || !$('klist')) return;
     $('klist').innerHTML = r.stacks.length ? KHEAD + `<div class="stagger">${r.stacks.map(krow).join('')}</div>`
-      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b>Write each student’s name on the first sheet of their pile, scan the whole stack, and Kumark sorts it.<button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan a stack</button></div>`;
+      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan a stack</button></div>`;
     stagger($('klist'));
     if (r.stacks.some(k => kbusy(k.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/stacks') draw(); }, 2500); }
   };
@@ -757,14 +747,14 @@ function pollStack(id) {
     if (kbusy(k.status)) { drawStackProgress(); pollStack(id); return; }
     drawStack();
     Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('stacks'));
-    if (kbusy(was)) snack(k.status === 'sort' ? 'Read. A few piles need you to say whose they are.' : k.status === 'blocked' ? 'The two scanner passes don’t match' : k.status === 'failed' ? 'Reading stopped' : `Sorted into ${k.counts.packages} package${k.counts.packages === 1 ? '' : 's'}`, k.status === 'failed' || k.status === 'blocked');
+    if (kbusy(was)) snack(k.status === 'sort' ? 'Read. Some piles need a name.' : k.status === 'blocked' ? 'Scanner passes don’t match' : k.status === 'failed' ? 'Reading stopped' : `Sorted into ${k.counts.packages} package${k.counts.packages === 1 ? '' : 's'}`, k.status === 'failed' || k.status === 'blocked');
   }, 1500);
 }
 function stackHeader(k) {
   const c = k.counts || {};
   const mode = k.scanner_mode === 'both_sides' ? 'Both sides in one pass' : 'One side per pass';
   return crumbs([['Stacks', '#/stacks'], [stackName(k)]]) + `<div class="phead">
-    <div class="t"><div class="eyebrow">${esc(new Date(k.created_at * 1000).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))} · ${esc(mode)}</div><h1 class="sm">${esc(stackName(k))}</h1>
+    <div class="t"><div class="eyebrow">${esc(new Date(k.created_at * 1000).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1 class="sm">${esc(stackName(k))}</h1>
       <div class="meta">${kstateHtml(k.status)}${c.sheets ? `<span class="mc"><b>${c.sheets}</b> sheet${c.sheets === 1 ? '' : 's'}</span>` : `<span class="mc"><b>${k.page_count}</b> pages</span>`}${c.students ? `<span class="mc"><b>${c.students}</b> student${c.students === 1 ? '' : 's'}</span>` : ''}${c.packages ? `<span class="mc"><b>${c.approved}</b> of ${c.packages} packages approved</span>` : ''}${k.printed_at ? `<span class="mc">Printed ${esc(ago(k.printed_at))}</span>` : ''}</div></div>
     <div class="r" id="kacts">${stackActions(k)}</div></div>`;
 }
@@ -790,10 +780,10 @@ function drawStack() {
   }
   const items = k.items || [];
   render(stackHeader(k)
-    + (k.problem ? `<div class="banner">${ic('alert', 20)}<div class="grow"><b>The two scanner passes don’t match.</b> ${esc(k.problem.message)}</div><button class="btn p sm" data-act="rescan" data-part="${k.problem.part}">Scan part ${k.problem.part} again</button></div>` : '')
-    + (items.filter(i => i.kind !== 'count').length ? `<div class="card sortout"><div class="lh"><h2>Sort out</h2><span class="mu">${items.filter(i => i.blocking && i.kind !== 'count').length ? 'Settle these before printing' : 'For your information'}</span></div>${items.filter(i => i.kind !== 'count').map(sortItem).join('')}</div>` : '')
-    + (k.sheets.length ? `<div class="card"><div class="lh"><h2>The stack, as scanned</h2><span class="mu">Top sheet first. Click a sheet to change its pile.</span></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : '')
-    + `<div class="card"><div class="lh"><h2>Packages</h2><span class="mu">In the order received</span></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : 'No packages yet. Say whose the piles are in the Sort out list.'}</div>`}</div>`);
+    + (k.problem ? `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(k.problem.message)}</div><button class="btn p sm" data-act="rescan" data-part="${k.problem.part}">Scan part ${k.problem.part} again</button></div>` : '')
+    + (items.filter(i => i.kind !== 'count').length ? `<div class="card sortout"><div class="lh"><h2>Sort out</h2></div>${items.filter(i => i.kind !== 'count').map(sortItem).join('')}</div>` : '')
+    + (k.sheets.length ? `<div class="card"><div class="lh"><h2>Sheets</h2><span class="mu">Click a sheet to change its pile</span></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : '')
+    + `<div class="card"><div class="lh"><h2>Packages</h2></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : 'Settle the Sort out list to make packages.'}</div>`}</div>`);
 }
 function drawStackProgress() {
   const k = S.stack, g = $('grading');
@@ -802,7 +792,7 @@ function drawStackProgress() {
   const pct = Math.round(Math.max(k.progress || 0, done / total * 0.94) * 100);
   const head = k.status === 'sorting' ? 'Sorting the stack…' : k.queue_position > 1 ? `Waiting in line · ${k.queue_position - 1} ahead` : esc(k.message || 'Reading…');
   const html = `<div class="sun"><span>${ic('stack', 26)}</span></div>
-    <div><h2>${head}</h2><div class="mu" style="margin-top:4px">Each page is marked as it’s read. You can leave this page; reading carries on.</div></div>
+    <div><h2>${head}</h2><div class="mu" style="margin-top:4px">You can leave this page while it reads.</div></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="thumbs">${(k.page_thumbs || []).map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (i === done ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
   if (!g.innerHTML) { g.innerHTML = html; return; }
@@ -827,7 +817,7 @@ function sortItem(it) {
       : `<button class="btn s sm" data-act="assign" data-run="${it.run_id}" data-sid="${sg.id}">${esc(sg.name)}</button>`).join('');
     return `<div class="sitem" data-run="${it.run_id}">${first && first.up ? `<img class="sthumb ${first.tags.includes('upside_down') ? 'flip' : ''}" src="/api/pages/${first.up.id}/image.png?w=160" alt="">` : ''}
       <div class="grow"><b>${span}${first ? ` · ${esc(first.label)}` : ''}</b><p>${esc(it.message)}</p>
-        <div class="opts">${opts}<button class="btn g sm" data-act="assignPick" data-run="${it.run_id}">${ic('person', 15)}Someone else…</button><button class="btn g sm" data-act="showRun" data-run="${it.run_id}">Show sheets</button></div></div></div>`;
+        <div class="opts">${opts}<button class="btn g sm" data-act="assignPick" data-run="${it.run_id}">${ic('person', 15)}Someone else</button><button class="btn g sm" data-act="showRun" data-run="${it.run_id}">Show</button></div></div></div>`;
   }
   return `<div class="sitem ${it.blocking ? '' : 'info'}"><span class="seal sm">${it.blocking ? '?' : 'i'}</span><div class="grow"><b>Sheet ${it.sheet + 1}</b><p>${esc(it.message)}</p>
     <div class="opts">${(it.choices || []).map(([v, l]) => `<button class="btn s sm" data-act="decide" data-kind="${it.kind}" data-sheet="${it.sheet}" data-choice="${v}">${esc(l)}</button>`).join('')}</div></div></div>`;
@@ -840,9 +830,9 @@ function stripHtml(k) {
     if (r !== run) {
       if (run !== undefined && out.length) out.push('</div></div>');
       run = r;
-      const who = r ? (r.student_name ? esc(r.student_name) : r.state === 'unknown' || r.state === 'unsure' ? 'Whose is this?' : '') : 'Not part of a pile';
+      const who = r ? (r.student_name ? esc(r.student_name) : r.state === 'unknown' || r.state === 'unsure' ? 'Whose is this?' : '') : 'Other';
       const cls = r ? (r.student_name ? `pc${r.color}` : 'unk') : 'none';
-      out.push(`<div class="pile ${cls}"><div class="ph"><span class="dot"></span><b>${who}</b>${r && r.written_name ? `<small>written “${esc(r.written_name)}”</small>` : ''}${r && r.state === 'confirmed' ? '<small>set by you</small>' : ''}</div><div class="psheets">`);
+      out.push(`<div class="pile ${cls}"><div class="ph"><span class="dot"></span><b>${who}</b>${r && r.written_name ? `<small>written “${esc(r.written_name)}”</small>` : ''}</div><div class="psheets">`);
     }
     const up = sh.up || {};
     out.push(`<button class="sht ${sh.tags.includes('left_out') ? 'out' : ''}" data-act="sheetMenu" data-idx="${sh.idx}" title="Sheet ${sh.idx + 1}${sh.label ? ': ' + esc(sh.label) : ''}">
@@ -878,8 +868,7 @@ async function stackAct(path, body, msg) {
 }
 function pickStudent(runId) {
   const st = { q: '' };
-  const d = openDialog(`<h2 id="dlgTitle">Whose pile is this?</h2><div class="sub">Pick the student, or add a new one. Kumark re-sorts the stack straight away.</div>
-    <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="pkq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
+  const d = openDialog(`<h2 id="dlgTitle">Whose pile is this?</h2>    <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="pkq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
     <div class="slist" id="pklist"></div>`, { wide: true });
   const list = () => {
     const q = st.q.toLowerCase();
@@ -918,22 +907,23 @@ function newStack({ file = null, stackId = null, part = null } = {}) {
   const st = { id: stackId, parts: part ? [part] : [1], files: {}, combined: {}, busy: 0, fixed: !!part };
   const demo = S.settings && S.settings.ai_provider === 'demo';
   const d = openDialog(`<h2 id="dlgTitle">${part ? `Scan part ${part} again` : 'Scan a stack'}</h2>
-    <div class="sub">${part ? 'Scan both passes of this part again, then read the stack.' : `Scanner: ${two ? 'one side per pass' : 'both sides in one pass'}. <a class="link" href="#/settings" data-act="close">Change</a>`}</div>
-    ${part ? '' : `<ol class="steps"><li><b>Write each name.</b> On the first sheet of each student’s pile, write their first name and last initial across the top, such as “Maya P.”</li>
-      <li><b>Keep piles together</b> and take out the staples.</li>
-      <li><b>Scan</b> ${two ? 'the stack, then turn it over side to side like a book page and scan it again.' : 'the whole stack with both sides on.'} Turn off the scanner’s skip-blank-pages option. Up to 50 sheets at a time; scan bigger stacks in parts.</li></ol>`}
+    <div class="sub">${part ? 'Scan both passes again.' : `${two ? 'One side per pass' : 'Both sides in one pass'} · <a class="link" href="#/settings" data-act="close">Change</a>`}</div>
+    ${part ? '' : `<ol class="steps"><li>Write the student’s name on the first sheet of each pile, such as “Maya P.”</li>
+      <li>Take out staples and keep piles together.</li>
+      <li>${two ? 'Scan, turn the stack over side to side, then scan again.' : 'Scan both sides.'} Up to 50 sheets per part.</li></ol>`}
     <div id="parts"></div>
-    <div class="acts">${part ? '' : `<button class="btn g" data-act="addPart">${ic('plus', 16, 2.4)}Add another part</button>`}${demo && !part ? `<button class="btn g" data-act="demoStack">Use a sample stack</button>` : ''}<span class="grow"></span><button class="btn g" data-act="cancelStack">Cancel</button><button class="btn p" id="kstart" disabled>Read the stack</button></div>`, { wide: true, onClose: () => {
+    ${part ? '' : `<button class="btn g sm addpart" data-act="addPart">${ic('plus', 15, 2.4)}Add a part</button>`}
+    <div class="acts">${demo && !part ? `<button class="btn g" data-act="demoStack">Sample stack</button>` : ''}<span class="grow"></span><button class="btn g" data-act="cancelStack">Cancel</button><button class="btn p" id="kstart" disabled>Read the stack</button></div>`, { wide: true, onClose: () => {
     if (S.newStack !== st) return;
     S.newStack = null;
     if (st.id && !st.fixed) post(`/api/stacks/${st.id}/delete`).catch(() => {});  // closed before reading: nothing to keep
   } });
   S.newStack = st;
-  const slots = p => two ? (st.combined[p] ? [[0, 'Both passes in one file', 'The first pass followed by the second']] : [[1, 'First pass', 'The stack as it is'], [2, 'Second pass', 'The stack turned over']]) : [[0, 'Scan', 'Both sides of every sheet']];
+  const slots = p => two ? (st.combined[p] ? [[0, 'Both passes', 'One PDF']] : [[1, 'First pass', 'PDF'], [2, 'Second pass', 'Turned over · PDF']]) : [[0, 'Scan', 'PDF']];
   const draw = () => {
-    $('parts').innerHTML = st.parts.map(p => `<div class="kpart"><div class="kph"><b>${st.parts.length > 1 || st.fixed ? `Part ${p}` : 'Scans'}</b>${two ? `<label class="mini"><input type="checkbox" data-comb="${p}" ${st.combined[p] ? 'checked' : ''}> Both passes in one file</label>` : ''}${st.parts.length > 1 && !st.fixed ? `<button class="icb sm" data-act="rmPart" data-part="${p}" aria-label="Remove part ${p}">${ic('close', 16)}</button>` : ''}</div>
+    $('parts').innerHTML = st.parts.map(p => `<div class="kpart"><div class="kph"><b>${st.parts.length > 1 || st.fixed ? `Part ${p}` : 'Scans'}</b>${two ? `<label class="mini"><input type="checkbox" data-comb="${p}" ${st.combined[p] ? 'checked' : ''}> One file</label>` : ''}${st.parts.length > 1 && !st.fixed ? `<button class="icb sm" data-act="rmPart" data-part="${p}" aria-label="Remove part ${p}">${ic('close', 16)}</button>` : ''}</div>
       <div class="dzs">${slots(p).map(([pass, label, sub]) => { const f = st.files[`${p}:${pass}`]; return `<div class="dz kdz ${f ? 'has' : ''} ${f && f.up ? 'busyz' : ''}" data-part="${p}" data-pass="${pass}" role="button" tabindex="0">
-        <div class="sun"><span>${f && !f.up ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${esc(label)}</b><small>${f ? (f.up ? `Uploading… ${f.pct || 0}%` : `${esc(f.name)} · ${f.pages} pages`) : esc(sub) + ' · PDF'}</small></div>`; }).join('')}</div></div>`).join('');
+        <div class="sun"><span>${f && !f.up ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${esc(label)}</b><small>${f ? (f.up ? `Uploading… ${f.pct || 0}%` : `${esc(f.name)} · ${f.pages} pages`) : esc(sub)}</small></div>`; }).join('')}</div></div>`).join('');
     const ready = st.id && !st.busy && st.parts.every(p => slots(p).every(([pass]) => st.files[`${p}:${pass}`] && !st.files[`${p}:${pass}`].up));
     $('kstart').disabled = !ready;
     d.querySelectorAll('.kdz').forEach(dz => {
@@ -1003,13 +993,13 @@ function printDialog({ packageId = null, finished = false } = {}) {
   const firstLabel = pkg ? `${first(pkg.student_name)}’s first sheet` : `${esc(g.first_student ? first(g.first_student) + '’s' : 'The')} first sheet${g.first_sheet ? ` (${esc(g.first_sheet.replace(/ [ab]$/, ''))})` : ''}`;
   const lastLabel = pkg ? `${first(pkg.student_name)}’s last sheet` : `${esc(g.last_student ? first(g.last_student) + '’s' : 'The')} last sheet${g.last_sheet ? ` (${esc(g.last_sheet.replace(/ [ab]$/, ''))})` : ''}`;
   const d = openDialog(`<h2 id="dlgTitle">${pkg ? `Print ${esc(first(pkg.student_name))}’s package` : finished ? 'Print the finished students' : 'Print the stack'}</h2>
-    <div class="sub">${pkg ? `Put just this package’s ${pkg.sheet_count || ''} sheet${pkg.sheet_count === 1 ? '' : 's'} in the printer, in the order they were scanned.` : 'Put the stack back in the printer tray without changing its order. Then say how it sits.'}</div>
-    ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b> Run it once so the marks land exactly on the questions.</div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
-    <div class="field"><span>Which sheet is on top?</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
-    <div class="field"><span>The side that was facing up when you scanned it (the side with the name) is now</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
-    <ul class="checks"><li>${simplex ? 'Print one side at a time: the first file, then turn the stack over side to side and print the second.' : 'In the print window, choose <b>2-sided</b> with <b>long-edge</b> binding.'}</li><li>Turn off <b>Skip Blank Page</b> in the printer settings.</li><li>Print at <b>actual size</b> (100%, not “fit to page”).</li><li>Keep the top of the pages toward the back of the tray, as in setup.</li></ul>
+    <div class="sub">${pkg ? `Load only this package’s sheets, in scan order.` : 'Load the stack without reordering it.'}</div>
+    ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
+    <div class="field"><span>On top</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
+    <div class="field"><span>The name side is</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
+    <ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>
     <div id="pfiles"></div>
-    <div class="acts"><button class="btn g" data-act="close">Close</button><button class="btn p" id="pmake">${ic('print', 18)}Make the print file${simplex ? 's' : ''}</button></div>`, { wide: true });
+    <div class="acts"><button class="btn g" data-act="close">Close</button><button class="btn p" id="pmake">${ic('print', 18)}Make print file${simplex ? 's' : ''}</button></div>`, { wide: true });
   d.querySelectorAll('.seg3').forEach(sg => sg.addEventListener('click', e => {
     const b = e.target.closest('button');
     if (!b) return;
@@ -1021,9 +1011,9 @@ function printDialog({ packageId = null, finished = false } = {}) {
     const stackId = pkg ? pkg.stack_id : k.id;
     const r = await post(`/api/stacks/${stackId}/print`, { top: st.top, face: st.face, package_id: pkg ? pkg.id : null, finished_only: finished });
     S.settings.load_top = st.top; S.settings.load_face = st.face;
-    const name = { both: 'Open the print file', first: 'Open the first side', second: 'Open the second side' };
-    $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>Ready: ${r.sheets} sheet${r.sheets === 1 ? '' : 's'}, ${r.files.length === 1 ? 'one double-sided file' : 'two files'}.</b>
-      ${r.pull_out.length ? `<p>First take out ${r.pull_out.map(x => `${esc(first(x.name))}’s sheets (${x.first === x.last ? 'sheet ' + x.first : `sheets ${x.first}–${x.last}`} from the top)`).join(' and ')}. They aren’t approved yet.</p>` : ''}
+    const name = { both: 'Open print file', first: 'First side', second: 'Second side' };
+    $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>${r.sheets} sheet${r.sheets === 1 ? '' : 's'} ready</b>
+      ${r.pull_out.length ? `<p>Take out ${r.pull_out.map(x => `${esc(first(x.name))} (${x.first === x.last ? 'sheet ' + x.first : `sheets ${x.first}–${x.last}`})`).join(' and ')} first.</p>` : ''}
       <div class="opts">${r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('')}${!pkg && !finished ? `<button class="btn s sm" data-act="markPrinted">${ic('check', 16, 2.6)}Mark as printed</button>` : ''}</div></div></div>`;
   });
 }
@@ -1049,7 +1039,7 @@ async function pStudent(id) {
   document.title = `${s.name} · Kumark`;
   S.student = s;
   const st = s.stats || {};
-  render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><div class="eyebrow">Student</div><h1 class="sm">${esc(s.name)}</h1>
+  render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><h1 class="sm">${esc(s.name)}</h1>
       <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}<span class="mc">Workload <b>${esc(s.workload_label)}</b></span><span class="mc">Name to write <b>${esc(s.write_name)}</b></span>${s.grade ? `<span class="mc">${esc(s.grade)}</span>` : ''}</div></div>
     <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}One-student upload</button></div></div>
     ${(s.clashes || []).length ? `<div class="banner">${ic('alert', 20)}<div class="grow"><b>“${esc(s.write_name)}” could also be ${esc(s.clashes.join(' or '))}.</b> Give one of them a longer name to write, such as “${esc(s.name.split(' ')[0])} ${esc((s.name.split(' ').slice(-1)[0] || '').slice(0, 2))}.”, so stacks sort without asking.</div><button class="btn s sm" data-act="editStudent">Edit</button></div>` : ''}
@@ -1060,7 +1050,7 @@ async function pStudent(id) {
       <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
     </div>
     <div class="row2" style="margin-top:0">
-      <div class="card"><div class="lh"><h2>Packages and worksheets</h2></div>${s.submissions.length ? WHEAD + s.submissions.map(x => wrow({ ...x, student_name: s.name })).join('') : '<div class="empty">Nothing yet. Packages appear here once a stack with this student’s sheets is read.</div>'}</div>
+      <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? WHEAD.replace('<span>Student</span>', '<span>Date</span>') + s.submissions.map(x => wrow({ ...x, student_name: s.name }, true)).join('') : '<div class="empty">Nothing yet</div>'}</div>
       <div class="panel"><div class="card chart"><h2 style="margin-bottom:10px">Score trend</h2>${trendChart(s.trend)}</div>
         <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Skills appear after the first worksheet.</div>'}</div></div>
     </div>`);
@@ -1087,7 +1077,7 @@ async function pInsights() {
     <div class="track"><i style="width:${val == null ? 0 : Math.max(0, Math.min(100, val))}%"></i><u style="left:${target}%"></u></div><div class="gl"><span>${sub}</span><span>Goal ${target}${unit}</span></div></div>`;
   const weeks = o.weeks || [], maxW = Math.max(1, ...weeks.map(w => w.count));
   const dist = o.distribution || [], maxD = Math.max(1, ...dist.map(d => d.count));
-  render(crumbs([['Insights']]) + `<div class="phead"><div class="t"><div class="eyebrow">How Kumark is doing</div><h1>Insights</h1></div><div class="r"><button class="btn s" data-act="export">${ic('download', 18)}Export</button></div></div>
+  render(crumbs([['Insights']]) + `<div class="phead"><div class="t"><h1>Insights</h1></div><div class="r"><button class="btn s" data-act="export">${ic('download', 18)}Export</button></div></div>
     <div class="goals stagger">
       ${goal('AI grading accuracy', acc, '%', 95, o.questions_checked ? `${o.questions_checked} questions checked` : 'After your first approval')}
       ${goal('Marking time saved', saved, '%', 50, o.minutes_saved != null ? `${Math.round(o.minutes_saved)} min saved` : 'After your first approval')}
@@ -1112,47 +1102,47 @@ async function pSettings() {
   render(crumbs([['Settings']]) + `<div class="phead"><div class="t"><div class="eyebrow">Kumark ${esc(s.version)}</div><h1>Settings</h1></div></div>
     <div class="set stagger">
       <div class="sgroup"><h2>Your account</h2><div class="card">
-        <div class="srow"><div class="l"><b>Name</b><small>Shown when you approve a worksheet</small></div><input class="inp" id="accName" value="${esc(S.me.name)}" maxlength="60"></div>
-        <div class="srow"><div class="l"><b>Email</b><small>Used to sign in</small></div><span class="mu">${esc(S.me.email)}</span></div>
-        <div class="srow"><div class="l"><b>Password</b><small>Changing it signs out other browsers</small></div><button class="btn s sm" data-act="pwchange">Change password</button></div>
-        <div class="srow"><div class="l"><b>Sign out</b><small>You stay signed in for 30 days otherwise</small></div><button class="btn danger sm" data-act="signout">${ic('out', 16)}Sign out</button></div>
+        <div class="srow"><div class="l"><b>Name</b></div><input class="inp" id="accName" value="${esc(S.me.name)}" maxlength="60"></div>
+        <div class="srow"><div class="l"><b>Email</b></div><span class="mu">${esc(S.me.email)}</span></div>
+        <div class="srow"><div class="l"><b>Password</b></div><button class="btn s sm" data-act="pwchange">Change password</button></div>
+        <div class="srow"><div class="l"><b>Sign out</b></div><button class="btn danger sm" data-act="signout">${ic('out', 16)}Sign out</button></div>
       </div></div>
       <div class="sgroup"><h2>Appearance</h2><div class="card">
-        <div class="srow"><div class="l"><b>Look</b><small>Office is the default. Both looks work the same way. Saved on this computer.</small></div>
+        <div class="srow"><div class="l"><b>Look</b><small>Saved on this computer</small></div>
           <div class="looks">${Object.entries(THEMES).map(([k, l]) => `<button class="look ${getTheme() === k ? 'on' : ''}" data-act="theme" data-t="${k}" aria-pressed="${getTheme() === k}"><span class="lk lk-${k}"><i></i><i></i><i></i></span>${l}</button>`).join('')}</div></div>
       </div></div>
       <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
-        <div class="srow"><div class="l"><b>Scanner</b><small>One side per pass: scan the stack, turn it over side to side, and scan it again. Both sides: the scanner reads both in one go.</small></div><select class="inp" data-k="scanner_mode" style="max-width:280px"><option value="one_side" ${s.scanner_mode === 'one_side' ? 'selected' : ''}>One side per pass</option><option value="both_sides" ${s.scanner_mode === 'both_sides' ? 'selected' : ''}>Both sides in one pass</option></select></div>
-        <div class="srow"><div class="l"><b>Printing</b><small>Corrections print on both sides of each sheet</small></div><select class="inp" data-k="print_mode" style="max-width:280px"><option value="duplex" ${s.print_mode === 'duplex' ? 'selected' : ''}>Double-sided, automatic</option><option value="simplex" ${s.print_mode === 'simplex' ? 'selected' : ''}>One side at a time</option></select></div>
-        <div class="srow"><div class="l"><b>Printer setup</b><small>${s.setup_done ? '<span class="ok-t">Done.</span> Marks line up with this scanner and printer. Run it again if either changes.' : 'Not run yet. One short test so the marks land exactly on the questions.'}</small></div><div class="keyrow"><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button>${s.setup_done ? '<button class="btn g sm" data-act="resetSetup">Reset</button>' : ''}</div></div>
+        <div class="srow"><div class="l"><b>Scanner</b></div><select class="inp" data-k="scanner_mode" style="max-width:280px"><option value="one_side" ${s.scanner_mode === 'one_side' ? 'selected' : ''}>One side per pass</option><option value="both_sides" ${s.scanner_mode === 'both_sides' ? 'selected' : ''}>Both sides in one pass</option></select></div>
+        <div class="srow"><div class="l"><b>Printing</b></div><select class="inp" data-k="print_mode" style="max-width:280px"><option value="duplex" ${s.print_mode === 'duplex' ? 'selected' : ''}>Double-sided, automatic</option><option value="simplex" ${s.print_mode === 'simplex' ? 'selected' : ''}>One side at a time</option></select></div>
+        <div class="srow"><div class="l"><b>Printer setup</b><small>${s.setup_done ? '<span class="ok-t">Done</span>' : 'Not run yet'}</small></div><div class="keyrow"><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button>${s.setup_done ? '<button class="btn g sm" data-act="resetSetup">Reset</button>' : ''}</div></div>
       </div></div>
       <div class="sgroup"><h2>Corrections</h2><div class="card">
-        <div class="srow"><div class="l"><b>Mark correct questions</b><small>Print a tick over correct question numbers too. A page with every question right always gets one large tick instead.</small></div>${sw('overlay_correct', s.overlay_correct)}</div>
-        <div class="srow"><div class="l"><b>Ask me to check answers below</b><small>Answers the AI is less sure about are flagged for you</small></div><select class="inp" data-k="review_threshold" style="max-width:150px">${[0.6, 0.7, 0.8, 0.9].map(v => `<option value="${v}" ${Math.abs(s.review_threshold - v) < 0.001 ? 'selected' : ''}>${Math.round(v * 100)}% sure</option>`).join('')}</select></div>
-        <div class="srow stack"><div class="l"><b>Centre marking rules</b><small>Extra instructions for the AI, for example “Accept answers without units on level B”</small></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
+        <div class="srow"><div class="l"><b>Mark correct questions</b><small>A fully correct page always gets one large tick</small></div>${sw('overlay_correct', s.overlay_correct)}</div>
+        <div class="srow"><div class="l"><b>Ask me to check answers below</b></div><select class="inp" data-k="review_threshold" style="max-width:150px">${[0.6, 0.7, 0.8, 0.9].map(v => `<option value="${v}" ${Math.abs(s.review_threshold - v) < 0.001 ? 'selected' : ''}>${Math.round(v * 100)}% sure</option>`).join('')}</select></div>
+        <div class="srow stack"><div class="l"><b>Centre marking rules</b><small>Extra instructions for the AI</small></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
       </div></div>
       <div class="sgroup"><h2>Gemini AI</h2><div class="card">
         <div class="srow"><div class="l"><b>API key</b><small>${s.gemini_key_set ? `Saved (${esc(s.gemini_key_hint)}). Stored only in the .env file on this computer.` : 'Free from aistudio.google.com/apikey. Created by someone 18 or older.'}</small></div>
           <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste your key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button></div></div>
         <div class="srow"><div class="l"><b>Model</b><small id="modelhint">Kumark switches automatically if a model isn’t available</small></div><select class="inp" id="model" data-k="gemini_model" style="max-width:240px"><option>${esc(s.gemini_model)}</option></select></div>
         <div class="srow"><div class="l"><b>Test the connection</b><small id="testres">Checks the key and the model</small></div><button class="btn s sm" data-act="test">Test</button></div>
-        <div class="srow"><div class="l"><b>Demo mode</b><small>Grade Kumark’s sample worksheets without a key</small></div>${sw('demo', s.ai_provider === 'demo')}</div>
+        <div class="srow"><div class="l"><b>Demo mode</b><small>Try Kumark without a key</small></div>${sw('demo', s.ai_provider === 'demo')}</div>
       </div></div>
       <div class="sgroup"><h2>Centre</h2><div class="card">
-        <div class="srow"><div class="l"><b>Centre name</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80" placeholder="Your centre’s name"></div>
+        <div class="srow"><div class="l"><b>Centre name</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80"></div>
         <div class="srow"><div class="l"><b>Minutes to mark a page by hand</b><small>From your time study; used for “time saved”</small></div><input class="inp" data-k="manual_minutes_per_page" type="number" min="0.2" max="20" step="0.1" value="${s.manual_minutes_per_page}" style="max-width:110px"></div>
       </div></div>
       <div class="sgroup"><h2>Data</h2><div class="card">
-        <div class="srow"><div class="l"><b>Sample worksheet</b><small>A filled-in practice sheet (not Kumon material) for a one-student upload</small></div><a class="btn s sm" href="/api/sample.pdf?count=2" download>${ic('download', 16)}Download</a></div>
-        ${s.ai_provider === 'demo' ? `<div class="srow"><div class="l"><b>Sample stack</b><small>Three students’ practice sheets, read and sorted like a real stack</small></div><button class="btn s sm" data-act="demoStack">${ic('stack', 16)}Try it</button></div>` : ''}
-        <div class="srow"><div class="l"><b>Export</b><small>Spreadsheets of every worksheet and question</small></div><div class="keyrow"><a class="btn s sm" href="/api/export/submissions.csv" download>Worksheets</a><a class="btn s sm" href="/api/export/questions.csv" download>Questions</a></div></div>
+        <div class="srow"><div class="l"><b>Sample worksheet</b></div><a class="btn s sm" href="/api/sample.pdf?count=2" download>${ic('download', 16)}Download</a></div>
+        ${s.ai_provider === 'demo' ? `<div class="srow"><div class="l"><b>Sample stack</b></div><button class="btn s sm" data-act="demoStack">${ic('stack', 16)}Try it</button></div>` : ''}
+        <div class="srow"><div class="l"><b>Export</b></div><div class="keyrow"><a class="btn s sm" href="/api/export/submissions.csv" download>Worksheets</a><a class="btn s sm" href="/api/export/questions.csv" download>Questions</a></div></div>
       </div></div>
     </div>`);
   const save = async (k, v, quiet) => {
     try {
       S.settings = await post('/api/settings', { [k]: v });
       if (S.ov) S.ov.settings = S.settings;
-      if (!quiet) snack(k === 'scanner_mode' || k === 'print_mode' ? 'Saved. Run the printer setup again so the marks line up.' : 'Saved');
+      if (!quiet) snack(k === 'scanner_mode' || k === 'print_mode' ? 'Saved. Run printer setup again.' : 'Saved');
       if (k === 'centre_name') drawSide('settings');
     } catch (e) { fail(e); }
   };
@@ -1188,28 +1178,28 @@ function setupDialog() {
   const two = set.scanner_mode === 'one_side', simplex = set.print_mode === 'simplex';
   const demo = set.ai_provider === 'demo';
   const st = { step: 1, scans: {}, check: null, attempt: 1 };
-  const d = openDialog(`<h2 id="dlgTitle">Printer setup</h2><div class="sub">One test with three sheets of blank paper. It checks the whole loop: scanning, then printing marks back on.</div><div id="sbody"></div>`, { wide: true });
+  const d = openDialog(`<h2 id="dlgTitle">Printer setup</h2><div id="sbody"></div>`, { wide: true });
   const opt = (name, cur) => ['1a', '1b', '3a', '3b', 'none'].map(v => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v === 'none' ? 'Nothing' : v.toUpperCase()}</option>`).join('');
   const draw = () => {
     const steps = ['Print test sheets', 'Scan them', 'Print test marks', 'Check'];
     const head = `<ol class="stepper">${steps.map((t, i) => `<li class="${i + 1 === st.step ? 'on' : i + 1 < st.step ? 'done' : ''}"><span>${i + 1 < st.step ? ic('check', 14, 3) : i + 1}</span>${t}</li>`).join('')}</ol>`;
     let body = '';
-    if (st.step === 1) body = `<p>Print the three test sheets <b>double-sided</b> on blank paper, at actual size.</p>
-      <div class="opts"><a class="btn p sm" href="/api/setup/test-sheets.pdf" target="_blank" rel="noopener">${ic('open', 16)}Open the test sheets</a><a class="btn s sm" href="/api/setup/test-sheets.pdf?download=1">${ic('download', 16)}Download</a></div>
+    if (st.step === 1) body = `<p>Print on blank paper, <b>2-sided</b>, actual size.</p>
+      <div class="opts"><a class="btn p sm" href="/api/setup/test-sheets.pdf" target="_blank" rel="noopener">${ic('open', 16)}Test sheets</a><a class="btn s sm" href="/api/setup/test-sheets.pdf?download=1">${ic('download', 16)}Download</a></div>
       <div class="acts"><button class="btn p" data-s="next">They’re printed</button></div>`;
-    if (st.step === 2) body = `<p>Scan the test sheets exactly the way you’ll scan worksheets: sheet 1 on top, ${two ? 'then turn the stack over side to side and scan it again' : 'both sides in one pass'}.</p>
+    if (st.step === 2) body = `<p>Scan them like worksheets, sheet 1 on top.</p>
       <div class="dzs">${(two ? [[1, 'First pass'], [2, 'Second pass']] : [[0, 'Scan']]).map(([p, l]) => `<div class="dz sdz ${st.scans[p] ? 'has' : ''}" data-pass="${p}" role="button" tabindex="0"><div class="sun"><span>${st.scans[p] ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${l}</b><small>${st.scans[p] ? esc(st.scans[p]) : 'PDF'}</small></div>`).join('')}</div>
-      ${st.check ? (st.check.ok ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>All six faces found and paired.</b><p>${st.check.second_pass_reversed == null ? '' : `This scanner returns the second pass ${st.check.second_pass_reversed ? 'in reverse order' : 'in the same order'}. Kumark will remember that.`}</p></div></div>` : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>The scan didn’t check out.</b> ${esc(st.check.problems.join(' '))}</div></div>`) : ''}
+      ${st.check ? (st.check.ok ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>All six sides found and paired</b></div></div>` : `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(st.check.problems.join(' '))}</div></div>`) : ''}
       <div class="acts">${demo ? '<button class="btn g" data-s="simulate">Use simulated scans</button>' : ''}<span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${Object.keys(st.scans).length >= (two ? 2 : 1) ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check the scan'}</button></div>`;
-    if (st.step === 3) body = `<p>Put the test sheets in the printer tray <b>exactly like this</b>: sheet 1 on top, <b>side A facing down</b>, the top of the pages toward the back of the tray. Then print the test marks ${simplex ? '(two files: print the first, turn the stack over side to side, print the second)' : 'double-sided, long-edge, at actual size, with Skip Blank Page off'}.</p>
-      <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Make the test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
+    if (st.step === 3) body = `<p>Load sheet 1 on top, <b>side A down</b>, tops toward the back of the tray. Print ${simplex ? 'the first file, turn the stack over, then the second' : '2-sided, long edge, actual size, Skip Blank Page off'}.</p>
+      <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
       <div class="acts"><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="next">They’re printed</button></div>`;
-    if (st.step === 4) body = `<p>Look at the ${st.attempt === 2 ? '“Second try”' : '“First try”'} squares. Each should hold its own label, the right way up, centred on the cross.</p>
+    if (st.step === 4) body = `<p>What’s in each ${st.attempt === 2 ? '“Second try”' : '“First try”'} square?</p>
       <form class="form" id="sform2">
-        <div class="three"><label class="field"><span>Sheet 1, side A shows</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
-          <label class="field"><span>Sheet 1, side B shows</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
-          <label class="field"><span>Sheet 3, side A shows</span><select class="inp" name="q3">${opt('q3', '3a')}</select></label></div>
-        <p class="mu" style="margin:4px 0 0">Sheet 2, side B has no marks on purpose. If the marks sit off-centre, say by how much in millimetres (right and down are positive).</p>
+        <div class="three"><label class="field"><span>Sheet 1, side A</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
+          <label class="field"><span>Sheet 1, side B</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
+          <label class="field"><span>Sheet 3, side A</span><select class="inp" name="q3">${opt('q3', '3a')}</select></label></div>
+        <p class="mu" style="margin:4px 0 0">Off-centre? Enter millimetres (right and down are positive).</p>
         <div class="four"><label class="field"><span>Side A, right</span><input class="inp" name="a_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side A, down</span><input class="inp" name="a_dy" inputmode="decimal" placeholder="0"></label>
           <label class="field"><span>Side B, right</span><input class="inp" name="b_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side B, down</span><input class="inp" name="b_dy" inputmode="decimal" placeholder="0"></label></div>
         <div id="sadvice"></div>
@@ -1259,7 +1249,7 @@ function setupDialog() {
       withBusy(b, async () => { st.check = await post('/api/setup/check'); draw(); })();
     } else if (a === 'marks') withBusy(b, async () => {
       const r = await post('/api/setup/marks', { attempt: st.attempt });
-      const name = { both: 'Open the test marks', first: 'Open the first side', second: 'Open the second side' };
+      const name = { both: 'Open test marks', first: 'First side', second: 'Second side' };
       $('smarks').innerHTML = r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}?t=${Date.now()}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('');
     })();
   });
@@ -1293,7 +1283,7 @@ function closeAll() { closeMenu(); closePalette(); if (S.dlg) { S.upl = null; cl
 function newWorksheet({ studentId = null, file = null } = {}) {
   if (!S.me) return;
   const st = { studentId, file, q: '', kb: 0 };
-  const d = openDialog(`<h2 id="dlgTitle">One-student upload</h2><div class="sub">For one student’s worksheets on their own. For a stack from several students, use Scan a stack.</div>
+  const d = openDialog(`<h2 id="dlgTitle">One-student upload</h2>
     <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="nwq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
     <div class="slist" id="nwlist"></div><div id="nwdz"></div><input type="file" id="nwfile" accept="application/pdf,.pdf" hidden>`, { wide: true });
   const list = () => {
@@ -1430,15 +1420,15 @@ function previewWorkload(w, level, next) {
 function studentDialog(s = null) {
   const cur = s ? (s.workload || []).join(',') : '';
   const preset = PRESETS.some(([v]) => v === cur) ? cur : 'custom';
-  const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2><div class="sub">${s ? 'Level and next sheet move on automatically as packages are approved. Change them here if you mark by hand.' : 'Level and sheet are read from the first stack if you leave them blank.'}</div>
+  const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2>
     <form class="form" id="sform">
-      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" placeholder="First and last name" maxlength="80" required></label>
-      <label class="field"><span>Name staff write on the first sheet</span><input class="inp" name="short_name" value="${esc(s ? s.short_name || '' : '')}" placeholder="First name and last initial" maxlength="30"><small class="hint" id="shint"></small></label>
-      <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" placeholder="Optional, such as C" maxlength="3"></label>
-        <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" placeholder="Optional" inputmode="numeric"></label></div>
+      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
+      <label class="field"><span>Name staff write on the first sheet</span><input class="inp" name="short_name" value="${esc(s ? s.short_name || '' : '')}" maxlength="30"><small class="hint" id="shint"></small></label>
+      <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3"></label>
+        <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" inputmode="numeric"></label></div>
       <div class="field"><span>Workload</span><div class="chipset" id="wchips">${PRESETS.map(([v, l]) => `<button type="button" class="chipb ${preset === v ? 'on' : ''}" data-w="${v}">${l}</button>`).join('')}<button type="button" class="chipb ${preset === 'custom' ? 'on' : ''}" data-w="custom">Custom</button></div>
-        <input class="inp" name="workload" id="wcustom" value="${esc(preset === 'custom' ? cur.replace(/,/g, ' + ') : '')}" placeholder="Sheets in each set, such as 3 + 4 + 3" ${preset === 'custom' ? '' : 'hidden'}><small class="hint" id="whint"></small></div>
-      <label class="field"><span>Grade</span><input class="inp" name="grade" value="${esc(s ? s.grade : '')}" placeholder="Optional" maxlength="40"></label>
+        <input class="inp" name="workload" id="wcustom" value="${esc(preset === 'custom' ? cur.replace(/,/g, ' + ') : '')}" placeholder="3 + 4 + 3" ${preset === 'custom' ? '' : 'hidden'}><small class="hint" id="whint"></small></div>
+      <label class="field"><span>Grade</span><input class="inp" name="grade" value="${esc(s ? s.grade : '')}" maxlength="40"></label>
       <div class="ferr" id="serr"></div>
       <div class="acts" style="margin-top:4px">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
     </form>`, { wide: true });
@@ -1448,9 +1438,9 @@ function studentDialog(s = null) {
   const hint = () => {
     const w = parseWorkload(wval());
     const pv = previewWorkload(w, f.level.value.trim(), f.next_sheet.value.trim());
-    $('whint').textContent = w === null ? 'Use numbers from 1 to 20, such as 3 + 4 + 3.'
-      : !w.length ? 'Everything a student hands in together becomes one package.'
-      : (10 % w.reduce((a, b) => a + b, 0) === 0 ? 'Sets follow the booklet (sheets 1–10, 11–20 and so on).' : 'Sets count on from where the last package ended.') + (pv.length ? ` Next: ${pv.join(', then ')}.` : '');
+    $('whint').textContent = w === null ? 'Numbers from 1 to 20, such as 3 + 4 + 3'
+      : !w.length ? 'One package per hand-in.'
+      : (pv.length ? `Next: ${pv.join(', then ')}` : (10 % w.reduce((a, b) => a + b, 0) === 0 ? 'Follows the booklet' : 'Counts on from the last package'));
     $('whint').classList.toggle('bad', w === null);
   };
   const nameHint = debounce(async () => {
