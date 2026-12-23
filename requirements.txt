@@ -1,0 +1,7 @@
+# Kumark station (Windows, Python 3.12 recommended)
+opencv-python-headless>=4.8
+numpy>=1.26
+reportlab>=4.0
+requests>=2.31
+# for running the tests (optional)
+pytest>=8
