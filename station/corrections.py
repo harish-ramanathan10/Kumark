@@ -31,10 +31,17 @@ def page_marks(page: dict, overlay_correct: bool | None = None) -> list[dict]:
     Each mark is {"kind": "tick"|"cross"|"triangle"|"page_tick", "x": centre 0-1,
     "y": centre 0-1, "size": width of the symbol as a fraction of page width,
     "question_id": id or None}, or {"kind": "circle", "x", "y", "w", "h"} (all
-    page fractions) around the sheet's grade.
+    page fractions) around the sheet's grade. Positions are on the page as it
+    was scanned; "rot": 180 means the sheet sits upside down in the stack, so
+    the symbols are drawn upside down too and read correctly on the paper.
     """
     if overlay_correct is None:
         overlay_correct = config.get_settings().overlay_correct
+    rot = 180 if page.get("upside_down") else 0
+    return [{**m, "rot": rot} for m in _marks(page, overlay_correct)]
+
+
+def _marks(page: dict, overlay_correct: bool) -> list[dict]:
     out = []
     gb = page.get("grade_circle") or []
     if len(gb) == 4:
@@ -82,6 +89,80 @@ def page_size_pt(page: dict) -> tuple[float, float]:
     return float(page.get("width") or 1275) * 72 / dpi, float(page.get("height") or 1650) * 72 / dpi
 
 
+def turned(marks: list[dict]) -> list[dict]:
+    """The same marks with the whole page turned 180 degrees."""
+    out = []
+    for m in marks:
+        n = {**m, "x": 1 - m["x"], "y": 1 - m["y"], "rot": (m.get("rot", 0) + 180) % 360}
+        out.append(n)
+    return out
+
+
+def plan_print(sheets: list[dict], top: str, face: str, s) -> list[dict]:
+    """The print pages, in the order the printer takes them.
+
+    `sheets` are physical sheets in scan order: {"idx", "up", "down",
+    "up_marks", "down_marks"}. `top` says which end of the stack is on top in
+    the tray ("first" or "last" sheet of the scan) and `face` whether the side
+    that was up when scanned now faces "down" (the usual way) or "up".
+    The printer's own habits, learned by the setup test, come from settings.
+
+    Each sheet gives two pages, its first and second slot. Returns
+    [{"sheet", "slot": "first"|"second", "face": "up"|"down", "page", "marks", "rotate"}].
+    """
+    order = list(sheets) if top == "first" else list(reversed(sheets))
+    if s.print_reverse:
+        order.reverse()
+    first_face = "up" if face == "down" else "down"
+    if s.print_swap_faces:
+        first_face = "down" if first_face == "up" else "up"
+    second_face = "down" if first_face == "up" else "up"
+    out = []
+    for sh in order:
+        for slot, fc, rotate in (("first", first_face, s.print_rotate_first), ("second", second_face, s.print_rotate_second)):
+            page = sh.get(fc)
+            marks = list(sh.get(f"{fc}_marks") or [])
+            out.append({"sheet": sh["idx"], "slot": slot, "face": fc, "page": page, "marks": turned(marks) if rotate else marks, "rotate": rotate})
+    return out
+
+
+MM = 72 / 25.4
+
+
+def build_print(plan: list[dict], out_dir: Path, name: str, s) -> list[tuple[str, Path]]:
+    """Write the print file(s): one double-sided file, or with one side at a
+    time a file for the first slots and a file for the second slots."""
+    from reportlab.pdfgen import canvas
+
+    def write(pages: list[dict], path: Path, title: str) -> Path:
+        tmp = path.with_suffix(".tmp")
+        w0, h0 = page_size_pt(pages[0]["page"] or {})
+        c = canvas.Canvas(str(tmp), pagesize=(w0, h0), pageCompression=1)
+        c.setTitle(title)
+        c.setAuthor("Kumark")
+        c.setCreator("Kumark")
+        for pg in pages:
+            w, h = page_size_pt(pg["page"] or {})
+            c.setPageSize((w, h))
+            ox = (s.offset_first_x_mm if pg["slot"] == "first" else s.offset_second_x_mm) * MM
+            oy = (s.offset_first_y_mm if pg["slot"] == "first" else s.offset_second_y_mm) * MM
+            for m in pg["marks"]:
+                _draw(c, m, w, h, ox, oy)
+            c.showPage()
+        c.save()
+        tmp.replace(path)
+        return path
+
+    if s.print_mode == "simplex":
+        firsts = [p for p in plan if p["slot"] == "first"]
+        seconds = [p for p in plan if p["slot"] == "second"]
+        if s.print_simplex_second_reverse:
+            seconds.reverse()
+        return [("first", write(firsts, out_dir / f"{name}_first.pdf", "Corrections, first side")),
+                ("second", write(seconds, out_dir / f"{name}_second.pdf", "Corrections, second side"))]
+    return [("both", write(plan, out_dir / f"{name}.pdf", "Corrections, double-sided"))]
+
+
 def build(sub: dict) -> Path:
     from reportlab.pdfgen import canvas
 
@@ -107,8 +188,29 @@ def build(sub: dict) -> Path:
     return out
 
 
-def _draw(c, m: dict, w: float, h: float) -> None:
-    cx, cy = m["x"] * w, (1 - m["y"]) * h  # PDF origin is bottom-left
+def _draw(c, m: dict, w: float, h: float, ox: float = 0.0, oy: float = 0.0) -> None:
+    # PDF origin is bottom-left; offsets are right and down on the printed page
+    cx, cy = m["x"] * w + ox, (1 - m["y"]) * h - oy
+    if m["kind"] == "label":  # setup test only
+        c.saveState()
+        c.setFillColorRGB(*RED)
+        c.translate(cx, cy)
+        if m.get("rot", 0) == 180:
+            c.rotate(180)
+        size = m["size"] * w
+        c.setFont("Helvetica-Bold", size)
+        c.drawCentredString(0, -size * 0.35, m["text"])
+        c.restoreState()
+        return
+    if m["kind"] == "crosshair":  # setup test only
+        half = m["size"] * w / 2
+        c.setStrokeColorRGB(*RED)
+        c.setLineWidth(1.2)
+        c.line(cx - half, cy, cx - half * 0.45, cy)
+        c.line(cx + half * 0.45, cy, cx + half, cy)
+        c.line(cx, cy - half, cx, cy - half * 0.45)
+        c.line(cx, cy + half * 0.45, cx, cy + half)
+        return
     if m["kind"] == "circle":
         rw, rh = m["w"] * w / 2, m["h"] * h / 2
         c.setStrokeColorRGB(*RED)
@@ -116,12 +218,13 @@ def _draw(c, m: dict, w: float, h: float) -> None:
         c.ellipse(cx - rw, cy - rh, cx + rw, cy + rh, stroke=1, fill=0)
         return
     s = m["size"] * w
+    k = -1 if m.get("rot", 0) == 180 else 1
     c.setStrokeColorRGB(*RED)
     c.setLineCap(1)
     c.setLineJoin(1)
 
     def pt(p):
-        return cx + p[0] * s, cy - p[1] * s
+        return cx + k * p[0] * s, cy - k * p[1] * s
 
     if m["kind"] in ("tick", "page_tick"):
         c.setLineWidth(max(s * (0.045 if m["kind"] == "page_tick" else 0.11), 2.2))

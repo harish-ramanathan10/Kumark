@@ -1,0 +1,279 @@
+"""Stacks end to end over real HTTP, in demo mode: scan, read, sort, review, print."""
+import json
+import sqlite3
+import subprocess
+import time
+
+import pytest
+from pypdf import PdfReader
+from station import config, db, samples, setup, stacks, submissions
+from test_api import http  # noqa: F401  (fixture)
+
+
+def signin(http):
+    http("/api/auth/signup", {"name": "Instructor One", "email": "one@example.com", "password": "password123", "centre_name": "Test Centre"})
+
+
+def students(http):
+    ids = {}
+    for name, level, nxt, w in (("Maya Patel", "C", 131, "2,3"), ("Arjun Singh", "B", 91, ""), ("Chloe Nguyen", "C", 66, "10")):
+        ids[name] = http("/api/students", {"name": name, "level": level, "next_sheet": nxt, "workload": w})["id"]
+    return ids
+
+
+def wait(http, sid, timeout=120):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        s = http(f"/api/stacks/{sid}")
+        if s["status"] not in ("uploading", "reading", "sorting") and not submissions.busy_job("stack", sid) and not submissions.busy_job("summaries", sid):
+            return s
+        time.sleep(0.2)
+    raise AssertionError("stack timed out")
+
+
+def upload(http, files, part=1, sid=None):
+    if sid is None:
+        sid = http("/api/stacks", {})["id"]
+    for p, pdf in files:
+        http(f"/api/stacks/{sid}/files?part={part}&pass={p}&filename=scan{p}.pdf", raw=pdf, ctype="application/pdf")
+    return sid
+
+
+PILES = [
+    {"name": "Maya Patel", "write": "Maya P.", "level": "C", "first": 131, "count": 3},
+    {"name": "Arjun Singh", "write": "Arjun S.", "level": "B", "first": 91, "count": 2, "perfect": True, "blank_after": True},
+    {"name": "Chloe Nguyen", "write": "Chloe N.", "level": "C", "first": 66, "count": 2, "upside_down": [67], "turned": [66]},
+]
+
+
+@pytest.mark.parametrize("mode", ["one_side", "both_sides"])
+def test_stack_from_scan_to_print(http, mode, monkeypatch):
+    monkeypatch.setattr(config.get_settings().__class__, "x", None, raising=False)
+    signin(http)
+    ids = students(http)
+    http("/api/settings", {"scanner_mode": mode})
+    sid = upload(http, samples.stack_pdfs(PILES, mode, second_reversed=True, seed=3))
+    s = http(f"/api/stacks/{sid}/start", {})
+    assert s["status"] == "reading"
+    s = wait(http, sid)
+    assert s["status"] == "review", s["items"]
+    assert s["counts"] == {**s["counts"], "sheets": 8, "students": 3, "packages": 4}
+    names = [p["student_name"] for p in s["packages"]]
+    assert names == ["Maya Patel", "Maya Patel", "Arjun Singh", "Chloe Nguyen"]  # in the order received
+    maya = [p for p in s["packages"] if p["student_name"] == "Maya Patel"]
+    assert [(p["first_sheet"], p["sheet_count"]) for p in maya] == [(131, 2), (133, 1)] and "part_set" in maya[1]["tags"]
+    chloe = s["packages"][-1]
+    assert {"turned", "upside_down"} <= set(chloe["tags"])
+    blank = [sh for sh in s["sheets"] if "blank" in sh["tags"]]
+    assert len(blank) == 1 and blank[0]["package_id"] is None
+    if mode == "one_side":
+        assert s["pairing"]["1"]["reversed"] is True
+    # every package reads like a worksheet; the turned sheet is in sheet order, the upside-down one marked so
+    w = http(f"/api/submissions/{chloe['id']}")
+    assert [p["sheet_label"] for p in w["pages"]] == ["C 66 a", "C 66 b", "C 67 a", "C 67 b"]
+    assert all(m["rot"] == 180 for p in w["pages"] if p["upside_down"] for m in p["marks"]) and any(p["upside_down"] for p in w["pages"])
+    assert w["summary"].get("headline")
+    # printing waits for approval, then gives one double-sided file in stack order
+    http(f"/api/stacks/{sid}/print", {"top": "first", "face": "down"}, expect=400)
+    for p in s["packages"]:
+        http(f"/api/submissions/{p['id']}/approve", {})
+    s = http(f"/api/stacks/{sid}")
+    assert s["status"] == "ready" and s["can_print"]
+    st = http(f"/api/students/{ids['Maya Patel']}")
+    assert (st["level"], st["next_sheet"]) == ("C", 134)
+    r = http(f"/api/stacks/{sid}/print", {"top": "first", "face": "down"})
+    assert len(r["files"]) == 1 and r["sheets"] == 8
+    pdf, _ = http(r["files"][0]["url"])
+    reader = PdfReader(__import__("io").BytesIO(pdf))
+    assert len(reader.pages) == 16  # two pages for every sheet, the blank sheet included
+    s = http(f"/api/stacks/{sid}/printed", {})
+    assert s["status"] == "printed"
+    # one side at a time: two files of eight pages each
+    http("/api/settings", {"print_mode": "simplex"})
+    r = http(f"/api/stacks/{sid}/print", {"top": "last", "face": "up"})
+    assert [f["part"] for f in r["files"]] == ["first", "second"]
+    assert config.get_settings().load_top == "last"
+
+
+def test_print_pages_carry_each_face_marks_where_they_were_read(http):
+    """The overlay maps onto the scan: every mark on a print page sits on that
+    face's question number (turned round for an upside-down sheet)."""
+    signin(http)
+    students(http)
+    sid = upload(http, samples.stack_pdfs(PILES, "one_side", second_reversed=False, second_upside_down=True, seed=5))
+    http(f"/api/stacks/{sid}/start", {})
+    s = wait(http, sid)
+    for p in s["packages"]:
+        http(f"/api/submissions/{p['id']}/approve", {})
+    sheets = stacks.print_sheets(sid)
+    plan = __import__("station.corrections", fromlist=["x"]).plan_print(sheets, "first", "down", config.get_settings())
+    checked = circles = 0
+    for pg in plan:
+        if not pg["page"]:
+            continue
+        qs = {q["id"]: q for q in db.q("SELECT id, number_box FROM question WHERE page_id=?", (pg["page"]["id"],))}
+        up = db.one("SELECT upside_down FROM page WHERE id=?", (pg["page"]["id"],))["upside_down"]
+        for m in pg["marks"]:
+            if m["kind"] in ("cross", "triangle", "tick") and m["question_id"] in qs:
+                b = json.loads(qs[m["question_id"]]["number_box"])
+                assert abs(m["x"] - (b[1] + b[3]) / 2000) < 1e-6 and abs(m["y"] - (b[0] + b[2]) / 2000) < 1e-6
+                assert m["rot"] == (180 if up else 0)
+                checked += 1
+            if m["kind"] == "circle":  # the grade circle sits on the printed grade box, top right of an upright front
+                assert (m["x"] > 0.5 and m["y"] < 0.3) if not up else (m["x"] < 0.5 and m["y"] > 0.7), (pg["page"]["id"], m)
+                circles += 1
+    assert checked > 5 and circles >= 3
+
+
+def test_passes_that_dont_match_block_the_stack_until_rescanned(http):
+    signin(http)
+    students(http)
+    files = samples.stack_pdfs(PILES[:1], "one_side", second_reversed=False, seed=1)
+    short = samples.stack_pdfs([{**PILES[0], "count": 2}], "one_side", second_reversed=False, seed=1)
+    sid = upload(http, [files[0], short[1]])
+    http(f"/api/stacks/{sid}/start", {})
+    s = wait(http, sid)
+    assert s["status"] == "blocked" and "first pass has 3 pages and the second has 2" in s["problem"]["message"]
+    assert not s["can_print"]
+    upload(http, [files[1]], sid=sid)  # rescan the second pass
+    http(f"/api/stacks/{sid}/start", {})
+    s = wait(http, sid)
+    assert s["status"] == "review" and not s["problem"]
+    # an odd page count in a two-sided scan is refused straight away
+    http("/api/settings", {"scanner_mode": "both_sides"})
+    sid2 = http("/api/stacks", {})["id"]
+    odd = samples.pdf_from([samples.render_page("C", 1, "a", __import__("random").Random(1), "X")], "odd")
+    r = http(f"/api/stacks/{sid2}/files?part=1&pass=0", raw=odd, ctype="application/pdf", expect=400)
+    assert "odd number" in r["error"]
+
+
+def test_sort_out_actions(http):
+    signin(http)
+    ids = students(http)
+    piles = [
+        {"name": "Maya Patel", "write": "Maya P.", "level": "C", "first": 131, "count": 2},
+        {"name": "Zara Quinn", "write": "Zara Q.", "level": "D", "first": 5, "count": 2},
+        {"name": "Arjun Singh", "write": "", "own": "", "level": "F", "first": 40, "count": 1},
+    ]
+    sid = upload(http, samples.stack_pdfs(piles, "one_side", seed=2))
+    http(f"/api/stacks/{sid}/start", {})
+    s = wait(http, sid)
+    assert s["status"] == "sort" and not s["can_print"]
+    runs = {r["start"]: r for r in s["runs"]}
+    assert runs[0]["state"] == "auto" and runs[2]["state"] == "unknown" and runs[4]["state"] == "unknown"
+    assert {"new": "Zara Q."} in runs[2]["suggestions"]
+    # a new student straight from the Sort out list
+    s = http(f"/api/stacks/{sid}/assign", {"run_id": runs[2]["id"], "new_name": "Zara Quinn"})
+    assert any(p["student_name"] == "Zara Quinn" for p in s["packages"])
+    s = http(f"/api/stacks/{sid}/assign", {"run_id": runs[4]["id"], "student_id": ids["Arjun Singh"]})
+    assert s["status"] == "review" and len(s["packages"]) == 3
+    # start a new pile at Maya's second sheet, then join it back
+    s = http(f"/api/stacks/{sid}/split", {"sheet": 1})
+    new = next(r for r in s["runs"] if r["start"] == 1)
+    assert len([p for p in s["packages"] if p["student_name"] == "Maya Patel"]) == 1  # the new pile is Maya's next sheet: filed to her
+    s = http(f"/api/stacks/{sid}/join", {"run_id": new["id"]})
+    assert [(r["start"], r["end"]) for r in s["runs"]][0] == (0, 1)
+    http(f"/api/stacks/{sid}/split", {"sheet": 0}, expect=400)
+    # an approved package can't be changed by re-sorting, and nothing changes
+    maya = next(p for p in s["packages"] if p["student_name"] == "Maya Patel")
+    http(f"/api/submissions/{maya['id']}/approve", {})
+    before = http(f"/api/stacks/{sid}")["runs"]
+    r = http(f"/api/stacks/{sid}/assign", {"run_id": before[0]["id"], "student_id": ids["Chloe Nguyen"]}, expect=400)
+    assert "already approved" in r["error"]
+    assert http(f"/api/stacks/{sid}")["runs"] == before
+    http(f"/api/submissions/{maya['id']}/delete", {}, expect=400)  # packages belong to the stack
+
+
+def test_duplicates_part_sets_and_approve_all(http):
+    signin(http)
+    ids = students(http)
+    files = samples.stack_pdfs([PILES[0]], "both_sides", seed=4)
+    http("/api/settings", {"scanner_mode": "both_sides"})
+    pdf = files[0][1]
+    # the same sheet scanned twice: duplicate the first sheet's two pages
+    import io
+    from pypdf import PdfWriter
+    rd = PdfReader(io.BytesIO(pdf))
+    wr = PdfWriter()
+    for i in (0, 1, 0, 1, 2, 3, 4, 5):
+        wr.add_page(rd.pages[i])
+    wr.add_metadata({"/Subject": rd.metadata["/Subject"].replace('{"pages":[', '{"pages":[', 1)})
+    truth = json.loads(rd.metadata["/Subject"][len("kumark-sample:"):])["pages"]
+    wr.add_metadata({"/Subject": "kumark-sample:" + json.dumps({"pages": [truth[i] for i in (0, 1, 0, 1, 2, 3, 4, 5)]})})
+    out = io.BytesIO(); wr.write(out)
+    sid = upload(http, [(0, out.getvalue())])
+    http(f"/api/stacks/{sid}/start", {})
+    s = wait(http, sid)
+    dup = next(i for i in s["items"] if i["kind"] == "dup")
+    assert s["status"] == "sort" and dup["sheet"] == 1
+    s = http(f"/api/stacks/{sid}/decide", {"kind": "dup", "sheet": 1, "choice": "same"})
+    assert s["status"] == "review" and "left_out" in s["sheets"][1]["tags"]
+    maya = [p for p in s["packages"]]
+    assert [(p["first_sheet"], p["sheet_count"]) for p in maya] == [(131, 2), (133, 1)]
+    s = http(f"/api/stacks/{sid}/merge", {"package_id": maya[1]["id"]})
+    assert [(p["first_sheet"], p["sheet_count"]) for p in s["packages"]] == [(131, 3)]
+    s = http(f"/api/stacks/{sid}/approve-clean", {})
+    assert s["approved_now"] == 0  # a merged package still asks for a look
+    sheets = stacks.print_sheets(sid)
+    assert [x["idx"] for x in sheets] == [0, 2, 3]  # the second scan of the same sheet isn't printed
+
+
+def test_workloads_and_name_clashes(http):
+    signin(http)
+    a = http("/api/students", {"name": "Maya Patel", "level": "C", "next_sheet": 131, "workload": "3+4+3"})
+    assert a["workload"] == [3, 4, 3] and a["workload_label"] == "3 + 4 + 3" and a["write_name"] == "Maya P."
+    assert a["next_packages"] == ["C 131\u2013133", "C 134\u2013137"]
+    assert http("/api/students/check-name", {"name": "Maya Peters"})["clashes"] == ["Maya Patel"]
+    assert http("/api/students/check-name", {"name": "Maya Peters", "short_name": "Maya Pe."})["clashes"] == []
+    http("/api/students", {"name": "X", "workload": "0"}, expect=400)
+    b = http(f"/api/students/{a['id']}", {"workload": "", "short_name": "Maya Pa."})
+    assert b["workload"] == [] and b["write_name"] == "Maya Pa." and b["next_packages"] == []
+
+
+def test_printer_setup(http):
+    signin(http)
+    http("/api/settings", {"ai_provider": "demo", "scanner_mode": "one_side"})
+    pdf, h = http("/api/setup/test-sheets.pdf")
+    assert len(PdfReader(__import__("io").BytesIO(pdf)).pages) == 6
+    for p, f in setup.simulated_scan("one_side", second_reversed=False, turn={"3a", "3b"}):
+        http(f"/api/setup/scan?pass={p}", raw=f, ctype="application/pdf")
+    r = http("/api/setup/check", {})
+    assert r["ok"] and r["second_pass_reversed"] is False and r["sheets"][2]["up_upside_down"]
+    assert config.get_settings().scan_second_pass_reversed is False
+    m = http("/api/setup/marks", {"attempt": 1})
+    pdf, _ = http(m["files"][0]["url"])
+    assert len(PdfReader(__import__("io").BytesIO(pdf)).pages) == 6
+    # a printer that reverses the stack and turns the second page
+    r = http("/api/setup/answer", {"q1": "3a", "q2": "3b", "q2_upside": True, "a_dx": 1.5})
+    st = r["settings"]
+    assert st["print_reverse"] and st["print_rotate_second"] and not st["print_swap_faces"] and st["offset_first_x_mm"] == -1.5
+    assert not r["done"]
+    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a"})
+    assert r["done"] and r["settings"]["setup_done"]
+    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3b"})
+    assert "Skip Blank Page" in r["advice"][0]
+    http("/api/setup/reset", {})
+    assert not config.get_settings().print_reverse
+    http("/api/settings", {"scanner_mode": "sideways"}, expect=400)
+
+
+def test_database_from_2_2_is_upgraded(tmp_path, kumark):
+    old = subprocess.run(["git", "show", "8317748:station/db.py"], capture_output=True, text=True, check=True).stdout
+    ns = {"__name__": "old_db"}
+    exec(old.split("_local = threading.local()")[0].replace("from . import config", ""), ns)
+    path = config.DATA / "kumark.db"
+    db.close()
+    con = sqlite3.connect(path)
+    con.executescript(ns["SCHEMA"])
+    con.execute("INSERT INTO student (name, level, next_sheet, created_at) VALUES ('Old Student', 'C', 5, 0)")
+    con.execute("INSERT INTO submission (student_id, pdf_path, status, created_at) VALUES (1, '', 'approved', 0)")
+    con.execute("INSERT INTO page (submission_id, page_no, image_path) VALUES (1, 1, 'x.png')")
+    con.execute("INSERT INTO question (page_id, submission_id, position, number, mark, ai_mark) VALUES (1, 1, 0, '1', 1, 1)")
+    con.commit(); con.close()
+    assert db.one("SELECT name FROM student")["name"] == "Old Student"
+    assert db.one("SELECT submission_id FROM page")["submission_id"] == 1
+    notnull = {r[1]: r[3] for r in db.connect().execute("PRAGMA table_info(page)")}
+    assert notnull["submission_id"] == 0 and "stack_id" in notnull
+    db.run("INSERT INTO page (page_no, image_path) VALUES (1, 'y.png')")  # a page with no worksheet yet
+    assert db.one("SELECT COUNT(*) n FROM question")["n"] == 1
+    assert db.one("SELECT kind FROM submission")["kind"] == "upload"

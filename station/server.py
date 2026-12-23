@@ -19,7 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import ai, auth, config, db, insights, samples, students, submissions
+from . import ai, auth, config, db, insights, samples, setup, stacks, students, submissions
 
 ROUTES: list[tuple[str, re.Pattern, callable]] = []
 PUBLIC = {"/api/auth/status", "/api/auth/signin", "/api/auth/signup", "/api/auth/signout"}
@@ -105,7 +105,7 @@ def api_account_save(req):
 # ------------------------------------------------------------------ overview & settings
 @route("GET", "/api/overview")
 def api_overview(req):
-    return {**insights.overview(), "recent": submissions.list_all(limit=8), "settings": config.public_settings()}
+    return {**insights.overview(), "recent": submissions.list_all(limit=8), "stacks": stacks.list_all(5), "settings": config.public_settings()}
 
 
 @route("GET", "/api/settings")
@@ -145,6 +145,13 @@ def api_students(req):
 @route("POST", "/api/students")
 def api_student_create(req):
     return students.create(req.json())
+
+
+@route("POST", "/api/students/check-name")
+def api_student_check_name(req):
+    b = req.json()
+    sid = b.get("id")
+    return {"clashes": students.name_clashes(str(b.get("name") or ""), str(b.get("short_name") or ""), int(sid) if sid else None)}
 
 
 @route("GET", "/api/students/{sid}")
@@ -276,6 +283,185 @@ def api_review(req):
     return {"items": submissions.review_queue(), "threshold": config.get_settings().review_threshold}
 
 
+# ------------------------------------------------------------------ stacks
+def _int(v, name="number") -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        raise ApiError(f"Bad {name}") from None
+
+
+@route("GET", "/api/stacks")
+def api_stacks(req):
+    return {"stacks": stacks.list_all()}
+
+
+@route("POST", "/api/stacks")
+def api_stack_create(req):
+    return stacks.create(req.account["id"])
+
+
+@route("GET", "/api/stacks/{sid}")
+def api_stack(req, sid):
+    return stacks.get(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/files")
+def api_stack_file(req, sid):
+    q = req.query
+    return stacks.add_file(int(sid), _int(q.get("part", "1"), "part"), _int(q.get("pass", "0"), "pass"), req.raw(),
+                           unquote(q.get("filename", "scan.pdf")))
+
+
+@route("POST", "/api/stacks/{sid}/parts/{part}/remove")
+def api_stack_part_remove(req, sid, part):
+    return stacks.remove_part(int(sid), int(part))
+
+
+@route("POST", "/api/stacks/{sid}/start")
+def api_stack_start(req, sid):
+    return stacks.start(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/assign")
+def api_stack_assign(req, sid):
+    b = req.json()
+    student = b.get("student_id")
+    if b.get("new_name"):
+        student = students.create({"name": b["new_name"], "short_name": b.get("short_name", "")})["id"]
+    return stacks.assign(int(sid), _int(b.get("run_id"), "pile"), int(student) if student else None)
+
+
+@route("POST", "/api/stacks/{sid}/split")
+def api_stack_split(req, sid):
+    return stacks.split(int(sid), _int(req.json().get("sheet"), "sheet"))
+
+
+@route("POST", "/api/stacks/{sid}/join")
+def api_stack_join(req, sid):
+    return stacks.join_previous(int(sid), _int(req.json().get("run_id"), "pile"))
+
+
+@route("POST", "/api/stacks/{sid}/decide")
+def api_stack_decide(req, sid):
+    b = req.json()
+    return stacks.decide(int(sid), str(b.get("kind")), _int(b.get("sheet"), "sheet"), str(b.get("choice")))
+
+
+@route("POST", "/api/stacks/{sid}/merge")
+def api_stack_merge(req, sid):
+    return stacks.merge_package(int(sid), _int(req.json().get("package_id"), "package"))
+
+
+@route("POST", "/api/stacks/{sid}/approve-clean")
+def api_stack_approve_clean(req, sid):
+    return stacks.approve_clean(int(sid), req.account["id"])
+
+
+@route("POST", "/api/stacks/{sid}/printed")
+def api_stack_printed(req, sid):
+    return stacks.mark_printed(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/retry")
+def api_stack_retry(req, sid):
+    return stacks.start(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/delete")
+def api_stack_delete(req, sid):
+    stacks.delete(int(sid))
+    return {"ok": True}
+
+
+@route("POST", "/api/stacks/{sid}/print")
+def api_stack_print(req, sid):
+    """Build the print file(s) and say where they are."""
+    b = req.json()
+    pk = b.get("package_id")
+    res = stacks.print_files(int(sid), str(b.get("top") or "first"), str(b.get("face") or "down"),
+                             [int(pk)] if pk else None, bool(b.get("finished_only")))
+    files = [{"part": part, "url": f"/api/stacks/{sid}/print/{path.name}"} for part, path in res["files"]]
+    return {"files": files, "pull_out": res["pull_out"], "sheets": res["sheets"], "mode": config.get_settings().print_mode}
+
+
+@route("GET", "/api/stacks/{sid}/print/{name}")
+def api_stack_print_file(req, sid, name):
+    if not re.fullmatch(rf"stack_{int(sid)}[A-Za-z0-9_\-]*\.pdf", name):
+        raise ApiError("Not found", 404)
+    p = config.dirs()["corrections"] / name
+    if not p.exists():
+        raise ApiError("That print file has expired. Make it again.", 404)
+    return Raw(p.read_bytes(), "application/pdf", safe_name(f"Kumark {name}"), download=req.query.get("download") == "1")
+
+
+@route("POST", "/api/stacks/demo")
+def api_stack_demo(req):
+    """A ready-made sample stack (demo mode), read and sorted like a real one."""
+    mode = config.get_settings().scanner_mode
+    names = [s["name"] for s in students.list_all()][:3]
+    st = stacks.create(req.account["id"])
+    for pass_no, pdf in samples.demo_stack(mode, names if len(names) == 3 else None):
+        stacks.add_file(st["id"], 1, pass_no, pdf, f"sample_stack_pass{pass_no}.pdf")
+    return stacks.start(st["id"])
+
+
+# ------------------------------------------------------------------ setup
+@route("GET", "/api/setup/test-sheets.pdf")
+def api_setup_sheets(req):
+    return Raw(setup.test_sheets_pdf(), "application/pdf", "Kumark_setup_test_sheets.pdf", download=req.query.get("download") == "1")
+
+
+@route("POST", "/api/setup/scan")
+def api_setup_scan(req):
+    return setup.save_scan(_int(req.query.get("pass", "0"), "pass"), req.raw())
+
+
+@route("POST", "/api/setup/simulate")
+def api_setup_simulate(req):
+    """Demo mode: scans of the test sheets as the chosen scanner would make them."""
+    if config.get_settings().ai_provider != "demo":
+        raise ApiError("Only available in demo mode")
+    for pass_no, pdf in setup.simulated_scan(config.get_settings().scanner_mode):
+        setup.save_scan(pass_no, pdf)
+    return setup.check()
+
+
+@route("POST", "/api/setup/check")
+def api_setup_check(req):
+    return setup.check()
+
+
+@route("POST", "/api/setup/marks")
+def api_setup_marks(req):
+    attempt = 2 if str(req.json().get("attempt")) == "2" else 1
+    files = setup.overlay(attempt)
+    return {"files": [{"part": part, "url": f"/api/setup/marks/{path.name}"} for part, path in files], "mode": config.get_settings().print_mode}
+
+
+@route("GET", "/api/setup/marks/{name}")
+def api_setup_marks_file(req, name):
+    if not re.fullmatch(r"test_marks_try[12](_first|_second)?\.pdf", name):
+        raise ApiError("Not found", 404)
+    p = config.DATA / "setup" / name
+    if not p.exists():
+        raise ApiError("Make the test marks again.", 404)
+    return Raw(p.read_bytes(), "application/pdf", safe_name(f"Kumark {name}"))
+
+
+@route("POST", "/api/setup/answer")
+def api_setup_answer(req):
+    return setup.answer(req.json())
+
+
+@route("POST", "/api/setup/reset")
+def api_setup_reset(req):
+    config.update_settings({"setup_done": False, "print_reverse": False, "print_swap_faces": False, "print_rotate_first": False,
+                            "print_rotate_second": False, "print_simplex_second_reverse": False, "offset_first_x_mm": 0,
+                            "offset_first_y_mm": 0, "offset_second_x_mm": 0, "offset_second_y_mm": 0})
+    return config.public_settings()
+
+
 # ------------------------------------------------------------------ samples & export
 @route("GET", "/api/sample.pdf")
 def api_sample(req):
@@ -353,7 +539,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def log_message(self, fmt, *args):
         line = fmt % args
-        if " 200 " in line and ("GET /api/submissions/" in line or "image.png" in line):
+        if " 200 " in line and ("GET /api/submissions/" in line or "GET /api/stacks/" in line or "image.png" in line):
             return
         sys.stderr.write("%s  %s\n" % (time.strftime("%H:%M:%S"), line))
 
@@ -387,7 +573,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, result)
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
-            except (submissions.SubmissionError, ai.AIError, ValueError, KeyError) as e:
+            except (submissions.SubmissionError, stacks.StackError, setup.SetupError, ai.AIError, ValueError, KeyError) as e:
                 return self._json(400, {"error": str(e)})
             except Exception as e:
                 traceback.print_exc()

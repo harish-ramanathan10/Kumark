@@ -1,0 +1,318 @@
+"""Printer and scanner setup: one test that checks the whole loop.
+
+1. Kumark makes three test sheets. Staff print them double-sided on blank
+   paper. Each face carries a big label, an arrow to the top, two target
+   squares and a corner code that Kumark reads without any AI.
+2. Staff scan the test sheets exactly as they scan worksheets. Kumark checks
+   that every face was found and paired, and learns how this scanner orders
+   its second pass.
+3. Staff load the sheets (sheet 1 on top, side A facing down, tops toward the
+   back of the tray) and print the test marks. Each square should receive its
+   own label. One face (2B) gets nothing on purpose: a printer driver that
+   skips blank pages pushes every later label one face late.
+4. Staff say what they see. Kumark works out whether this printer needs the
+   sheets reversed, the faces swapped or a face turned, and any small offset.
+"""
+from __future__ import annotations
+
+import io
+import json
+import shutil
+from pathlib import Path
+
+import numpy as np
+
+from . import config, corrections, pdfio, sorting
+
+PW, PH = 612.0, 792.0  # US Letter, points
+SQ = 54.0  # code squares
+MARGIN = 36.0
+TARGETS = {1: (306.0, 300.0), 2: (306.0, 540.0)}  # target square centres, points from the top-left
+TARGET_SIZE = 170.0
+CODES = ["1a", "1b", "2a", "2b", "3a", "3b"]
+EMPTY = "2b"  # the face that deliberately gets no test marks
+
+
+class SetupError(RuntimeError):
+    pass
+
+
+def _dir() -> Path:
+    d = config.DATA / "setup"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+# ------------------------------------------------------------------ test sheets
+
+
+def test_sheets_pdf() -> bytes:
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=(PW, PH))
+    c.setTitle("Kumark printer setup sheets")
+    c.setAuthor("Kumark")
+    for n, code in enumerate(CODES, start=1):
+        sheet, side = code[0], code[1].upper()
+        c.setFillGray(0)
+        c.rect(MARGIN, PH - MARGIN - SQ, SQ, SQ, stroke=0, fill=1)  # orientation square, top left
+        for k in range(3):  # three code squares along the bottom: the face number in binary
+            x = MARGIN + k * (SQ + 18)
+            c.setLineWidth(1)
+            c.rect(x, MARGIN, SQ, SQ, stroke=1, fill=1 if (n >> k) & 1 else 0)
+        c.setFont("Helvetica-Bold", 44)
+        c.drawCentredString(PW / 2, PH - 110, f"SHEET {sheet} \u00b7 SIDE {side}")
+        c.setFont("Helvetica", 13)
+        c.drawCentredString(PW / 2, PH - 138, "\u2191  Top of the page")
+        for t, (x, y) in TARGETS.items():
+            yy = PH - y
+            c.setLineWidth(1.2)
+            c.rect(x - TARGET_SIZE / 2, yy - TARGET_SIZE / 2, TARGET_SIZE, TARGET_SIZE, stroke=1, fill=0)
+            c.setLineWidth(0.5)
+            c.line(x - TARGET_SIZE / 2, yy, x + TARGET_SIZE / 2, yy)
+            c.line(x, yy - TARGET_SIZE / 2, x, yy + TARGET_SIZE / 2)
+            c.setFont("Helvetica", 11)
+            c.drawCentredString(x, yy - TARGET_SIZE / 2 - 16, "First try" if t == 1 else "Second try")
+        c.setFont("Helvetica", 10)
+        c.drawCentredString(PW / 2 + 60, MARGIN + 20, "Kumark printer setup. Print double-sided on blank paper.")
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+
+# ------------------------------------------------------------------ reading scans
+
+
+def _dark(img: np.ndarray, fx: float, fy: float, half: float = 0.018) -> bool:
+    h, w = img.shape
+    x0, x1 = int((fx - half) * w), int((fx + half) * w)
+    y0, y1 = int((fy - half * w / h) * h), int((fy + half * w / h) * h)
+    patch = img[max(0, y0):max(1, y1), max(0, x0):max(1, x1)]
+    return patch.size > 0 and float(patch.mean()) < 110
+
+
+def read_code(png: Path) -> tuple[str | None, bool]:
+    """(code such as "2a", upside down?) from a scanned test face."""
+    from PIL import Image
+    with Image.open(png) as im:
+        img = np.asarray(im.convert("L"), dtype=np.uint8)
+    ox, oy = (MARGIN + SQ / 2) / PW, (MARGIN + SQ / 2) / PH
+    tl, br = _dark(img, ox, oy), _dark(img, 1 - ox, 1 - oy)
+    if tl == br:
+        return None, False
+    upside = br
+    n = 0
+    for k in range(3):
+        fx = (MARGIN + k * (SQ + 18) + SQ / 2) / PW
+        fy = 1 - (MARGIN + SQ / 2) / PH
+        if upside:
+            fx, fy = 1 - fx, 1 - fy
+        if _dark(img, fx, fy, 0.012):
+            n |= 1 << k
+    return (CODES[n - 1] if 1 <= n <= 6 else None), upside
+
+
+def save_scan(pass_no: int, pdf: bytes) -> dict:
+    if pass_no not in (0, 1, 2):
+        raise SetupError("Unknown scan pass")
+    if not pdf[:1024].lstrip().startswith(b"%PDF"):
+        raise SetupError("That file isn't a PDF.")
+    d = _dir()
+    if pass_no == 0:
+        for p in (1, 2):
+            (d / f"scan_{p}.pdf").unlink(missing_ok=True)
+    else:
+        (d / "scan_0.pdf").unlink(missing_ok=True)
+    (d / f"scan_{pass_no}.pdf").write_bytes(pdf)
+    return {"ok": True}
+
+
+def check() -> dict:
+    """Read the scanned test sheets and pair their faces like a real stack."""
+    s = config.get_settings()
+    d = _dir()
+    work = d / "pages"
+    shutil.rmtree(work, ignore_errors=True)
+    files = {p: d / f"scan_{p}.pdf" for p in (0, 1, 2) if (d / f"scan_{p}.pdf").exists()}
+    if s.scanner_mode == "one_side" and 0 not in files and not (1 in files and 2 in files):
+        raise SetupError("Add both passes of the test sheets: the first pass, then the turned-over stack.")
+    if not files:
+        raise SetupError("Add the scan of the test sheets first.")
+
+    def faces_of(path: Path, tag: str) -> list[dict]:
+        out = []
+        for i, (png, w, h, wpt, hpt) in enumerate(pdfio.rasterize(path, work, 100, 20, prefix=tag)):
+            code, upside = read_code(png)
+            out.append({"id": f"{tag}{i}", "code": code, "upside_down": upside, "width_pt": wpt, "height_pt": hpt,
+                        "level": "T" if code else "", "sheet_number": int(code[0]) if code else None, "side": code[1] if code else "",
+                        "blank": code is None})
+        return out
+
+    if 0 in files:
+        pages = faces_of(files[0], "s0_")
+        if len(pages) % 2:
+            raise SetupError(f"The scan has {len(pages)} pages, an odd number. Turn off the scanner's skip-blank-pages option and scan again.")
+        if s.scanner_mode == "both_sides":
+            up, down = pages[0::2], pages[1::2]
+        else:
+            up, down = pages[:len(pages) // 2], pages[len(pages) // 2:]
+    else:
+        up, down = faces_of(files[1], "s1_"), faces_of(files[2], "s2_")
+    if len(up) != len(down):
+        raise SetupError(f"The first pass has {len(up)} pages and the second has {len(down)}. Scan both passes again.")
+    reversed_ = False
+    if s.scanner_mode == "one_side":
+        pr = sorting.pair_passes(up, down, s.scan_second_pass_reversed)
+        reversed_ = pr["reversed"]
+        if reversed_:
+            down = list(reversed(down))
+    for group in (up, down):  # a whole pass upside down is turned upright, as for real stacks
+        if group and sum(1 for p in group if p["upside_down"]) * 2 > len(group):
+            for p in group:
+                p["upside_down"] = not p["upside_down"]
+    sheets = [{"idx": i, "up": u, "down": dn} for i, (u, dn) in enumerate(zip(up, down))]
+    codes = [f["code"] for sh in sheets for f in (sh["up"], sh["down"])]
+    problems = []
+    if sorted(c for c in codes if c) != sorted(CODES):
+        missing = [c.upper() for c in CODES if c not in codes]
+        problems.append("Kumark couldn't find " + ", ".join(f"sheet {m[0]} side {m[1]}" for m in missing) + "." if missing
+                        else "Some faces appear twice.")
+    for sh in sheets:
+        a, b = sh["up"]["code"], sh["down"]["code"]
+        if a and b and a[0] != b[0]:
+            problems.append(f"The faces of one sheet don't match ({a.upper()} with {b.upper()}). Check that both passes are of the same stack.")
+            break
+    result = {"ok": not problems, "problems": problems, "second_pass_reversed": reversed_ if s.scanner_mode == "one_side" else None,
+              "sheets": [{"up": sh["up"]["code"], "down": sh["down"]["code"], "up_upside_down": sh["up"]["upside_down"],
+                          "down_upside_down": sh["down"]["upside_down"]} for sh in sheets]}
+    (d / "scan.json").write_text(json.dumps({"sheets": sheets, "result": result}), encoding="utf-8")
+    if result["ok"] and s.scanner_mode == "one_side":
+        config.update_settings({"scan_second_pass_reversed": reversed_})
+    return result
+
+
+# ------------------------------------------------------------------ test marks
+
+
+def _marks_for(code: str, upside: bool, attempt: int) -> list[dict]:
+    if code == EMPTY or not code:
+        return []
+    x, y = TARGETS[attempt]
+    fx, fy = x / PW, y / PH
+    marks = [{"kind": "label", "text": code.upper(), "x": fx, "y": fy, "size": 0.09, "rot": 0},
+             {"kind": "crosshair", "x": fx, "y": fy, "size": TARGET_SIZE * 0.8 / PW, "rot": 0}]
+    return corrections.turned(marks) if upside else marks
+
+
+def overlay(attempt: int = 1) -> list[tuple[str, Path]]:
+    s = config.get_settings()
+    path = _dir() / "scan.json"
+    if not path.exists():
+        raise SetupError("Scan the test sheets first.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not data["result"]["ok"]:
+        raise SetupError("Fix the scan of the test sheets first.")
+    sheets = []
+    for sh in data["sheets"]:
+        u, dn = sh["up"], sh["down"]
+        sheets.append({"idx": sh["idx"], "up": u, "down": dn,
+                       "up_marks": _marks_for(u["code"], u["upside_down"], attempt),
+                       "down_marks": _marks_for(dn["code"], dn["upside_down"], attempt)})
+    # the test is loaded the standard way: sheet 1 on top, side A facing down
+    first = sheets[0]
+    top = "first" if (first["up"]["code"] or "")[:1] == "1" else "last"
+    one = next(sh for sh in sheets if (sh["up"]["code"] or "")[:1] == "1")
+    face = "down" if one["up"]["code"] == "1a" else "up"
+    plan = corrections.plan_print(sheets, top, face, s)
+    return corrections.build_print(plan, _dir(), f"test_marks_try{attempt}", s)
+
+
+def answer(data: dict) -> dict:
+    """Adjust the printer settings from what staff saw on the test sheets.
+
+    q1: the label seen in the square on sheet 1, side A ("1a", "1b", "3a",
+    "3b" or "none"); q1_upside: it was upside down. q2/q2_upside: the same
+    for sheet 1, side B. q3: the label seen on sheet 3, side A. Offsets: how
+    far the marks sit from the square's centre in mm (right and down positive)
+    on side A and side B.
+    """
+    s = config.get_settings()
+    q1, q2, q3 = (str(data.get(k) or "").lower() for k in ("q1", "q2", "q3"))
+    up1, up2 = bool(data.get("q1_upside")), bool(data.get("q2_upside"))
+    ch: dict = {}
+    advice = []
+    valid = ("1a", "1b", "3a", "3b")
+    if q1 not in valid:
+        return {"ok": False, "advice": ["If side A of sheet 1 has no label, check that the sheets were loaded with sheet 1 on top "
+                                        "and side A facing down, then print the test marks again."], "settings": config.public_settings()}
+    reverse, swap = s.print_reverse, s.print_swap_faces
+    if q1[0] == "3":
+        reverse = not reverse
+    if q1[1] == "b":
+        swap = not swap
+    rot = {"first": s.print_rotate_first, "second": s.print_rotate_second}
+    simplex_rev = s.print_simplex_second_reverse
+
+    def slot_now(code: str) -> str:  # which slot held this face's marks in the print just made
+        return "first" if (code[1] == "a") != s.print_swap_faces else "second"
+    if up1:
+        rot[slot_now(q1)] = not rot[slot_now(q1)]
+    if q2 in valid:
+        if s.print_mode == "simplex" and q2[0] != q1[0]:
+            simplex_rev = not simplex_rev
+        if up2:
+            rot[slot_now(q2)] = not rot[slot_now(q2)]
+    rot_first, rot_second = rot["first"], rot["second"]
+    ch.update(print_reverse=reverse, print_swap_faces=swap, print_rotate_first=rot_first, print_rotate_second=rot_second,
+              print_simplex_second_reverse=simplex_rev)
+    good = q1 == "1a" and not up1 and q2 == "1b" and not up2
+    if good and q3 and q3 != "3a":
+        advice.append("Sheets 1 came out right but sheet 3 didn't: the printer is skipping pages with nothing on them. "
+                      "Turn off Skip Blank Page in the printer settings on this computer, then print the test marks again.")
+    a_slot = "second" if swap else "first"  # after the fix, side A's marks are in this slot
+    for side, slot in (("a", a_slot), ("b", "first" if a_slot == "second" else "second")):
+        for axis in ("x", "y"):
+            try:
+                err = float(data.get(f"{side}_d{axis}") or 0)
+            except (TypeError, ValueError):
+                err = 0.0
+            if err:
+                key = f"offset_{slot}_{axis}_mm"
+                ch[key] = getattr(s, key) - err
+    done = good and not advice and not any(float(data.get(k) or 0) for k in ("a_dx", "a_dy", "b_dx", "b_dy"))
+    if done:
+        ch["setup_done"] = True
+    elif not advice:
+        advice.append("Settings adjusted. Print the test marks again into the second-try squares to confirm.")
+    config.update_settings(ch)
+    return {"ok": True, "done": done, "advice": advice, "settings": config.public_settings()}
+
+
+def simulated_scan(mode: str, second_reversed: bool = True, turn: set | None = None) -> list[tuple[int, bytes]]:
+    """Scans of the test sheets as a scanner would make them (for demo mode and tests)."""
+    import pypdfium2 as pdfium
+    from PIL import Image
+    from reportlab.lib.utils import ImageReader
+    from reportlab.pdfgen import canvas
+    pdf = pdfium.PdfDocument(test_sheets_pdf())
+    imgs = [pdf[i].render(scale=100 / 72).to_pil().convert("L") for i in range(len(pdf))]
+    turn = turn or set()
+    imgs = [im.rotate(180) if CODES[i] in turn else im for i, im in enumerate(imgs)]
+
+    def mk(pages):
+        buf = io.BytesIO()
+        c = canvas.Canvas(buf, pagesize=(PW, PH))
+        for im in pages:
+            b = io.BytesIO()
+            im.save(b, format="PNG")
+            b.seek(0)
+            c.drawImage(ImageReader(b), 0, 0, width=PW, height=PH)
+            c.showPage()
+        c.save()
+        return buf.getvalue()
+    if mode == "both_sides":
+        return [(0, mk(imgs))]
+    up, down = imgs[0::2], imgs[1::2]
+    if second_reversed:
+        down = down[::-1]
+    return [(1, mk(up)), (2, mk(down))]

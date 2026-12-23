@@ -1,4 +1,4 @@
-/* Kumark 2.2 · Hanko Sun */
+/* Kumark 2.3 · Office and Modern looks */
 'use strict';
 
 /* ============================================================ icons */
@@ -35,6 +35,12 @@ const P = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   alert: '<path d="M12 8.5v4.5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  stack: '<path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16 9 4.5 9-4.5"/>',
+  scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M4 12h16"/>',
+  split: '<path d="M4 12h16"/><path d="M8 7l-4 5 4 5M16 7l4 5-4 5"/>',
+  join: '<path d="M4 12h16"/><path d="M8 7l4 5-4 5M16 7l-4 5 4 5"/>',
+  person: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
+  flip: '<path d="M12 4v16"/><path d="M8 8 4 12l4 4M16 8l4 4-4 4"/>',
 };
 const ic = (n, s = 20, w = 2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
 const MARK_IC = { 1: 'tick', 0.5: 'tri', 0: 'cross' };
@@ -63,6 +69,23 @@ const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
 const busy = st => st === 'queued' || st === 'grading';
 const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Approved', 'ok'], failed: ['Failed', 'red'] };
 const stateHtml = st => { const [t, c] = STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
+const KSTATE = { uploading: ['Not started', ''], reading: ['Reading', 'live'], sorting: ['Sorting', 'live'], sort: ['Sort out', 'red'], blocked: ['Rescan needed', 'red'], review: ['To review', 'red'], ready: ['Ready to print', 'ok'], printed: ['Printed', 'ok'], failed: ['Failed', 'red'] };
+const kstateHtml = st => { const [t, c] = KSTATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
+const kbusy = st => st === 'reading' || st === 'sorting';
+const stackName = k => { const d = new Date(k.created_at * 1000), today = new Date().toDateString() === d.toDateString(); return `Stack from ${today ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', '}${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; };
+// what each tag on a package or sheet means, in a few words
+const TAG = { part_set: 'Part set', missing: 'Sheets missing', corrected: 'Number corrected', upside_down: 'Upside down', turned: 'Turned over',
+  name_later: 'Name on a later sheet', no_name: 'No name written', repeat: 'Repeat', same_name: 'Same short name', reordered: 'Pile was out of order',
+  gap: 'Sheets skipped', name_unclear: 'Name hard to read', merged: 'Joined', split: 'Split', blank: 'Blank', not_worksheet: 'Not a worksheet', left_out: 'Left out' };
+const TAG_TIP = { part_set: 'Fewer sheets than this student’s workload set. Join it to the package before if they belong together.',
+  missing: 'There is a gap in the sheet numbers.', corrected: 'One sheet number was misread and put right from the sheets around it.',
+  upside_down: 'A sheet sat upside down in the stack. Its marks print upside down too, so they land on its questions.',
+  turned: 'A sheet was turned over in the stack. Each side still gets its own marks.', name_later: 'The name was written on a later sheet than the first.',
+  no_name: 'No name was written. Kumark placed it from the sheet numbers.', repeat: 'These sheets come before where the student had got to.',
+  same_name: 'Two students share this short name; the sheet numbers decided.', reordered: 'The pile was out of order; Kumark put it back in sheet order.',
+  gap: 'A sheet or two is missing between this pile and the one before.', name_unclear: 'The first name matched but the initial was hard to read.' };
+const tagsHtml = (tags, cls = '') => (tags || []).filter(t => !String(t).startsWith('missing:')).map(t => `<span class="tagp ${cls}" title="${esc(TAG_TIP[t] || '')}">${esc(TAG[t] || t)}</span>`).join('')
+  + ((tags || []).filter(t => String(t).startsWith('missing:')).length ? `<span class="tagp" title="Missing sheet numbers">Missing ${esc((tags || []).filter(t => String(t).startsWith('missing:')).map(t => t.slice(8)).join(', '))}</span>` : '');
 // Short form (10, 9, 8 ... or a letter) where space is tight; the printed label (80%, A) where there's room. Never both.
 const gradeShort = g => !g ? '' : g.points ? String(g.points) : String(g.grade).replace(/^~\s*/, '');
 const gradeLong = g => !g ? '' : String(g.grade).replace(/^~\s*/, '');
@@ -73,12 +96,13 @@ const scoreHtml = s => (s.grades || []).length ? gradePills(s.grades)
 const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
-/* ---- look: "sun" (Hanko Sun) or "erp" (Business) ---- */
-const THEMES = { sun: 'Hanko Sun', erp: 'Business' };
-function getTheme() { try { return localStorage.getItem('kumark-theme') === 'erp' ? 'erp' : 'sun'; } catch (e) { return 'sun'; } }
-function setTheme(t) {
-  try { localStorage.setItem('kumark-theme', t); } catch (e) { /* private window: this session only */ }
-  if (t === 'erp') document.documentElement.dataset.theme = 'erp'; else delete document.documentElement.dataset.theme;
+/* ---- looks: "office" (the default) or "modern" ---- */
+const THEMES = { office: 'Office', modern: 'Modern' };
+function getTheme() { try { const t = localStorage.getItem('kumark-theme'); return t === 'modern' || t === 'sun' ? 'modern' : 'office'; } catch (e) { return 'office'; } }
+function setTheme(t, animate = false) {
+  const apply = () => { try { localStorage.setItem('kumark-theme', t); } catch (e) { /* private window: this session only */ } document.documentElement.dataset.theme = t; };
+  if (animate && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(apply);
+  else apply();
 }
 setTheme(getTheme());
 
@@ -207,7 +231,7 @@ async function enterApp() {
   root.innerHTML = `<div class="app" id="app">
     <header class="topbar" id="topbar"></header>
     <aside class="side" id="side"></aside><div class="scrim2" id="scrim2"></div>
-    <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">K</span><b>Kumark</b><button class="icb" data-act="new" aria-label="New worksheet">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
+    <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">K</span><b>Kumark</b><button class="icb" data-act="newStack" aria-label="Scan a stack">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
   $('scrim2').onclick = () => $('app').classList.remove('menu-open');
   await Promise.all([loadMeta(), loadStudents()]);
   route();
@@ -220,10 +244,10 @@ function drawSide(active) {
   if (!side) return;
   const o = S.ov || {};
   const recent = [...S.students].sort((a, b) => (b.last_at || b.created_at || 0) - (a.last_at || a.created_at || 0)).slice(0, 6);
-  const nav = [['today', 'Today', 'home', '#/'], ['worksheets', 'Worksheets', 'sheets', '#/worksheets'], ['review', 'Review', 'review', '#/review'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
+  const nav = [['today', 'Today', 'home', '#/'], ['stacks', 'Stacks', 'stack', '#/stacks'], ['worksheets', 'Worksheets', 'sheets', '#/worksheets'], ['review', 'Review', 'review', '#/review'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
   const html = `
     <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
-    <button class="newbtn" data-act="new">${ic('plus', 18, 2.6)}New worksheet<kbd>N</kbd></button>
+    <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan a stack<kbd>N</kbd></button>
     <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}</a>`).join('')}</nav>
     <div class="slab"><span>Students</span><a href="#/students">All</a></div>
     <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? 'Next ' + esc(nextOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
@@ -236,14 +260,13 @@ function drawSide(active) {
     const th = `<button class="tb-ic tb-menu" data-act="menu" aria-label="Menu">${ic('menu', 18)}</button>
       <a class="tb-brand" href="#/"><span class="seal">K</span><b>Kumark</b>${centre ? `<span class="tb-centre">${esc(centre)}</span>` : ''}</a>
       <button class="tb-search" data-act="palette">${ic('search', 16)}<span>Search students, worksheets and pages</span><kbd>Ctrl K</kbd></button>
-      <div class="tb-r"><button class="tb-ic" data-act="new" title="New worksheet (N)" aria-label="New worksheet">${ic('plus', 18, 2.2)}</button>
+      <div class="tb-r"><button class="tb-ic" data-act="newStack" title="Scan a stack (N)" aria-label="Scan a stack">${ic('plus', 18, 2.2)}</button>
         <a class="tb-ic" href="#/review" title="To review" aria-label="To review">${ic('review', 18)}${o.to_review ? `<span class="tb-badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}</a>
         <a class="tb-ic" href="#/settings" title="Settings" aria-label="Settings">${ic('settings', 18)}</a>
         <button class="tb-acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><span class="tb-name">${esc(S.me ? S.me.name : '')}</span>${ic('chev', 14)}</button></div>`;
     if (top._h !== th) { top.innerHTML = th; top._h = th; }
   }
 }
-const CRUMB = { today: 'Today', worksheets: 'Worksheets', review: 'Review', students: 'Students', insights: 'Insights', settings: 'Settings' };
 function crumbs(list) { return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a>${list.map(([t, h]) => `${ic('next', 12)}${h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`}`).join('')}</nav>`; }
 const WHEAD = `<div class="wr whead" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
 
@@ -257,6 +280,8 @@ function render(html) {
 /* ============================================================ router */
 const ROUTES = [
   [/^#?\/?$/, () => pToday(), 'today'],
+  [/^#\/stacks$/, () => pStacks(), 'stacks'],
+  [/^#\/stacks\/(\d+)$/, m => pStack(+m[1]), 'stacks'],
   [/^#\/worksheets$/, () => pWorksheets(), 'worksheets'],
   [/^#\/w\/(\d+)$/, m => pWorksheet(+m[1]), 'worksheets'],
   [/^#\/review$/, () => pReview(), 'review'],
@@ -296,15 +321,16 @@ async function pToday() {
   drawSide('today');
   const d = new Date();
   render(crumbs([['Today']]) + `
-    <div class="phead"><div class="t"><div class="eyebrow">${esc([d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }), S.settings.centre_name].filter(Boolean).join(' · '))}</div><h1><span class="h-sun">${esc(d.toLocaleDateString(undefined, { weekday: 'long' }))}</span><span class="h-erp">Overview</span></h1></div>
+    <div class="phead"><div class="t"><div class="eyebrow">${esc([d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }), S.settings.centre_name].filter(Boolean).join(' · '))}</div><h1>Today</h1></div>
       <div class="r only-search"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span><kbd>Ctrl K</kbd></button></div></div>
     <div class="grid stagger">
-      <div class="card tray" data-act="new" role="button" tabindex="0" aria-label="New worksheet"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
-        <div style="min-width:0"><h2>Place a worksheet on the tray</h2><p>Pick the student, drop the PDF. Kumark reads the level, sheet and time.</p><div class="picks" id="picks"></div></div></div>
+      <div class="card tray" data-act="newStack" role="button" tabindex="0" aria-label="Scan a stack"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
+        <div style="min-width:0"><h2>Scan a stack</h2><p>Write each student’s name on the first sheet of their pile, then scan the whole stack. Kumark marks it and sorts it into each student’s packages.</p>
+          <div class="picks"><button class="btn p sm" data-act="newStack">${ic('scan', 16)}Scan a stack</button><button class="btn s sm" data-act="new">${ic('person', 16)}One student</button></div></div></div>
       <div class="card stats" id="stats"></div>
     </div>
     <div class="row2 stagger">
-      <div class="card"><div class="lh"><h2>Recent worksheets</h2><a href="#/worksheets">All worksheets</a></div><div id="recent"></div></div>
+      <div class="col"><div class="card" id="recentStacks"></div><div class="card"><div class="lh"><h2>Recent worksheets</h2><a href="#/worksheets">All worksheets</a></div><div id="recent"></div></div></div>
       <div class="card rvcard" id="tor"></div>
     </div>`);
   drawToday();
@@ -313,10 +339,12 @@ async function pToday() {
 async function loadSubs() { try { S.subs = (await api('/api/submissions')).submissions; } catch (e) { fail(e); S.subs = S.subs || []; } }
 function drawToday() {
   const o = S.ov || {}, subs = S.subs || [];
-  const picks = [...S.students].sort((a, b) => (b.last_at || b.created_at || 0) - (a.last_at || a.created_at || 0)).slice(0, 3);
-  const pk = $('picks');
-  if (pk) pk.innerHTML = picks.map(s => `<button class="pk" data-act="newFor" data-id="${s.id}" title="New worksheet for ${esc(s.name)}"><span class="av">${esc(ini(s.name))}</span><span>${esc(first(s.name))}</span></button>`).join('')
-    + `<button class="pk" data-act="new"><span class="av more">${picks.length ? '+' : ic('plus', 14, 2.6)}</span><span>${picks.length ? 'More' : 'Choose student'}</span></button>`;
+  const ks = $('recentStacks');
+  if (ks) {
+    const list = o.stacks || [];
+    ks.innerHTML = `<div class="lh"><h2>Recent stacks</h2><a href="#/stacks">All stacks</a></div>` + (list.length ? KHEAD + list.map(krow).join('')
+      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b>Scan a stack of worksheets from several students to have it marked and sorted.</div>`);
+  }
   const wk = o.worksheets_week || 0, tr = o.to_review || 0;
   const st = $('stats');
   if (st) st.innerHTML = `
@@ -325,7 +353,7 @@ function drawToday() {
     <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b><div class="chips">${o.agreement == null ? '<span class="none">After your first approval</span>' : chips(Math.round(o.agreement / 10), 10, 'f')}</div></div>
     <div class="st"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b><div class="chips">${tr ? chips(Math.min(tr, 20), Math.min(tr, 20), 'r') + (tr > 20 ? `<em>+${tr - 20}</em>` : '') : '<span class="none">All caught up</span>'}</div></div>`;
   const rc = $('recent');
-  if (rc) rc.innerHTML = (o.recent || []).length ? WHEAD + (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b>Drop a scanned worksheet on the tray to mark your first one.</div>`;
+  if (rc) rc.innerHTML = (o.recent || []).length ? WHEAD + (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b>Packages from your stacks and one-student uploads appear here.</div>`;
   const todo = subs.filter(s => s.status === 'needs_review' || s.status === 'graded');
   const tor = $('tor');
   if (tor) tor.innerHTML = `<h2>To review ${todo.length ? `<span>${todo.length}</span>` : ''}</h2>` + (todo.length
@@ -337,15 +365,21 @@ function wrow(s) {
   return `<div class="wr" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="nm"><span class="av">${esc(ini(s.student_name))}</span><span>${esc(s.student_name)}</span></span>
     <span class="mu">${esc(sheetsOf(s) || (s.page_count ? s.page_count + ' pages' : ''))}${s.minutes ? ' · ' + num1(s.minutes) + ' min' : ''}</span>${stateHtml(s.status)}${busy(s.status) || s.status === 'failed' ? '<span class="sc mu">—</span>' : scoreHtml(s)}</div>`;
 }
+const KHEAD = `<div class="wr whead krow" aria-hidden="true"><span>Stack</span><span>Students</span><span>Status</span><span>Packages</span></div>`;
+function krow(k) {
+  const names = (k.names || []).map(first).join(', ') + (k.students > (k.names || []).length ? ` +${k.students - k.names.length}` : '');
+  return `<div class="wr krow" data-href="#/stacks/${k.id}" role="link" tabindex="0"><span class="nm"><span class="av">${ic('stack', 15)}</span><span>${esc(stackName(k))}</span></span>
+    <span class="mu">${esc(names || (k.sheet_count ? k.sheet_count + ' sheets' : k.page_count + ' pages'))}</span>${kstateHtml(k.status)}<span class="sc">${k.packages ? `${k.approved}/${k.packages}` : '—'}</span></div>`;
+}
 function pollToday() {
-  const live = (S.ov && S.ov.in_progress) || (S.subs || []).some(s => busy(s.status));
+  const live = (S.ov && S.ov.in_progress) || (S.subs || []).some(s => busy(s.status)) || ((S.ov && S.ov.stacks) || []).some(k => kbusy(k.status));
   if (!live) return;
   S.timer = setTimeout(async () => {
     if (!/^#?\/?$/.test(location.hash || '#/')) return;
-    const before = JSON.stringify([S.ov && S.ov.recent, S.subs]);
+    const before = JSON.stringify([S.ov && S.ov.recent, S.ov && S.ov.stacks, S.subs]);
     await Promise.all([loadMeta(), loadSubs()]);
     if (!/^#?\/?$/.test(location.hash || '#/')) return;
-    if (JSON.stringify([S.ov && S.ov.recent, S.subs]) !== before) { drawToday(); drawSide('today'); }
+    if (JSON.stringify([S.ov && S.ov.recent, S.ov && S.ov.stacks, S.subs]) !== before) { drawToday(); drawSide('today'); }
     pollToday();
   }, 2500);
 }
@@ -353,15 +387,15 @@ function pollToday() {
 /* ============================================================ WORKSHEETS */
 async function pWorksheets() {
   document.title = 'Worksheets · Kumark';
-  render(crumbs([['Worksheets']]) + `<div class="phead"><div class="t"><div class="eyebrow">Every upload</div><h1>Worksheets</h1></div>
-    <div class="r"><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div><button class="btn p" data-act="new">${ic('plus', 18, 2.6)}New worksheet</button></div></div>
+  render(crumbs([['Worksheets']]) + `<div class="phead"><div class="t"><div class="eyebrow">Every package from a stack, and every one-student upload</div><h1>Worksheets</h1></div>
+    <div class="r"><button class="btn p" data-act="newStack">${ic('scan', 18)}Scan a stack</button><button class="btn s" data-act="new">${ic('person', 18)}One student</button><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div></div></div>
     <div class="card" id="wlist"><div class="empty">Loading…</div></div>`);
   const draw = async () => {
     const q = $('wq') ? $('wq').value.trim() : '';
     try {
       const r = await api('/api/submissions?q=' + encodeURIComponent(q));
       if (!$('wlist')) return;
-      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a student’s name, a level like C, or a sheet number.' : 'Drop a scanned worksheet anywhere to mark it.'}</div>`;
+      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a student’s name, a level like C, or a sheet number.' : 'Scan a stack, or upload one student’s worksheet, to see it here.'}</div>`;
       stagger($('wlist'));
       if (r.submissions.some(s => busy(s.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/worksheets') draw(); }, 3000); }
     } catch (e) { fail(e); }
@@ -373,7 +407,7 @@ async function pWorksheets() {
 /* ============================================================ WORKSHEET */
 async function pWorksheet(id) {
   S.ws = null; S.pi = 0; S.sel = null; S.open = new Set();
-  render(`<div class="phead"><a class="back" href="#/worksheets" aria-label="Back">${ic('back', 20)}</a><div class="t"><div class="eyebrow">Worksheet</div><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div></div>`);
+  render(`<div class="phead"><div class="t"><div class="eyebrow">Worksheet</div><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div></div>`);
   let s;
   try { s = await api('/api/submissions/' + id); } catch (e) {
     if (e instanceof SignedOut) return;
@@ -413,8 +447,9 @@ function wsHeader(s) {
   const range = (s.sheet_count || 1) === 1 && t0 && t1 ? ` · ${esc(t0.time_start)}–${esc(t1.time_end)}` : '';
   const minutes = s.minutes != null ? `<span class="mc">Worked <b>${num1(s.minutes)} min</b>${range}</span>` : '';
   const done = !busy(s.status) && s.status !== 'failed';
-  return crumbs([['Worksheets', '#/worksheets'], [s.student_name + (sheetsOf(s) ? ' · ' + sheetsOf(s) : '')]]) + `<div class="phead"><a class="back" href="#/worksheets" aria-label="Back">${ic('back', 20)}</a>
-    <div class="t"><div class="eyebrow">Worksheet · uploaded ${esc(ago(s.created_at))}</div><h1 class="sm">${esc(s.student_name)}</h1>
+  const trail = s.stack_id ? [['Stacks', '#/stacks'], [stackName({ created_at: s.stack_created_at }), `#/stacks/${s.stack_id}`]] : [['Worksheets', '#/worksheets']];
+  return crumbs([...trail, [s.student_name + (sheetsOf(s) ? ' · ' + sheetsOf(s) : '')]]) + `<div class="phead">
+    <div class="t"><div class="eyebrow">${s.stack_id ? `Package from a stack · scanned ${esc(ago(s.stack_created_at))}` : `One-student upload · ${esc(ago(s.created_at))}`}</div><h1 class="sm">${esc(s.student_name)}</h1>
       <div class="meta" id="metachips">${metaChips(s, minutes, done)}</div></div>
     <div class="r" id="wsacts">${wsActions(s)}</div></div>`;
 }
@@ -425,13 +460,15 @@ function metaChips(s, minutes, done) {
     `<span class="mc">${s.page_count} page${s.page_count === 1 ? '' : 's'}</span>`,
     minutes || (done ? '<span class="mc miss" data-act="details">Minutes?</span>' : ''),
     s.student_level ? `<span class="mc">Next <b>${esc(s.student_level)} ${s.student_next || 1}</b></span>` : '',
+    tagsHtml(s.tags, 'mc'),
   ].join('');
 }
 function wsActions(s) {
   const more = `<button class="icb" data-act="wsmenu" aria-label="More">${ic('more', 20)}</button>`;
   if (busy(s.status)) return more;
   if (s.status === 'failed') return more;
-  const corr = `<button class="btn s" data-act="corr">${ic('print', 18)}Corrections PDF</button>`;
+  const corr = s.stack_id ? `<button class="btn s" data-act="printPkg">${ic('print', 18)}Print this package</button>`
+    : `<button class="btn s" data-act="corr">${ic('print', 18)}Corrections PDF</button>`;
   if (s.status === 'approved') return `${corr}<span class="mc approved-chip">${ic('check', 16, 2.6)}Approved${s.approved_by_name ? ' by ' + esc(first(s.approved_by_name)) : ''}</span>${more}`;
   return `${corr}<button class="btn p" data-act="approve">${ic('check', 18, 2.6)}Approve marking</button>${more}`;
 }
@@ -502,7 +539,8 @@ function markPath(m, W, H) {
     const cx = m.x * W, cy = m.y * H, rx = m.w * W / 2, ry = m.h * H / 2;
     return { d: `M${(cx - rx).toFixed(2)} ${cy.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 1 ${(cx + rx).toFixed(2)} ${cy.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 1 ${(cx - rx).toFixed(2)} ${cy.toFixed(2)}`, w: Math.max(Math.min(rx, ry) * 0.12, 2.2) };
   }
-  const cx = m.x * W, cy = m.y * H, s = m.size * W, pt = ([a, b]) => `${(cx + a * s).toFixed(2)} ${(cy + b * s).toFixed(2)}`;
+  const k = m.rot === 180 ? -1 : 1;
+  const cx = m.x * W, cy = m.y * H, s = m.size * W, pt = ([a, b]) => `${(cx + k * a * s).toFixed(2)} ${(cy + k * b * s).toFixed(2)}`;
   if (m.kind === 'tick' || m.kind === 'page_tick') return { d: `M${pt([-0.42, 0.02])} L${pt([-0.12, 0.34])} L${pt([0.46, -0.40])}`, w: Math.max(s * (m.kind === 'page_tick' ? 0.045 : 0.11), 2.2) };
   if (m.kind === 'cross') return { d: `M${pt([-0.34, -0.34])} L${pt([0.34, 0.34])} M${pt([0.34, -0.34])} L${pt([-0.34, 0.34])}`, w: Math.max(s * 0.11, 2.2) };
   return { d: `M${pt([0, -0.40])} L${pt([0.42, 0.33])} L${pt([-0.42, 0.33])} Z`, w: Math.max(s * 0.10, 2.0) };
@@ -511,6 +549,7 @@ function drawSheet(newPage, animateQ = null) {
   const p = curPage(), el = $('sheet');
   if (!p || !el) return;
   const W = p.width_pt || p.width || 612, H = p.height_pt || p.height || 792;
+  el.classList.toggle('flip', !!p.upside_down);  // shown the right way up; marks turn with it
   let img = el.querySelector('img');
   if (newPage || !img || img.dataset.pid !== String(p.id)) {
     el.innerHTML = `<img alt="Page ${p.page_no}" data-pid="${p.id}" width="${p.width || 1275}" height="${p.height || 1650}"><svg class="ov" id="ov"></svg><div id="hits"></div>`;
@@ -559,7 +598,7 @@ function drawQuestions() {
   if (!p || !el) return;
   const locked = S.ws.status === 'approved';
   const sh = sheetOf(p.id);
-  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)} on this page${sh ? ` · sheet ${esc(gradeLong(sh))}` : ''}</small></div>
+  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)} on this page${sh ? ` · sheet ${esc(gradeLong(sh))}` : ''}${p.upside_down ? ' · upside down in the stack' : ''}${p.corrected ? ' · ' + esc(p.corrected) : ''}</small></div>
     ${p.questions.length ? p.questions.map(q => qrow(q, locked)).join('') : '<div class="empty" style="padding:20px">No questions were found on this page.</div>'}`;
 }
 function qrow(q, locked) {
@@ -639,13 +678,25 @@ async function pReview() {
   if (location.hash !== '#/review') return;
   const todo = subs.submissions.filter(s => s.status === 'needs_review' || s.status === 'graded');
   const items = unsure.items || [];
-  $('rvbody').innerHTML = `
-    <div class="card" style="margin-bottom:20px"><div class="lh"><h2>Worksheets waiting for approval</h2><span class="mu">${todo.length}</span></div>
-      ${todo.length ? WHEAD + `<div class="stagger">${todo.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">✓</span><b>All caught up</b>Every marked worksheet has been approved.</div>`}</div>
-    ${items.length ? `<div class="lh" style="padding:6px 4px 12px"><h2>Answers Kumark wasn’t sure about</h2><span class="mu">${items.length}</span></div>
-      <div class="sgrid stagger" id="unsure">${items.map(unsureCard).join('')}</div>` : ''}`;
+  const groups = new Map();
+  for (const w of todo) { const k = w.stack_id || 0; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(w); }
+  const kinfo = new Map(((S.ov && S.ov.stacks) || []).map(k => [k.id, k]));
+  const missing = [...groups.keys()].filter(k => k && !kinfo.has(k));
+  if (missing.length) { try { (await api('/api/stacks')).stacks.forEach(k => kinfo.set(k.id, k)); } catch (e) { /* names only */ } }
+  if (location.hash !== '#/review') return;
+  const blocks = [...groups.entries()].sort((a, b) => (b[0] || 0) - (a[0] || 0)).map(([k, ws]) => {
+    const info = kinfo.get(k);
+    const clean = ws.filter(w => w.status === 'graded' && !(w.tags || []).some(t => FLAG.has(t) || String(t).startsWith('missing:'))).length;
+    return `<div class="card rvgroup"><div class="lh"><h2>${k ? esc(info ? stackName(info) : 'Stack') : 'One-student uploads'}</h2><span class="mu">${ws.length} to review</span>
+      ${k ? `<span class="grow"></span>${clean ? `<button class="btn s sm" data-act="approveClean" data-id="${k}">${ic('check', 16, 2.6)}Approve all with no flags (${clean})</button>` : ''}<a class="link" href="#/stacks/${k}">Open stack</a>` : ''}</div>
+      ${WHEAD}<div class="stagger">${ws.sort((a, b) => (a.stack_pos ?? a.id) - (b.stack_pos ?? b.id)).map(wrow).join('')}</div></div>`;
+  });
+  $('rvbody').innerHTML = (blocks.length ? blocks.join('') : `<div class="card"><div class="empty"><span class="seal">✓</span><b>All caught up</b>Every marked worksheet has been approved.</div></div>`)
+    + (items.length ? `<div class="lh" style="padding:6px 4px 12px"><h2>Answers Kumark wasn’t sure about</h2><span class="mu">${items.length}</span></div>
+      <div class="sgrid stagger" id="unsure">${items.map(unsureCard).join('')}</div>` : '');
   stagger($('rvbody'));
 }
+const FLAG = new Set(['corrected', 'part_set', 'missing', 'name_later', 'no_name', 'same_name', 'reordered', 'gap', 'name_unclear', 'merged']);
 function cropHtml(item) {
   const b = item.box && item.box.length === 4 ? item.box : null;
   if (!b) return '';
@@ -653,7 +704,7 @@ function cropHtml(item) {
   const nb = item.number_box && item.number_box.length === 4 ? item.number_box : null;
   const pad = 30, x0 = Math.max(0, (nb ? Math.min(nb[1], b[1]) : b[1] - 200) - pad), x1 = Math.min(1000, b[3] + pad), y0 = Math.max(0, Math.min(b[0], nb ? nb[0] : b[0]) - pad), y1 = Math.min(1000, Math.max(b[2], nb ? nb[2] : b[2]) + pad);
   const rw = (x1 - x0) / 1000, rh = (y1 - y0) / 1000;
-  return `<div style="position:relative;overflow:hidden;border-radius:12px;background:#fff;aspect-ratio:${(rw * W / (rh * H)).toFixed(3)}"><img src="/api/pages/${item.page_id}/image.png?w=1000" alt="" style="position:absolute;width:${100 / rw}%;left:${-x0 / 10 / rw}%;top:${-y0 / 10 / rh}%;max-width:none"></div>`;
+  return `<div class="crop ${item.upside_down ? 'flip' : ''}" style="position:relative;overflow:hidden;border-radius:12px;background:#fff;aspect-ratio:${(rw * W / (rh * H)).toFixed(3)}"><img src="/api/pages/${item.page_id}/image.png?w=1000" alt="" style="position:absolute;width:${100 / rw}%;left:${-x0 / 10 / rw}%;top:${-y0 / 10 / rh}%;max-width:none"></div>`;
 }
 function unsureCard(it) {
   return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px" data-uq="${it.id}">
@@ -661,6 +712,320 @@ function unsureCard(it) {
     <div style="display:flex;align-items:center;gap:10px"><div style="min-width:0;flex:1"><b style="display:block">${esc(first(it.student_name))} · Q${esc(it.number)}</b><small class="mu">${esc(it.sheet_label || 'Page ' + it.page_no)} · answer ${esc(it.correct_answer)}</small></div>
       <span class="marks">${[1, 0.5, 0].map(v => `<button class="${it.mark === v ? 'on' + (v === 1 ? ' ok' : '') : ''}" data-act="umark" data-v="${v}" aria-label="${v === 1 ? 'Correct' : v ? 'Half' : 'Wrong'}">${ic(MARK_IC[v], 15, 2.6)}</button>`).join('')}</span></div>
     <a class="link" href="#/w/${it.submission_id}">Open worksheet</a></div>`;
+}
+
+/* ============================================================ STACKS */
+async function pStacks() {
+  document.title = 'Stacks · Kumark';
+  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><div class="eyebrow">Mixed stacks from several students, marked and sorted</div><h1>Stacks</h1></div>
+    <div class="r"><button class="btn p" data-act="newStack">${ic('scan', 18)}Scan a stack</button></div></div>
+    <div class="card" id="klist"><div class="empty">Loading…</div></div>`);
+  const draw = async () => {
+    let r;
+    try { r = await api('/api/stacks'); } catch (e) { fail(e); return; }
+    if (location.hash !== '#/stacks' || !$('klist')) return;
+    $('klist').innerHTML = r.stacks.length ? KHEAD + `<div class="stagger">${r.stacks.map(krow).join('')}</div>`
+      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b>Write each student’s name on the first sheet of their pile, scan the whole stack, and Kumark sorts it.<button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan a stack</button></div>`;
+    stagger($('klist'));
+    if (r.stacks.some(k => kbusy(k.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/stacks') draw(); }, 2500); }
+  };
+  draw();
+}
+
+async function pStack(id, quiet = false) {
+  if (!quiet) render(`<div class="phead"><div class="t"><div class="eyebrow">Stack</div><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('stack', 26)}</span></div></div>`);
+  let k;
+  try { k = await api('/api/stacks/' + id); } catch (e) {
+    if (e instanceof SignedOut) return;
+    render(`<div class="card empty"><span class="seal">K</span><b>Stack not found</b><a class="link" href="#/stacks">Back to stacks</a></div>`);
+    return;
+  }
+  if (location.hash !== '#/stacks/' + id) return;
+  S.stack = k;
+  drawStack();
+  if (kbusy(k.status)) pollStack(id);
+}
+function pollStack(id) {
+  clearTimer();
+  S.timer = setTimeout(async () => {
+    if (location.hash !== '#/stacks/' + id) return;
+    let k;
+    try { k = await api('/api/stacks/' + id); } catch (e) { fail(e); return; }
+    if (location.hash !== '#/stacks/' + id) return;
+    const was = S.stack.status;
+    S.stack = k;
+    if (kbusy(k.status)) { drawStackProgress(); pollStack(id); return; }
+    drawStack();
+    Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('stacks'));
+    if (kbusy(was)) snack(k.status === 'sort' ? 'Read. A few piles need you to say whose they are.' : k.status === 'blocked' ? 'The two scanner passes don’t match' : k.status === 'failed' ? 'Reading stopped' : `Sorted into ${k.counts.packages} package${k.counts.packages === 1 ? '' : 's'}`, k.status === 'failed' || k.status === 'blocked');
+  }, 1500);
+}
+function stackHeader(k) {
+  const c = k.counts || {};
+  const mode = k.scanner_mode === 'both_sides' ? 'Both sides in one pass' : 'One side per pass';
+  return crumbs([['Stacks', '#/stacks'], [stackName(k)]]) + `<div class="phead">
+    <div class="t"><div class="eyebrow">${esc(new Date(k.created_at * 1000).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))} · ${esc(mode)}</div><h1 class="sm">${esc(stackName(k))}</h1>
+      <div class="meta">${kstateHtml(k.status)}${c.sheets ? `<span class="mc"><b>${c.sheets}</b> sheet${c.sheets === 1 ? '' : 's'}</span>` : `<span class="mc"><b>${k.page_count}</b> pages</span>`}${c.students ? `<span class="mc"><b>${c.students}</b> student${c.students === 1 ? '' : 's'}</span>` : ''}${c.packages ? `<span class="mc"><b>${c.approved}</b> of ${c.packages} packages approved</span>` : ''}${k.printed_at ? `<span class="mc">Printed ${esc(ago(k.printed_at))}</span>` : ''}</div></div>
+    <div class="r" id="kacts">${stackActions(k)}</div></div>`;
+}
+function stackActions(k) {
+  const more = `<button class="icb" data-act="kmenu" aria-label="More">${ic('more', 20)}</button>`;
+  if (kbusy(k.status) || k.status === 'uploading') return more;
+  const c = k.counts || {};
+  const clean = c.clean ? `<button class="btn s" data-act="approveClean" data-id="${k.id}">${ic('check', 18, 2.6)}Approve all with no flags (${c.clean})</button>` : '';
+  const print = `<button class="btn ${k.can_print ? 'p' : 's'}" data-act="printStack" ${k.can_print ? '' : `title="${esc(k.print_reason)}"`}>${ic('print', 18)}Print stack</button>`;
+  return clean + print + more;
+}
+function drawStack() {
+  const k = S.stack;
+  document.title = `${stackName(k)} · Kumark`;
+  if (kbusy(k.status)) { render(stackHeader(k) + `<div class="card grading" id="grading"></div>`); drawStackProgress(); return; }
+  if (k.status === 'failed') {
+    render(stackHeader(k) + `<div class="card failbox"><span class="seal">!</span><div><h2>Reading stopped</h2><p>${esc(k.error || 'Something went wrong.')}</p><button class="btn p" data-act="kretry">${ic('refresh', 18)}Try again</button> <a class="btn g" href="#/settings">Check settings</a></div></div>`);
+    return;
+  }
+  if (k.status === 'uploading') {
+    render(stackHeader(k) + `<div class="card failbox"><span class="seal">!</span><div><h2>This stack was never started</h2><p>${k.page_count ? `${k.page_count} pages were added but the stack wasn’t read.` : 'No pages were added.'}</p>${k.page_count ? `<button class="btn p" data-act="kretry">${ic('refresh', 18)}Read it now</button>` : ''} <button class="btn g" data-act="kdelete">Delete it</button></div></div>`);
+    return;
+  }
+  const items = k.items || [];
+  render(stackHeader(k)
+    + (k.problem ? `<div class="banner">${ic('alert', 20)}<div class="grow"><b>The two scanner passes don’t match.</b> ${esc(k.problem.message)}</div><button class="btn p sm" data-act="rescan" data-part="${k.problem.part}">Scan part ${k.problem.part} again</button></div>` : '')
+    + (items.filter(i => i.kind !== 'count').length ? `<div class="card sortout"><div class="lh"><h2>Sort out</h2><span class="mu">${items.filter(i => i.blocking && i.kind !== 'count').length ? 'Settle these before printing' : 'For your information'}</span></div>${items.filter(i => i.kind !== 'count').map(sortItem).join('')}</div>` : '')
+    + (k.sheets.length ? `<div class="card"><div class="lh"><h2>The stack, as scanned</h2><span class="mu">Top sheet first. Click a sheet to change its pile.</span></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : '')
+    + `<div class="card"><div class="lh"><h2>Packages</h2><span class="mu">In the order received</span></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : 'No packages yet. Say whose the piles are in the Sort out list.'}</div>`}</div>`);
+}
+function drawStackProgress() {
+  const k = S.stack, g = $('grading');
+  if (!g) return;
+  const done = k.pages_read || 0, total = k.page_count || 1;
+  const pct = Math.round(Math.max(k.progress || 0, done / total * 0.94) * 100);
+  const head = k.status === 'sorting' ? 'Sorting the stack…' : k.queue_position > 1 ? `Waiting in line · ${k.queue_position - 1} ahead` : esc(k.message || 'Reading…');
+  const html = `<div class="sun"><span>${ic('stack', 26)}</span></div>
+    <div><h2>${head}</h2><div class="mu" style="margin-top:4px">Each page is marked as it’s read. You can leave this page; reading carries on.</div></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="thumbs">${(k.page_thumbs || []).map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (i === done ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
+  if (!g.innerHTML) { g.innerHTML = html; return; }
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const h2 = g.querySelector('h2'); if (h2.textContent !== tmp.querySelector('h2').textContent) h2.textContent = tmp.querySelector('h2').textContent;
+  g.querySelector('.bar i').style.width = pct + '%';
+  g.querySelectorAll('.thumb').forEach((t, i) => { const n = tmp.querySelectorAll('.thumb')[i]; if (n && t.className !== n.className) t.className = n.className; });
+}
+const PHEAD = `<div class="wr whead prow" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
+function prow(p) {
+  return `<div class="wr prow" data-href="#/w/${p.id}" role="link" tabindex="0"><span class="nm"><span class="av pc${p.color ?? ''}">${esc(ini(p.student_name))}</span><span>${esc(p.student_name)}</span></span>
+    <span class="mu">${esc(sheetsOf(p))}${p.pending_review ? ` · <span class="flag">${p.pending_review} unsure</span>` : ''}<span class="tags">${tagsHtml(p.tags)}</span></span>${stateHtml(p.status)}${scoreHtml(p)}</div>`;
+}
+function sortItem(it) {
+  const k = S.stack;
+  if (it.kind === 'run') {
+    const r = k.runs.find(x => x.id === it.run_id) || {};
+    const span = r.start === r.end ? `Sheet ${r.start + 1}` : `Sheets ${r.start + 1}–${r.end + 1}`;
+    const first = k.sheets.find(sh => sh.idx === r.start);
+    const opts = (it.suggestions || []).map(sg => sg.new
+      ? `<button class="btn s sm" data-act="assignNew" data-run="${it.run_id}" data-name="${esc(sg.new)}">${ic('plus', 15, 2.4)}Add “${esc(sg.new)}”</button>`
+      : `<button class="btn s sm" data-act="assign" data-run="${it.run_id}" data-sid="${sg.id}">${esc(sg.name)}</button>`).join('');
+    return `<div class="sitem" data-run="${it.run_id}">${first && first.up ? `<img class="sthumb ${first.tags.includes('upside_down') ? 'flip' : ''}" src="/api/pages/${first.up.id}/image.png?w=160" alt="">` : ''}
+      <div class="grow"><b>${span}${first ? ` · ${esc(first.label)}` : ''}</b><p>${esc(it.message)}</p>
+        <div class="opts">${opts}<button class="btn g sm" data-act="assignPick" data-run="${it.run_id}">${ic('person', 15)}Someone else…</button><button class="btn g sm" data-act="showRun" data-run="${it.run_id}">Show sheets</button></div></div></div>`;
+  }
+  return `<div class="sitem ${it.blocking ? '' : 'info'}"><span class="seal sm">${it.blocking ? '?' : 'i'}</span><div class="grow"><b>Sheet ${it.sheet + 1}</b><p>${esc(it.message)}</p>
+    <div class="opts">${(it.choices || []).map(([v, l]) => `<button class="btn s sm" data-act="decide" data-kind="${it.kind}" data-sheet="${it.sheet}" data-choice="${v}">${esc(l)}</button>`).join('')}</div></div></div>`;
+}
+function stripHtml(k) {
+  const out = [];
+  let run = null;
+  for (const sh of k.sheets) {
+    const r = k.runs.find(x => x.start <= sh.idx && sh.idx <= x.end) || null;
+    if (r !== run) {
+      if (run !== undefined && out.length) out.push('</div></div>');
+      run = r;
+      const who = r ? (r.student_name ? esc(r.student_name) : r.state === 'unknown' || r.state === 'unsure' ? 'Whose is this?' : '') : 'Not part of a pile';
+      const cls = r ? (r.student_name ? `pc${r.color}` : 'unk') : 'none';
+      out.push(`<div class="pile ${cls}"><div class="ph"><span class="dot"></span><b>${who}</b>${r && r.written_name ? `<small>written “${esc(r.written_name)}”</small>` : ''}${r && r.state === 'confirmed' ? '<small>set by you</small>' : ''}</div><div class="psheets">`);
+    }
+    const up = sh.up || {};
+    out.push(`<button class="sht ${sh.tags.includes('left_out') ? 'out' : ''}" data-act="sheetMenu" data-idx="${sh.idx}" title="Sheet ${sh.idx + 1}${sh.label ? ': ' + esc(sh.label) : ''}">
+      <span class="im ${sh.tags.includes('upside_down') ? 'flip' : ''}" style="background-image:url('/api/pages/${up.id}/image.png?w=160')"></span>
+      <span class="lb">${esc(sh.label || (sh.tags.includes('blank') ? 'Blank' : 'No number'))}</span>${sh.name ? `<span class="nmk">${esc(sh.name)}</span>` : ''}
+      ${sh.tags.filter(t => t !== 'blank').length ? `<span class="tgs">${sh.tags.filter(t => t !== 'blank').map(t => `<i title="${esc(TAG_TIP[t] || TAG[t] || t)}">${esc(TAG[t] || t)}</i>`).join('')}</span>` : ''}</button>`);
+  }
+  if (out.length) out.push('</div></div>');
+  return out.join('');
+}
+function sheetMenu(anchor, idx) {
+  const k = S.stack, r = k.runs.find(x => x.start <= idx && idx <= x.end);
+  const items = [];
+  if (r && r.start < idx) items.push({ icon: 'split', label: 'Start a new pile at this sheet', fn: () => stackAct('split', { sheet: idx }, 'New pile started') });
+  if (r && k.runs.indexOf(r) > 0) items.push({ icon: 'join', label: 'Join this pile to the one before', fn: () => stackAct('join', { run_id: r.id }, 'Piles joined') });
+  if (r) items.push({ icon: 'person', label: r.student_name ? 'Give this pile to someone else…' : 'Say whose pile this is…', fn: () => pickStudent(r.id) });
+  const sh = k.sheets.find(x => x.idx === idx);
+  if (sh && sh.package_id) items.push({ icon: 'open', label: 'Open its package', fn: () => { location.hash = '#/w/' + sh.package_id; } });
+  if (!items.length) items.push({ icon: 'alert', label: 'This sheet isn’t a worksheet', fn: () => {} });
+  openMenu(anchor, items);
+}
+async function stackAct(path, body, msg) {
+  const k = S.stack;
+  try {
+    const r = await post(`/api/stacks/${k.id}/${path}`, body);
+    if (!S.stack || S.stack.id !== r.id) return r;
+    S.stack = r;
+    drawStack();
+    loadMeta().then(() => drawSide('stacks'));
+    if (msg) snack(msg);
+    return r;
+  } catch (e) { fail(e); return null; }
+}
+function pickStudent(runId) {
+  const st = { q: '' };
+  const d = openDialog(`<h2 id="dlgTitle">Whose pile is this?</h2><div class="sub">Pick the student, or add a new one. Kumark re-sorts the stack straight away.</div>
+    <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="pkq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
+    <div class="slist" id="pklist"></div>`, { wide: true });
+  const list = () => {
+    const q = st.q.toLowerCase();
+    const items = S.students.filter(s => !q || s.name.toLowerCase().includes(q));
+    let html = items.map(s => `<button class="sopt" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'New student'} · writes “${esc(s.write_name || s.name)}”</small></div></button>`).join('');
+    if (st.q.trim() && !S.students.some(s => s.name.toLowerCase() === q)) html += `<button class="sopt" data-new="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
+    $('pklist').innerHTML = html || '<div class="mu" style="padding:12px">Type a name to add a student.</div>';
+  };
+  $('pkq').addEventListener('input', e => { st.q = e.target.value; list(); });
+  $('pklist').addEventListener('click', async e => {
+    const b = e.target.closest('.sopt');
+    if (!b || b.classList.contains('busy')) return;
+    b.classList.add('busy');
+    const body = b.dataset.new ? { run_id: runId, new_name: st.q.trim() } : { run_id: runId, student_id: +b.dataset.sid };
+    const r = await stackAct('assign', body, 'Pile filed');
+    if (r) { closeDialog(); if (b.dataset.new) loadStudents().then(() => drawSide('stacks')); } else b.classList.remove('busy');
+  });
+  list();
+}
+function stackMenu(anchor) {
+  const k = S.stack;
+  const items = [];
+  if (k.counts && k.counts.approved && k.counts.approved < k.counts.packages) items.push({ icon: 'print', label: 'Print the finished students', fn: () => printDialog({ finished: true }) });
+  if (k.status === 'printed' || k.status === 'ready') items.push({ icon: 'print', label: 'Print the stack again', fn: () => printDialog({}) });
+  items.push({ icon: 'settings', label: 'Scanner and printer settings', fn: () => { location.hash = '#/settings'; } });
+  items.push('-');
+  items.push({ icon: 'trash', label: 'Delete stack', danger: true, fn: () => confirmDialog('Delete this stack?', 'Its scans, packages, marks and corrections are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${k.id}/delete`); await loadMeta(); location.hash = '#/stacks'; snack('Deleted'); }) });
+  openMenu(anchor, items);
+}
+
+/* ---- scanning a stack ---- */
+function newStack({ file = null, stackId = null, part = null } = {}) {
+  if (!S.me) return;
+  const mode = (S.settings && S.settings.scanner_mode) || 'one_side';
+  const two = mode === 'one_side';
+  const st = { id: stackId, parts: part ? [part] : [1], files: {}, combined: {}, busy: 0, fixed: !!part };
+  const demo = S.settings && S.settings.ai_provider === 'demo';
+  const d = openDialog(`<h2 id="dlgTitle">${part ? `Scan part ${part} again` : 'Scan a stack'}</h2>
+    <div class="sub">${part ? 'Scan both passes of this part again, then read the stack.' : `Scanner: ${two ? 'one side per pass' : 'both sides in one pass'}. <a class="link" href="#/settings" data-act="close">Change</a>`}</div>
+    ${part ? '' : `<ol class="steps"><li><b>Write each name.</b> On the first sheet of each student’s pile, write their first name and last initial across the top, such as “Maya P.”</li>
+      <li><b>Keep piles together</b> and take out the staples.</li>
+      <li><b>Scan</b> ${two ? 'the stack, then turn it over side to side like a book page and scan it again.' : 'the whole stack with both sides on.'} Turn off the scanner’s skip-blank-pages option. Up to 50 sheets at a time; scan bigger stacks in parts.</li></ol>`}
+    <div id="parts"></div>
+    <div class="acts">${part ? '' : `<button class="btn g" data-act="addPart">${ic('plus', 16, 2.4)}Add another part</button>`}${demo && !part ? `<button class="btn g" data-act="demoStack">Use a sample stack</button>` : ''}<span class="grow"></span><button class="btn g" data-act="cancelStack">Cancel</button><button class="btn p" id="kstart" disabled>Read the stack</button></div>`, { wide: true, onClose: () => {
+    if (S.newStack !== st) return;
+    S.newStack = null;
+    if (st.id && !st.fixed) post(`/api/stacks/${st.id}/delete`).catch(() => {});  // closed before reading: nothing to keep
+  } });
+  S.newStack = st;
+  const slots = p => two ? (st.combined[p] ? [[0, 'Both passes in one file', 'The first pass followed by the second']] : [[1, 'First pass', 'The stack as it is'], [2, 'Second pass', 'The stack turned over']]) : [[0, 'Scan', 'Both sides of every sheet']];
+  const draw = () => {
+    $('parts').innerHTML = st.parts.map(p => `<div class="kpart"><div class="kph"><b>${st.parts.length > 1 || st.fixed ? `Part ${p}` : 'Scans'}</b>${two ? `<label class="mini"><input type="checkbox" data-comb="${p}" ${st.combined[p] ? 'checked' : ''}> Both passes in one file</label>` : ''}${st.parts.length > 1 && !st.fixed ? `<button class="icb sm" data-act="rmPart" data-part="${p}" aria-label="Remove part ${p}">${ic('close', 16)}</button>` : ''}</div>
+      <div class="dzs">${slots(p).map(([pass, label, sub]) => { const f = st.files[`${p}:${pass}`]; return `<div class="dz kdz ${f ? 'has' : ''} ${f && f.up ? 'busyz' : ''}" data-part="${p}" data-pass="${pass}" role="button" tabindex="0">
+        <div class="sun"><span>${f && !f.up ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${esc(label)}</b><small>${f ? (f.up ? `Uploading… ${f.pct || 0}%` : `${esc(f.name)} · ${f.pages} pages`) : esc(sub) + ' · PDF'}</small></div>`; }).join('')}</div></div>`).join('');
+    const ready = st.id && !st.busy && st.parts.every(p => slots(p).every(([pass]) => st.files[`${p}:${pass}`] && !st.files[`${p}:${pass}`].up));
+    $('kstart').disabled = !ready;
+    d.querySelectorAll('.kdz').forEach(dz => {
+      const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf'; i.onchange = () => i.files[0] && send(+dz.dataset.part, +dz.dataset.pass, i.files[0]); i.click(); };
+      dz.onclick = pick;
+      dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+      dz.ondragover = e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); };
+      dz.ondragleave = () => dz.classList.remove('over');
+      dz.ondrop = e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) send(+dz.dataset.part, +dz.dataset.pass, f); };
+    });
+    d.querySelectorAll('[data-comb]').forEach(c => c.onchange = () => { const p = +c.dataset.comb; st.combined[p] = c.checked; [0, 1, 2].forEach(x => delete st.files[`${p}:${x}`]); draw(); });
+  };
+  const send = async (p, pass, file) => {
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return snack('That file isn’t a PDF. Save the scan as a PDF.', true);
+    if (file.size > 80 * 1024 * 1024) return snack('That PDF is over 80 MB. Scan at a lower resolution or in smaller parts.', true);
+    if (!file.size) return snack('That file is empty.', true);
+    try { if (!st.id) st.id = (await post('/api/stacks', {})).id; } catch (e) { fail(e); return; }
+    const key = `${p}:${pass}`;
+    st.files[key] = { name: file.name, up: true, pct: 0 };
+    st.busy++;
+    draw();
+    const xhr = new XMLHttpRequest();
+    S.upl = { xhr, active: true };
+    xhr.open('POST', `/api/stacks/${st.id}/files?part=${p}&pass=${pass}&filename=${encodeURIComponent(file.name)}`);
+    xhr.setRequestHeader('Content-Type', 'application/pdf');
+    xhr.upload.onprogress = e => { if (e.lengthComputable && st.files[key]) { st.files[key].pct = Math.round(e.loaded / e.total * 100); const z = d.querySelector(`.kdz[data-part="${p}"][data-pass="${pass}"] small`); if (z) z.textContent = st.files[key].pct < 100 ? `Uploading… ${st.files[key].pct}%` : 'Reading the PDF…'; } };
+    xhr.onload = () => {
+      st.busy--;
+      S.upl = st.busy ? S.upl : null;
+      let r = {};
+      try { r = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+      if (xhr.status === 401) { signedOut(); return; }
+      if (xhr.status !== 200) { delete st.files[key]; snack(r.error || 'The upload failed. Try again.', true); }
+      else { const f = (r.files || []).find(x => x.part === p && x.pass === pass); st.files[key] = { name: file.name, pages: f ? f.pages : '?' }; }
+      if (S.newStack === st) draw();
+    };
+    xhr.onerror = () => { st.busy--; S.upl = null; delete st.files[key]; snack('Kumark isn’t running. Start it with run.bat.', true); if (S.newStack === st) draw(); };
+    xhr.send(file);
+  };
+  st.addPart = () => { st.parts.push(Math.max(...st.parts) + 1); draw(); };
+  st.rmPart = async p => {
+    if (st.id) { try { await post(`/api/stacks/${st.id}/parts/${p}/remove`); } catch (e) { fail(e); return; } }
+    st.parts = st.parts.filter(x => x !== p);
+    Object.keys(st.files).filter(x => x.startsWith(p + ':')).forEach(x => delete st.files[x]);
+    draw();
+  };
+  st.cancel = () => { if (!st.busy) closeDialog(); };
+  $('kstart').onclick = withBusy($('kstart'), async () => {
+    const r = await post(`/api/stacks/${st.id}/start`);
+    S.newStack = null;
+    closeDialog();
+    loadMeta().then(() => drawSide('stacks'));
+    if (location.hash === '#/stacks/' + r.id) pStack(r.id, true); else location.hash = '#/stacks/' + r.id;
+    snack('Reading the stack');
+  });
+  draw();
+  if (file) send(st.parts[0], two ? 1 : 0, file);
+}
+
+/* ---- printing ---- */
+function printDialog({ packageId = null, finished = false } = {}) {
+  const k = S.stack, g = (k && k.print_guide) || {};
+  const set = S.settings || {};
+  const st = { top: set.load_top || 'first', face: set.load_face || 'down' };
+  const pkg = packageId && S.ws ? S.ws : null;
+  const simplex = set.print_mode === 'simplex';
+  const firstLabel = pkg ? `${first(pkg.student_name)}’s first sheet` : `${esc(g.first_student ? first(g.first_student) + '’s' : 'The')} first sheet${g.first_sheet ? ` (${esc(g.first_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const lastLabel = pkg ? `${first(pkg.student_name)}’s last sheet` : `${esc(g.last_student ? first(g.last_student) + '’s' : 'The')} last sheet${g.last_sheet ? ` (${esc(g.last_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const d = openDialog(`<h2 id="dlgTitle">${pkg ? `Print ${esc(first(pkg.student_name))}’s package` : finished ? 'Print the finished students' : 'Print the stack'}</h2>
+    <div class="sub">${pkg ? `Put just this package’s ${pkg.sheet_count || ''} sheet${pkg.sheet_count === 1 ? '' : 's'} in the printer, in the order they were scanned.` : 'Put the stack back in the printer tray without changing its order. Then say how it sits.'}</div>
+    ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b> Run it once so the marks land exactly on the questions.</div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
+    <div class="field"><span>Which sheet is on top?</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
+    <div class="field"><span>The side that was facing up when you scanned it (the side with the name) is now</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
+    <ul class="checks"><li>${simplex ? 'Print one side at a time: the first file, then turn the stack over side to side and print the second.' : 'In the print window, choose <b>2-sided</b> with <b>long-edge</b> binding.'}</li><li>Turn off <b>Skip Blank Page</b> in the printer settings.</li><li>Print at <b>actual size</b> (100%, not “fit to page”).</li><li>Keep the top of the pages toward the back of the tray, as in setup.</li></ul>
+    <div id="pfiles"></div>
+    <div class="acts"><button class="btn g" data-act="close">Close</button><button class="btn p" id="pmake">${ic('print', 18)}Make the print file${simplex ? 's' : ''}</button></div>`, { wide: true });
+  d.querySelectorAll('.seg3').forEach(sg => sg.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    st[sg.dataset.k] = b.dataset.v;
+    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    $('pfiles').innerHTML = '';
+  }));
+  $('pmake').onclick = withBusy($('pmake'), async () => {
+    const stackId = pkg ? pkg.stack_id : k.id;
+    const r = await post(`/api/stacks/${stackId}/print`, { top: st.top, face: st.face, package_id: pkg ? pkg.id : null, finished_only: finished });
+    S.settings.load_top = st.top; S.settings.load_face = st.face;
+    const name = { both: 'Open the print file', first: 'Open the first side', second: 'Open the second side' };
+    $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>Ready: ${r.sheets} sheet${r.sheets === 1 ? '' : 's'}, ${r.files.length === 1 ? 'one double-sided file' : 'two files'}.</b>
+      ${r.pull_out.length ? `<p>First take out ${r.pull_out.map(x => `${esc(first(x.name))}’s sheets (${x.first === x.last ? 'sheet ' + x.first : `sheets ${x.first}–${x.last}`} from the top)`).join(' and ')}. They aren’t approved yet.</p>` : ''}
+      <div class="opts">${r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('')}${!pkg && !finished ? `<button class="btn s sm" data-act="markPrinted">${ic('check', 16, 2.6)}Mark as printed</button>` : ''}</div></div></div>`;
+  });
 }
 
 /* ============================================================ STUDENTS */
@@ -673,7 +1038,7 @@ async function pStudents() {
     <div class="r"><button class="btn p" data-act="addStudent">${ic('plus', 18, 2.6)}Add student</button></div></div>
     <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
       <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.worksheets} worksheet${s.worksheets === 1 ? '' : 's'}${s.last_at ? ' · ' + esc(ago(s.last_at)) : ''}</small></div></div>
-      <div class="row"><div><small class="mu">Next sheet</small><div style="margin-top:4px">${s.level ? `<span class="lvl">${esc(s.level)}</span> <b style="font-size:20px">${s.next_sheet}</b>` : '<span class="mu">Set by first worksheet</span>'}</div></div>
+      <div class="row"><div><small class="mu">Next sheet · ${esc(s.workload_label)}</small><div style="margin-top:4px">${s.level ? `<span class="lvl">${esc(s.level)}</span> <b style="font-size:20px">${s.next_sheet}</b>` : '<span class="mu">Set by first worksheet</span>'}</div></div>
         <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}
       <button class="card scard addcard" data-act="addStudent"><span class="plus">${ic('plus', 22, 2.6)}</span>Add student</button></div>`);
 }
@@ -685,16 +1050,17 @@ async function pStudent(id) {
   S.student = s;
   const st = s.stats || {};
   render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><div class="eyebrow">Student</div><h1 class="sm">${esc(s.name)}</h1>
-      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span><span class="mc">Next sheet <b>${esc(s.level)} ${s.next_sheet}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}${s.grade ? `<span class="mc">${esc(s.grade)}</span>` : ''}</div></div>
-    <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}New worksheet</button></div></div>
+      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}<span class="mc">Workload <b>${esc(s.workload_label)}</b></span><span class="mc">Name to write <b>${esc(s.write_name)}</b></span>${s.grade ? `<span class="mc">${esc(s.grade)}</span>` : ''}</div></div>
+    <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}One-student upload</button></div></div>
+    ${(s.clashes || []).length ? `<div class="banner">${ic('alert', 20)}<div class="grow"><b>“${esc(s.write_name)}” could also be ${esc(s.clashes.join(' or '))}.</b> Give one of them a longer name to write, such as “${esc(s.name.split(' ')[0])} ${esc((s.name.split(' ').slice(-1)[0] || '').slice(0, 2))}.”, so stacks sort without asking.</div><button class="btn s sm" data-act="editStudent">Edit</button></div>` : ''}
     <div class="prof stagger">
-      <div class="card tile red"><small>Next sheet</small><b>${s.level ? esc(s.level) + ' ' + s.next_sheet : '–'}</b></div>
+      <div class="card tile red"><small>Next sheet</small><b>${s.level ? esc(s.level) + ' ' + s.next_sheet : '–'}</b>${(s.next_packages || []).length ? `<span class="tsub">Next packages ${esc(s.next_packages.join(', then '))}</span>` : ''}</div>
       <div class="card tile"><small>Worksheets</small><b>${st.worksheets || 0}</b></div>
       <div class="card tile"><small>Average score</small><b>${st.avg == null ? '–' : Math.round(st.avg)}<sub>${st.avg == null ? '' : '%'}</sub></b></div>
       <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
     </div>
     <div class="row2" style="margin-top:0">
-      <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? WHEAD + s.submissions.map(x => wrow({ ...x, student_name: s.name })).join('') : '<div class="empty">No worksheets yet.</div>'}</div>
+      <div class="card"><div class="lh"><h2>Packages and worksheets</h2></div>${s.submissions.length ? WHEAD + s.submissions.map(x => wrow({ ...x, student_name: s.name })).join('') : '<div class="empty">Nothing yet. Packages appear here once a stack with this student’s sheets is read.</div>'}</div>
       <div class="panel"><div class="card chart"><h2 style="margin-bottom:10px">Score trend</h2>${trendChart(s.trend)}</div>
         <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Skills appear after the first worksheet.</div>'}</div></div>
     </div>`);
@@ -752,8 +1118,13 @@ async function pSettings() {
         <div class="srow"><div class="l"><b>Sign out</b><small>You stay signed in for 30 days otherwise</small></div><button class="btn danger sm" data-act="signout">${ic('out', 16)}Sign out</button></div>
       </div></div>
       <div class="sgroup"><h2>Appearance</h2><div class="card">
-        <div class="srow"><div class="l"><b>Look</b><small>Saved on this computer</small></div>
+        <div class="srow"><div class="l"><b>Look</b><small>Office is the default. Both looks work the same way. Saved on this computer.</small></div>
           <div class="looks">${Object.entries(THEMES).map(([k, l]) => `<button class="look ${getTheme() === k ? 'on' : ''}" data-act="theme" data-t="${k}" aria-pressed="${getTheme() === k}"><span class="lk lk-${k}"><i></i><i></i><i></i></span>${l}</button>`).join('')}</div></div>
+      </div></div>
+      <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
+        <div class="srow"><div class="l"><b>Scanner</b><small>One side per pass: scan the stack, turn it over side to side, and scan it again. Both sides: the scanner reads both in one go.</small></div><select class="inp" data-k="scanner_mode" style="max-width:280px"><option value="one_side" ${s.scanner_mode === 'one_side' ? 'selected' : ''}>One side per pass</option><option value="both_sides" ${s.scanner_mode === 'both_sides' ? 'selected' : ''}>Both sides in one pass</option></select></div>
+        <div class="srow"><div class="l"><b>Printing</b><small>Corrections print on both sides of each sheet</small></div><select class="inp" data-k="print_mode" style="max-width:280px"><option value="duplex" ${s.print_mode === 'duplex' ? 'selected' : ''}>Double-sided, automatic</option><option value="simplex" ${s.print_mode === 'simplex' ? 'selected' : ''}>One side at a time</option></select></div>
+        <div class="srow"><div class="l"><b>Printer setup</b><small>${s.setup_done ? '<span class="ok-t">Done.</span> Marks line up with this scanner and printer. Run it again if either changes.' : 'Not run yet. One short test so the marks land exactly on the questions.'}</small></div><div class="keyrow"><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button>${s.setup_done ? '<button class="btn g sm" data-act="resetSetup">Reset</button>' : ''}</div></div>
       </div></div>
       <div class="sgroup"><h2>Corrections</h2><div class="card">
         <div class="srow"><div class="l"><b>Mark correct questions</b><small>Print a tick over correct question numbers too. A page with every question right always gets one large tick instead.</small></div>${sw('overlay_correct', s.overlay_correct)}</div>
@@ -772,7 +1143,8 @@ async function pSettings() {
         <div class="srow"><div class="l"><b>Minutes to mark a page by hand</b><small>From your time study; used for “time saved”</small></div><input class="inp" data-k="manual_minutes_per_page" type="number" min="0.2" max="20" step="0.1" value="${s.manual_minutes_per_page}" style="max-width:110px"></div>
       </div></div>
       <div class="sgroup"><h2>Data</h2><div class="card">
-        <div class="srow"><div class="l"><b>Sample worksheet</b><small>A filled-in practice sheet (not Kumon material) to try Kumark</small></div><a class="btn s sm" href="/api/sample.pdf?count=2" download>${ic('download', 16)}Download</a></div>
+        <div class="srow"><div class="l"><b>Sample worksheet</b><small>A filled-in practice sheet (not Kumon material) for a one-student upload</small></div><a class="btn s sm" href="/api/sample.pdf?count=2" download>${ic('download', 16)}Download</a></div>
+        ${s.ai_provider === 'demo' ? `<div class="srow"><div class="l"><b>Sample stack</b><small>Three students’ practice sheets, read and sorted like a real stack</small></div><button class="btn s sm" data-act="demoStack">${ic('stack', 16)}Try it</button></div>` : ''}
         <div class="srow"><div class="l"><b>Export</b><small>Spreadsheets of every worksheet and question</small></div><div class="keyrow"><a class="btn s sm" href="/api/export/submissions.csv" download>Worksheets</a><a class="btn s sm" href="/api/export/questions.csv" download>Questions</a></div></div>
       </div></div>
     </div>`);
@@ -780,7 +1152,7 @@ async function pSettings() {
     try {
       S.settings = await post('/api/settings', { [k]: v });
       if (S.ov) S.ov.settings = S.settings;
-      if (!quiet) snack('Saved');
+      if (!quiet) snack(k === 'scanner_mode' || k === 'print_mode' ? 'Saved. Run the printer setup again so the marks line up.' : 'Saved');
       if (k === 'centre_name') drawSide('settings');
     } catch (e) { fail(e); }
   };
@@ -809,6 +1181,91 @@ async function pSettings() {
   }
 }
 
+
+/* ---- printer setup ---- */
+function setupDialog() {
+  const set = S.settings || {};
+  const two = set.scanner_mode === 'one_side', simplex = set.print_mode === 'simplex';
+  const demo = set.ai_provider === 'demo';
+  const st = { step: 1, scans: {}, check: null, attempt: 1 };
+  const d = openDialog(`<h2 id="dlgTitle">Printer setup</h2><div class="sub">One test with three sheets of blank paper. It checks the whole loop: scanning, then printing marks back on.</div><div id="sbody"></div>`, { wide: true });
+  const opt = (name, cur) => ['1a', '1b', '3a', '3b', 'none'].map(v => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v === 'none' ? 'Nothing' : v.toUpperCase()}</option>`).join('');
+  const draw = () => {
+    const steps = ['Print test sheets', 'Scan them', 'Print test marks', 'Check'];
+    const head = `<ol class="stepper">${steps.map((t, i) => `<li class="${i + 1 === st.step ? 'on' : i + 1 < st.step ? 'done' : ''}"><span>${i + 1 < st.step ? ic('check', 14, 3) : i + 1}</span>${t}</li>`).join('')}</ol>`;
+    let body = '';
+    if (st.step === 1) body = `<p>Print the three test sheets <b>double-sided</b> on blank paper, at actual size.</p>
+      <div class="opts"><a class="btn p sm" href="/api/setup/test-sheets.pdf" target="_blank" rel="noopener">${ic('open', 16)}Open the test sheets</a><a class="btn s sm" href="/api/setup/test-sheets.pdf?download=1">${ic('download', 16)}Download</a></div>
+      <div class="acts"><button class="btn p" data-s="next">They’re printed</button></div>`;
+    if (st.step === 2) body = `<p>Scan the test sheets exactly the way you’ll scan worksheets: sheet 1 on top, ${two ? 'then turn the stack over side to side and scan it again' : 'both sides in one pass'}.</p>
+      <div class="dzs">${(two ? [[1, 'First pass'], [2, 'Second pass']] : [[0, 'Scan']]).map(([p, l]) => `<div class="dz sdz ${st.scans[p] ? 'has' : ''}" data-pass="${p}" role="button" tabindex="0"><div class="sun"><span>${st.scans[p] ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${l}</b><small>${st.scans[p] ? esc(st.scans[p]) : 'PDF'}</small></div>`).join('')}</div>
+      ${st.check ? (st.check.ok ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>All six faces found and paired.</b><p>${st.check.second_pass_reversed == null ? '' : `This scanner returns the second pass ${st.check.second_pass_reversed ? 'in reverse order' : 'in the same order'}. Kumark will remember that.`}</p></div></div>` : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>The scan didn’t check out.</b> ${esc(st.check.problems.join(' '))}</div></div>`) : ''}
+      <div class="acts">${demo ? '<button class="btn g" data-s="simulate">Use simulated scans</button>' : ''}<span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${Object.keys(st.scans).length >= (two ? 2 : 1) ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check the scan'}</button></div>`;
+    if (st.step === 3) body = `<p>Put the test sheets in the printer tray <b>exactly like this</b>: sheet 1 on top, <b>side A facing down</b>, the top of the pages toward the back of the tray. Then print the test marks ${simplex ? '(two files: print the first, turn the stack over side to side, print the second)' : 'double-sided, long-edge, at actual size, with Skip Blank Page off'}.</p>
+      <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Make the test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
+      <div class="acts"><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="next">They’re printed</button></div>`;
+    if (st.step === 4) body = `<p>Look at the ${st.attempt === 2 ? '“Second try”' : '“First try”'} squares. Each should hold its own label, the right way up, centred on the cross.</p>
+      <form class="form" id="sform2">
+        <div class="three"><label class="field"><span>Sheet 1, side A shows</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
+          <label class="field"><span>Sheet 1, side B shows</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
+          <label class="field"><span>Sheet 3, side A shows</span><select class="inp" name="q3">${opt('q3', '3a')}</select></label></div>
+        <p class="mu" style="margin:4px 0 0">Sheet 2, side B has no marks on purpose. If the marks sit off-centre, say by how much in millimetres (right and down are positive).</p>
+        <div class="four"><label class="field"><span>Side A, right</span><input class="inp" name="a_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side A, down</span><input class="inp" name="a_dy" inputmode="decimal" placeholder="0"></label>
+          <label class="field"><span>Side B, right</span><input class="inp" name="b_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side B, down</span><input class="inp" name="b_dy" inputmode="decimal" placeholder="0"></label></div>
+        <div id="sadvice"></div>
+        <div class="acts"><button type="button" class="btn g" data-s="back">Back</button><button class="btn p" type="submit">Save</button></div></form>`;
+    $('sbody').innerHTML = head + `<div class="sstep">${body}</div>`;
+    d.querySelectorAll('.sdz').forEach(dz => {
+      const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf'; i.onchange = () => i.files[0] && sendScan(+dz.dataset.pass, i.files[0]); i.click(); };
+      dz.onclick = pick;
+      dz.ondragover = e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); };
+      dz.ondragleave = () => dz.classList.remove('over');
+      dz.ondrop = e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) sendScan(+dz.dataset.pass, e.dataTransfer.files[0]); };
+    });
+    const f = $('sform2');
+    if (f) f.onsubmit = async e => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(f));
+      data.q1_upside = !!data.q1_upside; data.q2_upside = !!data.q2_upside;
+      const btn = f.querySelector('button[type=submit]');
+      await withBusy(btn, async () => {
+        const r = await post('/api/setup/answer', data);
+        S.settings = r.settings; if (S.ov) S.ov.settings = r.settings;
+        if (r.done) { closeDialog(); snack('Printer setup done. Marks will line up.'); if (location.hash === '#/settings') route(); return; }
+        $('sadvice').innerHTML = `<div class="banner">${ic('alert', 20)}<div class="grow">${r.advice.map(esc).join(' ')}</div>${r.ok ? `<button type="button" class="btn p sm" data-s="again">Print the second try</button>` : ''}</div>`;
+      })();
+    };
+  };
+  const sendScan = async (pass, file) => {
+    try {
+      const buf = await file.arrayBuffer();
+      const r = await fetch(`/api/setup/scan?pass=${pass}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: buf });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Upload failed');
+      if (pass === 0) { delete st.scans[1]; delete st.scans[2]; } else delete st.scans[0];
+      st.scans[pass] = file.name; st.check = null; draw();
+    } catch (e) { fail(e); }
+  };
+  d.addEventListener('click', async e => {
+    const b = e.target.closest('[data-s]');
+    if (!b) return;
+    const a = b.dataset.s;
+    if (a === 'next') { st.step++; draw(); }
+    else if (a === 'back') { st.step--; draw(); }
+    else if (a === 'again') { st.attempt = 2; st.step = 3; draw(); }
+    else if (a === 'simulate') withBusy(b, async () => { st.check = await post('/api/setup/simulate'); st.scans = two ? { 1: 'Simulated first pass', 2: 'Simulated second pass' } : { 0: 'Simulated scan' }; draw(); })();
+    else if (a === 'check') {
+      if (st.check && st.check.ok) { st.step = 3; draw(); return; }
+      withBusy(b, async () => { st.check = await post('/api/setup/check'); draw(); })();
+    } else if (a === 'marks') withBusy(b, async () => {
+      const r = await post('/api/setup/marks', { attempt: st.attempt });
+      const name = { both: 'Open the test marks', first: 'Open the first side', second: 'Open the second side' };
+      $('smarks').innerHTML = r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}?t=${Date.now()}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('');
+    })();
+  });
+  draw();
+}
+
 /* ============================================================ dialogs */
 function openDialog(html, { wide = false, onClose = null } = {}) {
   const d = $('dialog');
@@ -817,7 +1274,7 @@ function openDialog(html, { wide = false, onClose = null } = {}) {
   S.dlg = { onClose, prevFocus: document.activeElement };
   $('scrim').classList.add('on');
   requestAnimationFrame(() => d.classList.add('on'));
-  setTimeout(() => { const f = d.querySelector('[autofocus],input:not([type=hidden]),select,textarea'); if (f) f.focus(); }, 80);
+  setTimeout(() => { const f = d.querySelector('[autofocus],input:not([type=hidden]):not([type=checkbox]),select,textarea'); if (f) f.focus(); }, 80);
   return d;
 }
 function closeDialog() {
@@ -836,7 +1293,7 @@ function closeAll() { closeMenu(); closePalette(); if (S.dlg) { S.upl = null; cl
 function newWorksheet({ studentId = null, file = null } = {}) {
   if (!S.me) return;
   const st = { studentId, file, q: '', kb: 0 };
-  const d = openDialog(`<h2 id="dlgTitle">New worksheet</h2><div class="sub">Choose the student, then add the scanned PDF.</div>
+  const d = openDialog(`<h2 id="dlgTitle">One-student upload</h2><div class="sub">For one student’s worksheets on their own. For a stack from several students, use Scan a stack.</div>
     <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="nwq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
     <div class="slist" id="nwlist"></div><div id="nwdz"></div><input type="file" id="nwfile" accept="application/pdf,.pdf" hidden>`, { wide: true });
   const list = () => {
@@ -941,22 +1398,92 @@ function upload(file, st) {
 }
 function navFor() { const h = location.hash || '#/'; for (const [rx, , nav] of ROUTES) if (rx.test(h)) return nav; return 'today'; }
 
+const PRESETS = [['', 'As handed in'], ['10', 'Whole booklet'], ['5,5', '5 + 5'], ['2,3', '2 + 3'], ['3,4,3', '3 + 4 + 3'], ['20', 'Two booklets']];
+function parseWorkload(v) {
+  const parts = String(v || '').split(/[\s,+]+/).filter(Boolean);
+  if (!parts.length) return [];
+  const w = parts.map(Number);
+  if (w.some(n => !Number.isInteger(n) || n < 1 || n > 20)) return null;
+  if (w.length > 10 || w.reduce((a, b) => a + b, 0) > 40) return null;
+  return w;
+}
+function previewWorkload(w, level, next) {
+  // mirrors station/workloads.py preview()
+  if (!w || !w.length || !level || !next) return [];
+  const LV = ['7A', '6A', '5A', '4A', '3A', '2A', 'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O'];
+  const total = w.reduce((a, b) => a + b, 0), tied = 10 % total === 0;
+  let lv = level.toUpperCase(), n = +next, i = 0;
+  const out = [];
+  for (let k = 0; k < 2; k++) {
+    let a, b;
+    if (tied) {
+      const off = (n - 1) % total, start = n - off;
+      let cum = 0;
+      for (const size of w) { if (off >= cum && off < cum + size) { a = Math.max(start + cum, n); b = start + cum + size - 1; break; } cum += size; }
+    } else { a = n; b = n + w[i % w.length] - 1; i++; }
+    b = Math.min(b, 200);
+    out.push(a === b ? `${lv} ${a}` : `${lv} ${a}–${b}`);
+    if (b >= 200 && LV.indexOf(lv) >= 0 && LV.indexOf(lv) < LV.length - 1) { lv = LV[LV.indexOf(lv) + 1]; n = 1; } else n = b + 1;
+  }
+  return out;
+}
 function studentDialog(s = null) {
-  const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2><div class="sub">${s ? 'Level and next sheet update automatically after each worksheet. Change them here if you mark by hand.' : 'Use first name and last initial. Level and sheet are read from the first worksheet.'}</div>
+  const cur = s ? (s.workload || []).join(',') : '';
+  const preset = PRESETS.some(([v]) => v === cur) ? cur : 'custom';
+  const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2><div class="sub">${s ? 'Level and next sheet move on automatically as packages are approved. Change them here if you mark by hand.' : 'Level and sheet are read from the first stack if you leave them blank.'}</div>
     <form class="form" id="sform">
-      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" placeholder="First name and last initial" maxlength="80" required></label>
-      <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" placeholder="Optional, e.g. C" maxlength="3"></label>
+      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" placeholder="First and last name" maxlength="80" required></label>
+      <label class="field"><span>Name staff write on the first sheet</span><input class="inp" name="short_name" value="${esc(s ? s.short_name || '' : '')}" placeholder="First name and last initial" maxlength="30"><small class="hint" id="shint"></small></label>
+      <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" placeholder="Optional, such as C" maxlength="3"></label>
         <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" placeholder="Optional" inputmode="numeric"></label></div>
+      <div class="field"><span>Workload</span><div class="chipset" id="wchips">${PRESETS.map(([v, l]) => `<button type="button" class="chipb ${preset === v ? 'on' : ''}" data-w="${v}">${l}</button>`).join('')}<button type="button" class="chipb ${preset === 'custom' ? 'on' : ''}" data-w="custom">Custom</button></div>
+        <input class="inp" name="workload" id="wcustom" value="${esc(preset === 'custom' ? cur.replace(/,/g, ' + ') : '')}" placeholder="Sheets in each set, such as 3 + 4 + 3" ${preset === 'custom' ? '' : 'hidden'}><small class="hint" id="whint"></small></div>
       <label class="field"><span>Grade</span><input class="inp" name="grade" value="${esc(s ? s.grade : '')}" placeholder="Optional" maxlength="40"></label>
       <div class="ferr" id="serr"></div>
       <div class="acts" style="margin-top:4px">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
-    </form>`);
+    </form>`, { wide: true });
   const f = d.querySelector('#sform');
+  let chosen = preset === 'custom' ? null : preset;
+  const wval = () => chosen !== null ? chosen : f.workload.value;
+  const hint = () => {
+    const w = parseWorkload(wval());
+    const pv = previewWorkload(w, f.level.value.trim(), f.next_sheet.value.trim());
+    $('whint').textContent = w === null ? 'Use numbers from 1 to 20, such as 3 + 4 + 3.'
+      : !w.length ? 'Everything a student hands in together becomes one package.'
+      : (10 % w.reduce((a, b) => a + b, 0) === 0 ? 'Sets follow the booklet (sheets 1–10, 11–20 and so on).' : 'Sets count on from where the last package ended.') + (pv.length ? ` Next: ${pv.join(', then ')}.` : '');
+    $('whint').classList.toggle('bad', w === null);
+  };
+  const nameHint = debounce(async () => {
+    const name = f.name.value.trim();
+    if (!name) { $('shint').textContent = ''; return; }
+    const short = f.short_name.value.trim();
+    const t = name.split(/\s+/);
+    const shown = short || (t.length > 1 ? `${t[0]} ${t[t.length - 1][0]}.` : t[0]);
+    try {
+      const r = await post('/api/students/check-name', { name, short_name: short, id: s ? s.id : null });
+      $('shint').innerHTML = r.clashes.length ? `<span class="bad">“${esc(shown)}” could also be ${esc(r.clashes.join(' or '))}. Use a longer name to write.</span>` : `Staff write “${esc(shown)}” on the first sheet of each pile.`;
+    } catch (e) { /* hint only */ }
+  }, 250);
+  d.querySelector('#wchips').addEventListener('click', e => {
+    const b = e.target.closest('[data-w]');
+    if (!b) return;
+    d.querySelectorAll('#wchips .chipb').forEach(x => x.classList.toggle('on', x === b));
+    chosen = b.dataset.w === 'custom' ? null : b.dataset.w;
+    f.workload.hidden = chosen !== null;
+    if (chosen === null) f.workload.focus();
+    hint();
+  });
+  ['input', 'change'].forEach(ev => { f.workload.addEventListener(ev, hint); f.level.addEventListener(ev, hint); f.next_sheet.addEventListener(ev, hint); });
+  f.name.addEventListener('input', nameHint); f.short_name.addEventListener('input', nameHint);
+  hint(); nameHint();
   f.onsubmit = async e => {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
     if (!data.name.trim()) { $('serr').textContent = 'Enter a name'; f.name.focus(); return; }
     if (data.next_sheet && !/^\d+$/.test(data.next_sheet.trim())) { $('serr').textContent = 'Next sheet must be a whole number'; return; }
+    const w = parseWorkload(wval());
+    if (w === null) { $('serr').textContent = 'Workload sets must be numbers from 1 to 20'; return; }
+    data.workload = w;
     if (!data.next_sheet) delete data.next_sheet;
     const btn = f.querySelector('button[type=submit]');
     btn.classList.add('busy'); btn.disabled = true;
@@ -1040,13 +1567,18 @@ function closeMenu() { if (S.menu) { S.menu.remove(); S.menu = null; } }
 function wsMenu(anchor) {
   const s = S.ws;
   const items = [];
-  if (!busy(s.status) && s.status !== 'failed') items.push({ icon: 'download', label: 'Download corrections PDF', fn: () => { location.href = `/api/submissions/${s.id}/corrections.pdf?download=1`; } });
-  items.push({ icon: 'open', label: 'Open original PDF', fn: () => window.open(`/api/submissions/${s.id}/original.pdf`, '_blank', 'noopener') });
+  if (s.stack_id) items.push({ icon: 'stack', label: 'Open the stack', fn: () => { location.hash = `#/stacks/${s.stack_id}`; } });
+  else {
+    if (!busy(s.status) && s.status !== 'failed') items.push({ icon: 'download', label: 'Download corrections PDF', fn: () => { location.href = `/api/submissions/${s.id}/corrections.pdf?download=1`; } });
+    items.push({ icon: 'open', label: 'Open original PDF', fn: () => window.open(`/api/submissions/${s.id}/original.pdf`, '_blank', 'noopener') });
+  }
   if (!busy(s.status) && s.status !== 'failed') items.push({ icon: 'edit', label: 'Edit details', fn: detailsDialog });
   if (s.status === 'approved') items.push({ icon: 'undo', label: 'Reopen to change marks', fn: async () => { try { S.ws = await post(`/api/submissions/${s.id}/reopen`); drawWorksheet(); loadMeta().then(() => drawSide('worksheets')); snack('Reopened'); } catch (e) { fail(e); } } });
   if (!busy(s.status)) items.push({ icon: 'refresh', label: 'Mark again with AI', fn: () => confirmDialog('Mark again?', 'The AI marks every page again. Changes you made to marks on this worksheet will be replaced.', 'Mark again', async () => { S.ws = await post(`/api/submissions/${s.id}/regrade`); drawWorksheet(); pollWs(s.id); }) });
-  items.push('-');
-  items.push({ icon: 'trash', label: 'Delete worksheet', danger: true, fn: () => confirmDialog('Delete this worksheet?', 'The upload, its marks and its corrections are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/submissions/${s.id}/delete`); await loadMeta(); location.hash = '#/worksheets'; snack('Deleted'); }) });
+  if (!s.stack_id) {
+    items.push('-');
+    items.push({ icon: 'trash', label: 'Delete worksheet', danger: true, fn: () => confirmDialog('Delete this worksheet?', 'The upload, its marks and its corrections are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/submissions/${s.id}/delete`); await loadMeta(); location.hash = '#/worksheets'; snack('Deleted'); }) });
+  }
   openMenu(anchor, items);
 }
 
@@ -1054,7 +1586,7 @@ function wsMenu(anchor) {
 async function openPalette() {
   if (!S.me) return;
   const p = $('palette');
-  p.innerHTML = `<div class="ph">${ic('search', 20)}<input id="pq" placeholder="Search students and worksheets" autocomplete="off" aria-label="Search"><kbd class="mu" style="font-size:12px">Esc</kbd></div><div class="plist" id="plist"></div>`;
+  p.innerHTML = `<div class="ph">${ic('search', 20)}<input id="pq" placeholder="Search students, worksheets and commands" autocomplete="off" aria-label="Search"><kbd class="mu" style="font-size:12px">Esc</kbd></div><div class="plist" id="plist"></div>`;
   p.classList.add('on');
   $('scrim').classList.add('on');
   const st = { i: 0, items: [] };
@@ -1064,10 +1596,10 @@ async function openPalette() {
     const q = ($('pq') ? $('pq').value : '').trim().toLowerCase();
     const studs = S.students.filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 6);
     const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
-    const cmds = [{ label: 'New worksheet', href: null, act: () => newWorksheet(), k: 'N' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
+    const cmds = [{ label: 'Scan a stack', href: null, act: () => newStack(), k: 'N', icon: 'plus' }, { label: 'One-student upload', href: null, act: () => newWorksheet(), icon: 'person' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
     st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'Student'}</small></div>` })),
       ...ws.map(s => ({ href: '#/w/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
-      ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.label === 'New worksheet' ? 'plus' : 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
+      ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.icon || 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
     st.i = Math.min(st.i, Math.max(0, st.items.length - 1));
     let n = 0;
     const grp = (title, count) => count ? `<div class="pgroup">${title}</div>` + st.items.slice(n, n += count).map((it, j) => `<button class="pi ${n - count + j === st.i ? 'on' : ''}" data-pi="${n - count + j}">${it.html}</button>`).join('') : '';
@@ -1100,6 +1632,48 @@ document.addEventListener('click', async e => {
     switch (act) {
       case 'close': e.preventDefault(); closeDialog(); return;
       case 'new': e.preventDefault(); newWorksheet(); return;
+      case 'newStack': e.preventDefault(); e.stopPropagation(); newStack(); return;
+      case 'addPart': if (S.newStack) S.newStack.addPart(); return;
+      case 'rmPart': if (S.newStack) S.newStack.rmPart(+a.dataset.part); return;
+      case 'cancelStack': if (S.newStack) S.newStack.cancel(); else closeDialog(); return;
+      case 'demoStack': withBusy(a, async () => {
+        if (S.newStack) S.newStack.cancel();
+        const r = await post('/api/stacks/demo');
+        closeAll();
+        location.hash = '#/stacks/' + r.id;
+        snack('Reading the sample stack');
+      })(); return;
+      case 'kmenu': stackMenu(a); return;
+      case 'kretry': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/retry`); drawStack(); pollStack(S.stack.id); })(); return;
+      case 'kdelete': confirmDialog('Delete this stack?', 'Its scans are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${S.stack.id}/delete`); location.hash = '#/stacks'; snack('Deleted'); }); return;
+      case 'rescan': newStack({ stackId: S.stack.id, part: +a.dataset.part }); return;
+      case 'approveClean': withBusy(a, async () => {
+        const id = +a.dataset.id;
+        const r = await post(`/api/stacks/${id}/approve-clean`);
+        snack(r.approved_now ? `Approved ${r.approved_now} package${r.approved_now === 1 ? '' : 's'}` : 'Nothing to approve without a look');
+        await Promise.all([loadMeta(), loadStudents()]);
+        if (location.hash === '#/stacks/' + id) { S.stack = r; drawStack(); drawSide('stacks'); } else route();
+      })(); return;
+      case 'printStack': {
+        const k = S.stack;
+        if (!k.can_print) { snack(k.print_reason, true); return; }
+        printDialog({}); return;
+      }
+      case 'printPkg': printDialog({ packageId: S.ws.id }); return;
+      case 'markPrinted': withBusy(a, async () => { const r = await post(`/api/stacks/${S.stack.id}/printed`); S.stack = r; closeDialog(); drawStack(); snack('Marked as printed'); loadMeta().then(() => drawSide('stacks')); })(); return;
+      case 'assign': stackAct('assign', { run_id: +a.dataset.run, student_id: +a.dataset.sid }, 'Pile filed'); return;
+      case 'assignNew': withBusy(a, async () => { const r = await stackAct('assign', { run_id: +a.dataset.run, new_name: a.dataset.name }, `Added ${a.dataset.name}`); if (r) { await loadStudents(); drawSide('stacks'); } })(); return;
+      case 'assignPick': pickStudent(+a.dataset.run); return;
+      case 'showRun': {
+        const r = S.stack.runs.find(x => x.id === +a.dataset.run);
+        const el = r && document.querySelector(`.sht[data-idx="${r.start}"]`);
+        if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.closest('.pile').classList.add('ping'); setTimeout(() => el.closest('.pile') && el.closest('.pile').classList.remove('ping'), 1600); }
+        return;
+      }
+      case 'decide': stackAct('decide', { kind: a.dataset.kind, sheet: +a.dataset.sheet, choice: a.dataset.choice }, 'Saved'); return;
+      case 'sheetMenu': sheetMenu(a, +a.dataset.idx); return;
+      case 'runSetup': setupDialog(); return;
+      case 'resetSetup': confirmDialog('Reset the printer setup?', 'Kumark forgets how this printer feeds and turns pages. Run the setup again afterwards.', 'Reset', async () => { S.settings = await post('/api/setup/reset'); route(); snack('Printer setup reset'); }); return;
       case 'newFor': e.preventDefault(); e.stopPropagation(); newWorksheet({ studentId: +a.dataset.id }); return;
       case 'menu': $('app').classList.toggle('menu-open'); return;
       case 'palette': openPalette(); return;
@@ -1115,7 +1689,8 @@ document.addEventListener('click', async e => {
       case 'signout': signOut(); return;
       case 'pwchange': passwordDialog(); return;
       case 'theme': {
-        setTheme(a.dataset.t);
+        if (getTheme() === a.dataset.t) return;
+        setTheme(a.dataset.t, true);
         document.querySelectorAll('.look').forEach(b => { b.classList.toggle('on', b.dataset.t === a.dataset.t); b.setAttribute('aria-pressed', b.dataset.t === a.dataset.t); });
         snack(`${THEMES[a.dataset.t]} look on`);
         return;
@@ -1201,7 +1776,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('palette').classList.contains('on')) closePalette(); else if (!S.dlg) openPalette(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-href],.tray,.tgroup')) { e.preventDefault(); e.target.click(); return; }
   if (typing(e) || S.dlg || $('palette').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newWorksheet(); return; }
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newStack(); return; }
   if (/^#\/w\/\d+$/.test(location.hash) && S.ws && !busy(S.ws.status) && S.ws.status !== 'failed') {
     const p = curPage();
     if (!p) return;
@@ -1218,7 +1793,7 @@ document.addEventListener('keydown', e => {
 /* global drag & drop */
 let dragDepth = 0;
 const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
-window.addEventListener('dragenter', e => { if (!S.me || !hasFiles(e) || S.dlg) return; e.preventDefault(); dragDepth++; $('dropall').classList.add('on'); });
+window.addEventListener('dragenter', e => { if (!S.me || !hasFiles(e) || S.dlg) return; e.preventDefault(); dragDepth++; $('droptext').textContent = /^#\/students\/\d+$/.test(location.hash) ? 'Drop to upload for this student' : 'Drop to scan a stack'; $('dropall').classList.add('on'); });
 window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
 window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('dropall').classList.remove('on'); });
 window.addEventListener('drop', e => {
@@ -1230,7 +1805,8 @@ window.addEventListener('drop', e => {
   const f = e.dataTransfer.files[0];
   if (!f) return;
   const m = location.hash.match(/^#\/students\/(\d+)$/);
-  newWorksheet({ file: f, studentId: m ? +m[1] : null });
+  if (m) newWorksheet({ file: f, studentId: +m[1] });  // on a student's page: their own upload
+  else newStack({ file: f });
 });
 
 window.addEventListener('error', e => { if (e.message && !/ResizeObserver/.test(e.message)) console.error(e.error || e.message); });

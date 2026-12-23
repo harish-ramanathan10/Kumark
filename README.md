@@ -1,13 +1,13 @@
-# Kumark 2.2
+# Kumark 2.3
 
-AI grading for Kumon math worksheets. Upload a student's completed worksheets as a
-PDF, and Gemini reads every question, solves it, and awards **1, ½ or 0 marks** with a
-two-line explanation and a grade for every sheet. You check anything the AI was unsure
-about, approve the marking, and print the **corrections PDF** straight onto the student's own worksheets.
+AI marking for Kumon math worksheets. Staff scan one mixed stack from several
+students; Kumark marks every page, sorts the stack into each student's packages by
+their workload, and prints the corrections back onto the paper, double-sided, in the
+order it was scanned. Gemini reads every question, solves it, and awards **1, ½ or 0
+marks** with a two-line explanation and a grade for every sheet.
 
-This is the **PDF upload edition**. The next version adds scanning and printing on the
-Brother DCP-L2550DW. Version 1 (scanner and printer, answer keys) is in the git
-history at commit `52d00f3` on `main`.
+Version 1 (scanner and printer, answer keys) is in the git history at commit
+`52d00f3` on `main`.
 
 Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
@@ -15,20 +15,52 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
 0. The first time you open Kumark, create an instructor account. Each instructor can
    have their own. Kumark keeps you signed in on that computer for 30 days.
-1. Click **New worksheet** (or press **N**), pick the student, and drop in the PDF.
-2. Kumark reads everything else from the pages: the **level**, **sheet numbers**, and
-   the student's **start and finish times** (or a written total), so it knows how many
-   minutes each worksheet took.
-3. Gemini grades every question: it reads the student's answer, works out the correct
-   answer itself, and gives **1, ½ or 0** with a short correction.
-4. If something can't be read (for example no time was written), the worksheet asks
-   you for just that field.
-5. Check anything flagged, change marks with one click (or 1 / H / 0). Every wrong or
-   half-right question opens to a two-line explanation, and the worksheet has a 3 to 4
-   sentence summary of the whole booklet. Then **Approve marking**.
-6. As soon as a worksheet is marked, the student's **level and next sheet** move to just
-   past it (sheet 200 rolls over to the next level). Students never move backwards, and
-   you can change it on their profile if you mark something by hand.
+1. **Students and workloads.** Add each student with their **workload**: the set sizes
+   they repeat, such as *Whole booklet*, *5 + 5*, *2 + 3*, *3 + 4 + 3*, *Two booklets*
+   or any custom split. Workloads that add up to 1, 2, 5 or 10 follow the booklet
+   (a 3 + 4 + 3 student's packages are always sheets 1-3, 4-7 and 8-10); others count
+   on from where the last package ended. *As handed in* keeps everything a student
+   handed in together as one package.
+2. **Write the name.** On the first sheet of each student's pile, write their first
+   name and last initial across the top, such as "Maya P.". Only the first sheet needs it.
+3. **Scan a stack** (or press **N**). Put the piles in the scanner as one stack. With a
+   one-sided scanner, scan it, turn the stack over side to side and scan it again; with
+   a two-sided scanner, scan once. Up to 50 sheets at a time; bigger stacks go in parts.
+4. **Kumark reads and sorts.** One AI call per page marks the answers and reads the
+   level, sheet number, side and any handwritten name. Then Kumark pairs the two scanner
+   passes by position, turns upright any pass that came out upside down, splits the
+   stack into piles, matches each pile to a student and cuts it into packages by workload.
+   A pile is filed only when the name and the sheet numbers agree; anything doubtful goes
+   to the stack's **Sort out** list, usually one click to settle.
+5. **Review.** Packages appear on the Review page (grouped by stack) and on each
+   student's page, marked and graded. Check anything flagged, change marks with one click
+   (or 1 / H / 0), then **Approve marking**, or **Approve all with no flags**.
+6. **Print the stack.** When every package is approved, **Print stack** makes one
+   double-sided corrections file in the order the stack was scanned. Say which sheet is on
+   top and which way it faces, put the stack in the printer, and print. Each student's level
+   and next sheet move forward as their packages are approved, and only ever forward.
+
+A **one-student upload** is still there for single worksheets.
+
+### Mix-ups Kumark handles
+
+Names on a later sheet, shuffled piles, missing sheets, sheets turned over or upside
+down, blank pages and notes, two students with the same short name, siblings on the
+same sheets, repeats, a level finishing mid-pile (C 200 then D 1), one misread sheet
+number, the same sheet scanned twice, sheets already marked before, and scanner passes
+that don't match. Each one either fixes itself from the sheet numbers or lands on the
+Sort out list. The test suite checks 1,500 random mixed stacks and requires that no
+page is ever filed under the wrong student.
+
+### Scanner, printer and setup
+
+**Settings > Scanner and printer** sets the scanner (one side per pass, or both sides
+in one pass) and printing (double-sided, or one side at a time). **Printer setup** is a
+one-time test with three sheets of blank paper: print the test sheets, scan them the way
+you scan worksheets, print the test marks, and say what landed where. Kumark learns
+whether this printer needs the sheets reversed, the faces swapped or a face turned, and
+any small offset. Turn off **Skip Blank Page** in the printer driver and the scanner's
+skip-blank-pages option: a dropped blank page would shift every later sheet.
 
 ### Sheet grades
 
@@ -41,11 +73,13 @@ A/B/C/D sheets), or as the printed **80%** where there's room. That grade is sho
 and circled in the grade box on the corrections PDF. If the box can't be read, Kumark
 falls back to 100 / 90 / 80 / 70 / 69%~ by percentage and says so.
 
-### The corrections PDF
+### The corrections file
 
-It has exactly the same pages, at exactly the same size, as the PDF you uploaded, and
-contains **only the marks**: no text, no questions, no score. Put the student's own
-worksheets back in the printer and print it on top.
+It contains **only the marks**: no text, no questions, no score, at each page's own
+size. For a stack it has two pages per physical sheet in stack order (blank pages
+included, so the paper stays in step); a sheet that sat upside down in the stack gets
+its marks upside down too. For a one-student upload it matches the uploaded PDF page
+for page.
 
 - A page where every answer is right gets **one large tick** across the page.
 - Otherwise each question gets a mark **right over its question number**: a **cross**
@@ -60,7 +94,10 @@ saved, where marks are lost) and CSV export.
 
 ## Two looks
 
-Kumark has two looks that share every feature: **Hanko Sun** (the default) and **Business**, a light-blue look in the style of ERP and cloud-console software, with a top bar, breadcrumbs, a command bar on each page and data-grid lists. Switch in **Settings > Appearance**. The choice is saved per computer.
+Kumark has two looks that share every feature and the same layout: **Office** (the
+default), light blue with a top bar in the style of business software, and **Modern**,
+with a red side bar and round seals. Switch in **Settings > Appearance**; the choice is
+saved per computer.
 
 ## Set up on Windows
 
@@ -95,13 +132,18 @@ Notes:
 
 ## Try it without a key
 
-Turn on **Settings > Demo mode**, then grade a sample PDF from
-http://127.0.0.1:8000/api/sample.pdf (Kumark's own division sheets, not Kumon
-material). Demo mode can't grade real worksheets.
+Turn on **Settings > Demo mode**, then click **Scan a stack > Use a sample stack**
+(three students' practice sheets, read and sorted like a real stack), or upload a sample
+PDF from http://127.0.0.1:8000/api/sample.pdf. These are Kumark's own division sheets,
+not Kumon material. In demo mode the printer setup can use simulated scans. Demo mode
+can't grade real worksheets.
 
 ## Tips for good results
 
-- Scan or photograph pages flat, upright and well lit. One PDF per student per session.
+- Scan flat and upright, at 150 to 200 dpi. Take staples out and keep each student's
+  pile together. Write names clearly in dark pen across the top margin.
+- Give students who share a short name (two "Maya P.") a longer name to write, such as
+  "Maya Pa.". The student form warns you when names clash.
 - Use **Centre marking rules** in Settings for house rules, such as
   "Fractions must be simplified" or "Accept 4r2 for 4 R2".
 - Keep approving: **AI grading accuracy** (how often your final mark matches the AI's)
@@ -111,7 +153,11 @@ material). Demo mode can't grade real worksheets.
 
 ## Running the tests
 
-Double-click `test.bat`, or run `.venv\Scripts\python -m pytest -q tests`. The tests grade
+Double-click `test.bat`, or run `.venv\Scripts\python -m pytest -q tests`. The tests read
+and sort sample stacks end to end in both scanner modes (with names, shuffles, turned and
+upside-down sheets, blank pages and mismatched passes), check every mix-up in the plan,
+sort 1,500 random stacks without a single misfiled page, check that each print page
+carries its own face's marks at the right spot, run the printer setup, grade
 sample PDFs end to end, call every API endpoint with good and bad input (signed in and
 signed out), check the marking rules and that the corrections PDF matches the original
 page sizes with nothing but marks on it, student progress, accounts and sessions, the
@@ -124,13 +170,18 @@ station/
   server.py        web server + JSON API on 127.0.0.1:8000 (Python standard library)
   auth.py          instructor accounts, hashed passwords, 30-day sign-in
   ai.py            Gemini grading and summaries, plus the demo grader
-  submissions.py   upload -> grading -> review -> approve
-  corrections.py   the print-on-top corrections PDF and its marking rules
+  submissions.py   worksheets and packages: grading -> review -> approve, and the job queue
+  stacks.py        stacks: upload, reading, pass pairing, packages, Sort out, printing
+  sorting.py       sorting rules: runs, name matching, sheet numbers (no database, fully tested)
+  workloads.py     workloads and where each package starts and ends
+  levels.py        Kumon levels and sheet positions
+  setup.py         printer and scanner setup test (test sheets with readable codes)
+  corrections.py   the print-on-top marks, print planning, double-sided files
   grades.py        sheet grades from the printed grade box
   pdfio.py         PDF pages -> images (pypdfium2)
   students.py      students and progress
   insights.py      overview and insights numbers
-  samples.py       sample worksheet PDFs for demos and tests
+  samples.py       sample worksheets and stacks for demos and tests
   config.py, db.py settings (data/settings.json), .env, SQLite (data/kumark.db)
 web/               the app (HTML/CSS/JS, no build step)
 tests/             pytest suite

@@ -19,7 +19,40 @@ CREATE TABLE IF NOT EXISTS student (
   next_sheet INTEGER NOT NULL DEFAULT 1,
   notes TEXT DEFAULT '',
   active INTEGER NOT NULL DEFAULT 1,
+  short_name TEXT DEFAULT '',
+  workload TEXT DEFAULT '',
+  workload_pos INTEGER NOT NULL DEFAULT 0,
   created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS stack (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  created_at REAL NOT NULL,
+  created_by INTEGER,
+  scanner_mode TEXT NOT NULL DEFAULT 'one_side',
+  status TEXT NOT NULL DEFAULT 'uploading',
+  files TEXT DEFAULT '[]',
+  page_count INTEGER DEFAULT 0,
+  sheet_count INTEGER DEFAULT 0,
+  progress REAL DEFAULT 0,
+  message TEXT DEFAULT '',
+  error TEXT DEFAULT '',
+  problem TEXT DEFAULT '',
+  decisions TEXT DEFAULT '{}',
+  started_at REAL,
+  sorted_at REAL,
+  printed_at REAL
+);
+CREATE TABLE IF NOT EXISTS stack_run (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stack_id INTEGER NOT NULL REFERENCES stack(id) ON DELETE CASCADE,
+  start_idx INTEGER NOT NULL,
+  end_idx INTEGER NOT NULL,
+  student_id INTEGER REFERENCES student(id) ON DELETE SET NULL,
+  state TEXT NOT NULL DEFAULT 'unknown',
+  written_name TEXT DEFAULT '',
+  reason TEXT DEFAULT '',
+  suggestions TEXT DEFAULT '[]',
+  tags TEXT DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS submission (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -45,13 +78,18 @@ CREATE TABLE IF NOT EXISTS submission (
   minutes_source TEXT DEFAULT '',
   approved_by INTEGER,
   grades TEXT DEFAULT '',
+  kind TEXT NOT NULL DEFAULT 'upload',
+  stack_id INTEGER REFERENCES stack(id) ON DELETE CASCADE,
+  stack_pos INTEGER,
+  tags TEXT DEFAULT '[]',
+  workload_index INTEGER,
   created_at REAL NOT NULL,
   graded_at REAL,
   approved_at REAL
 );
 CREATE TABLE IF NOT EXISTS page (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  submission_id INTEGER NOT NULL REFERENCES submission(id) ON DELETE CASCADE,
+  submission_id INTEGER REFERENCES submission(id) ON DELETE SET NULL,
   page_no INTEGER NOT NULL,
   image_path TEXT NOT NULL,
   width INTEGER,
@@ -70,12 +108,27 @@ CREATE TABLE IF NOT EXISTS page (
   status TEXT DEFAULT 'pending',
   score REAL,
   max_score REAL,
-  raw TEXT DEFAULT ''
+  raw TEXT DEFAULT '',
+  stack_id INTEGER REFERENCES stack(id) ON DELETE CASCADE,
+  part INTEGER,
+  pass_no INTEGER,
+  pass_pos INTEGER,
+  sheet_idx INTEGER,
+  face TEXT DEFAULT '',
+  written_name TEXT DEFAULT '',
+  own_name TEXT DEFAULT '',
+  blank INTEGER DEFAULT 0,
+  upside_down INTEGER DEFAULT 0,
+  rot INTEGER DEFAULT 0,
+  sheet_confidence REAL DEFAULT 1,
+  fingerprint TEXT DEFAULT '',
+  corrected TEXT DEFAULT '',
+  truth TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS question (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   page_id INTEGER NOT NULL REFERENCES page(id) ON DELETE CASCADE,
-  submission_id INTEGER NOT NULL REFERENCES submission(id) ON DELETE CASCADE,
+  submission_id INTEGER REFERENCES submission(id) ON DELETE SET NULL,
   position INTEGER NOT NULL,
   number TEXT NOT NULL,
   question_text TEXT DEFAULT '',
@@ -117,6 +170,11 @@ CREATE INDEX IF NOT EXISTS ix_sub_student ON submission(student_id);
 CREATE INDEX IF NOT EXISTS ix_q_sub ON question(submission_id);
 CREATE INDEX IF NOT EXISTS ix_page_sub ON page(submission_id);
 """
+INDEXES = """
+CREATE INDEX IF NOT EXISTS ix_page_stack ON page(stack_id);
+CREATE INDEX IF NOT EXISTS ix_run_stack ON stack_run(stack_id);
+CREATE INDEX IF NOT EXISTS ix_sub_stack ON submission(stack_id);
+"""
 
 _local = threading.local()
 _write_lock = threading.RLock()
@@ -134,17 +192,55 @@ def connect() -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
     _migrate(conn)
+    conn.executescript(INDEXES)
     _local.conn, _local.path = conn, path
     return conn
 
 
 MIGRATIONS = {
-    "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER", "grades": "TEXT DEFAULT ''"},
+    "student": {"short_name": "TEXT DEFAULT ''", "workload": "TEXT DEFAULT ''", "workload_pos": "INTEGER NOT NULL DEFAULT 0"},
+    "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER", "grades": "TEXT DEFAULT ''",
+                   "kind": "TEXT NOT NULL DEFAULT 'upload'", "stack_id": "INTEGER REFERENCES stack(id) ON DELETE CASCADE",
+                   "stack_pos": "INTEGER", "tags": "TEXT DEFAULT '[]'", "workload_index": "INTEGER"},
     "page": {"level": "TEXT DEFAULT ''", "sheet_number": "INTEGER", "side": "TEXT DEFAULT ''",
              "time_start": "TEXT DEFAULT ''", "time_end": "TEXT DEFAULT ''", "minutes": "REAL",
-             "width_pt": "REAL", "height_pt": "REAL", "grade_table": "TEXT DEFAULT ''"},
+             "width_pt": "REAL", "height_pt": "REAL", "grade_table": "TEXT DEFAULT ''",
+             "stack_id": "INTEGER REFERENCES stack(id) ON DELETE CASCADE", "part": "INTEGER", "pass_no": "INTEGER",
+             "pass_pos": "INTEGER", "sheet_idx": "INTEGER", "face": "TEXT DEFAULT ''", "written_name": "TEXT DEFAULT ''",
+             "own_name": "TEXT DEFAULT ''", "blank": "INTEGER DEFAULT 0", "upside_down": "INTEGER DEFAULT 0",
+             "rot": "INTEGER DEFAULT 0", "sheet_confidence": "REAL DEFAULT 1", "fingerprint": "TEXT DEFAULT ''",
+             "corrected": "TEXT DEFAULT ''", "truth": "TEXT DEFAULT ''"},
     "question": {"number_box": "TEXT DEFAULT ''"},
 }
+
+
+def _relax(conn: sqlite3.Connection, table: str) -> None:
+    """Databases from 2.2 and earlier require every page and question to belong
+    to a worksheet. Pages of a stack exist before they are sorted, so rebuild
+    those tables with submission_id optional (the data is kept as it is)."""
+    info = conn.execute(f"PRAGMA table_info({table})").fetchall()
+    col = next((r for r in info if r[1] == "submission_id"), None)
+    if col is None or not col[3]:  # already optional
+        return
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()[0]
+    new_sql = sql.replace("submission_id INTEGER NOT NULL REFERENCES submission(id) ON DELETE CASCADE",
+                          "submission_id INTEGER REFERENCES submission(id) ON DELETE SET NULL")
+    if new_sql == sql:
+        return
+    cols = ", ".join(r[1] for r in info)
+    conn.execute("PRAGMA foreign_keys=OFF")
+    try:
+        conn.execute("BEGIN")
+        conn.execute(new_sql.replace(f"CREATE TABLE {table}", f"CREATE TABLE {table}_new", 1).replace(f'CREATE TABLE "{table}"', f"CREATE TABLE {table}_new", 1))
+        conn.execute(f"INSERT INTO {table}_new ({cols}) SELECT {cols} FROM {table}")
+        conn.execute(f"DROP TABLE {table}")
+        conn.execute(f"ALTER TABLE {table}_new RENAME TO {table}")
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys=ON")
 
 
 def _migrate(conn: sqlite3.Connection) -> None:
@@ -156,6 +252,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
                 if col not in have:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         conn.commit()
+        for table in ("page", "question"):
+            _relax(conn, table)
+        conn.executescript("CREATE INDEX IF NOT EXISTS ix_q_sub ON question(submission_id);"
+                           "CREATE INDEX IF NOT EXISTS ix_page_sub ON page(submission_id);")
 
 
 def q(sql: str, args: tuple | list = ()) -> list[dict[str, Any]]:

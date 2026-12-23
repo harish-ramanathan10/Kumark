@@ -21,9 +21,11 @@ from . import ai, config, corrections, db, grades, pdfio
 
 ACTIVE = ("queued", "grading")
 DONE = ("needs_review", "graded", "approved")
-_queue: "queue.Queue[tuple[int, bool]]" = queue.Queue()
+# One queue for all AI work, one job at a time: ("sub", id, only_failed),
+# ("stack", id, False) to read and sort a stack, ("summaries", stack id, False).
+_queue: "queue.Queue[tuple[str, int, bool]]" = queue.Queue()
 _worker: threading.Thread | None = None
-_current: int | None = None
+_current: tuple[str, int] | None = None
 _lock = threading.Lock()
 
 
@@ -56,8 +58,9 @@ def _missing(s: dict) -> list[str]:
 
 
 def get(sid: int) -> dict:
-    s = db.one("""SELECT s.*, st.name student_name, st.level student_level, st.next_sheet student_next
-                  FROM submission s JOIN student st ON st.id=s.student_id WHERE s.id=?""", (sid,))
+    s = db.one("""SELECT s.*, st.name student_name, st.level student_level, st.next_sheet student_next, st.workload student_workload,
+                         k.created_at stack_created_at
+                  FROM submission s JOIN student st ON st.id=s.student_id LEFT JOIN stack k ON k.id=s.stack_id WHERE s.id=?""", (sid,))
     if not s:
         raise SubmissionError("Worksheet not found")
     try:
@@ -65,9 +68,15 @@ def get(sid: int) -> dict:
     except json.JSONDecodeError:
         s["summary"] = {}
     s.pop("sample_truth", None)
+    s.pop("student_workload", None)
+    try:
+        s["tags"] = json.loads(s.get("tags") or "[]")
+    except (json.JSONDecodeError, TypeError):
+        s["tags"] = []
     s["approved_by_name"] = (db.one("SELECT name FROM account WHERE id=?", (s["approved_by"],)) or {}).get("name") if s.get("approved_by") else None
     pages = db.q("""SELECT id, page_no, width, height, width_pt, height_pt, sheet_label, level, sheet_number, side, time_start, time_end, minutes,
-                           topic, grade_table, status, score, max_score FROM page WHERE submission_id=? ORDER BY page_no""", (sid,))
+                           topic, grade_table, status, score, max_score, sheet_idx, face, upside_down, corrected
+                    FROM page WHERE submission_id=? ORDER BY page_no""", (sid,))
     qs = db.q("SELECT * FROM question WHERE submission_id=? ORDER BY page_id, position", (sid,))
     by_page: dict[int, list] = {}
     for q in qs:
@@ -89,13 +98,14 @@ def get(sid: int) -> dict:
     s["pending_review"] = sum(1 for q in qs if q["needs_review"] and q["reviewed_at"] is None)
     s["changed"] = sum(1 for q in qs if q["mark"] != q["ai_mark"])
     s["missing"] = _missing(s)
-    s["queue_position"] = _queue_position(sid) if s["status"] == "queued" else None
+    s["queue_position"] = queue_position_job("sub", sid) if s["status"] == "queued" else None
     s["has_corrections"] = (config.dirs()["corrections"] / f"corrections_{sid}.pdf").exists()
     return s
 
 
 def list_all(student_id: int | None = None, query: str = "", limit: int = 300) -> list[dict]:
     sql = """SELECT s.id, s.student_id, s.level, s.first_sheet, s.sheet_count, s.filename, s.page_count, s.status, s.progress, s.grades,
+                    s.kind, s.stack_id, s.tags, s.stack_pos,
                     s.score, s.max_score, s.minutes, s.created_at, s.graded_at, s.approved_at, st.name student_name,
                     (SELECT COUNT(*) FROM question q WHERE q.submission_id=s.id AND q.needs_review=1 AND q.reviewed_at IS NULL) pending_review
              FROM submission s JOIN student st ON st.id=s.student_id WHERE 1=1"""
@@ -110,16 +120,17 @@ def list_all(student_id: int | None = None, query: str = "", limit: int = 300) -
     args.append(limit)
     rows = db.q(sql, args)
     for r in rows:
-        try:
-            r["grades"] = json.loads(r["grades"] or "[]")
-        except (json.JSONDecodeError, TypeError):
-            r["grades"] = []
+        for k in ("grades", "tags"):
+            try:
+                r[k] = json.loads(r[k] or "[]")
+            except (json.JSONDecodeError, TypeError):
+                r[k] = []
     return rows
 
 
 def review_queue() -> list[dict]:
     rows = db.q(
-        """SELECT q.*, p.page_no, p.sheet_label, p.width, p.height, s.student_id, st.name student_name
+        """SELECT q.*, p.page_no, p.sheet_label, p.width, p.height, p.upside_down, s.student_id, st.name student_name
            FROM question q JOIN page p ON p.id=q.page_id JOIN submission s ON s.id=q.submission_id JOIN student st ON st.id=s.student_id
            WHERE q.needs_review=1 AND q.reviewed_at IS NULL AND s.status IN ('needs_review','graded')
            ORDER BY s.id, p.page_no, q.position""")
@@ -129,10 +140,10 @@ def review_queue() -> list[dict]:
 
 
 # ------------------------------------------------------------------ queue
-def _queue_position(sid: int) -> int:
+def queue_position_job(kind: str, jid: int) -> int:
     with _queue.mutex:
-        ids = [i for i, _ in list(_queue.queue)]
-    return ids.index(sid) + 1 if sid in ids else 1
+        items = [(k, i) for k, i, _ in list(_queue.queue)]
+    return items.index((kind, jid)) + 1 if (kind, jid) in items else 1
 
 
 def _ensure_worker() -> None:
@@ -145,22 +156,38 @@ def _ensure_worker() -> None:
 
 def _work() -> None:
     global _current
+    from . import stacks
     while True:
-        sid, only_failed = _queue.get()
-        _current = sid
+        kind, jid, only_failed = _queue.get()
+        _current = (kind, jid)
         try:
-            if db.one("SELECT id FROM submission WHERE id=?", (sid,)):
-                _grade(sid, only_failed)
+            if kind == "sub" and db.one("SELECT id FROM submission WHERE id=?", (jid,)):
+                _grade(jid, only_failed)
+            elif kind == "stack" and db.one("SELECT id FROM stack WHERE id=?", (jid,)):
+                stacks.process(jid)
+            elif kind == "summaries" and db.one("SELECT id FROM stack WHERE id=?", (jid,)):
+                stacks.summarize(jid)
         except Exception as e:
             traceback.print_exc()
             try:
-                db.update("submission", sid, {"status": "failed", "error": str(e) or e.__class__.__name__, "message": "Failed"})
+                if kind == "sub":
+                    db.update("submission", jid, {"status": "failed", "error": str(e) or e.__class__.__name__, "message": "Failed"})
+                elif kind == "stack":
+                    db.update("stack", jid, {"status": "failed", "error": str(e) or e.__class__.__name__, "message": "Failed"})
             except Exception:
                 traceback.print_exc()
         finally:
             _current = None
             db.close()
             _queue.task_done()
+
+
+def enqueue_job(kind: str, jid: int, only_failed: bool = False) -> None:
+    with _queue.mutex:
+        waiting = [(k, i) for k, i, _ in list(_queue.queue)]
+    if (kind, jid) not in waiting:
+        _queue.put((kind, jid, only_failed))
+    _ensure_worker()
 
 
 def enqueue(sid: int, only_failed: bool = False) -> None:
@@ -170,12 +197,15 @@ def enqueue(sid: int, only_failed: bool = False) -> None:
     if sub["status"] in ACTIVE:
         raise SubmissionError("This worksheet is already being graded")
     db.update("submission", sid, {"status": "queued", "error": "", "progress": 0, "message": "Waiting…"})
-    _queue.put((sid, only_failed))
-    _ensure_worker()
+    enqueue_job("sub", sid, only_failed)
+
+
+def busy_job(kind: str, jid: int) -> bool:
+    return _current == (kind, jid) or (kind, jid) in [(k, i) for k, i, _ in list(_queue.queue)]
 
 
 def busy(sid: int) -> bool:
-    return _current == sid or sid in [i for i, _ in list(_queue.queue)]
+    return busy_job("sub", sid)
 
 
 # ------------------------------------------------------------------ creating
@@ -199,6 +229,7 @@ def create(student_id: int, pdf: bytes, filename: str) -> dict:
         pages = pdfio.rasterize(pdf_path, d["pages"] / f"sub_{sid}", config.get_settings().page_dpi)
     except pdfio.PdfError as e:
         _remove_files(sid, str(pdf_path))
+        db.run("DELETE FROM page WHERE submission_id=?", (sid,))
         db.run("DELETE FROM submission WHERE id=?", (sid,))
         raise SubmissionError(str(e)) from e
     except Exception as e:
@@ -236,7 +267,7 @@ def _grade(sid: int, only_failed: bool) -> None:
         db.update("submission", sid, {"message": f"Page {p['page_no']} of {len(pages)}", "progress": n / max(1, len(todo))})
         png = Path(p["image_path"]).read_bytes()
         try:
-            res = ai.grade_page(png, _context(student, p["page_no"], len(pages)), p["page_no"] - 1, sub["sample_truth"] or "")
+            res = ai.grade_page(png, _context(student, p["page_no"], len(pages)), p["page_no"] - 1, sub["sample_truth"] or "", p.get("truth") or "")
         except ai.AIError:
             db.update("page", p["id"], {"status": "failed"})
             raise
@@ -299,26 +330,11 @@ def _derive_details(sid: int) -> None:
         changes["minutes"] = m
         changes["minutes_source"] = "worksheet" if m is not None else ""
     db.update("submission", sid, changes)
-    advance_student(sid)
+    if sub["kind"] != "package":  # a stack's packages move the student on when approved
+        advance_student(sid)
 
 
-# Kumon Math levels in order. Each level has 200 sheets.
-LEVELS = ["7A", "6A", "5A", "4A", "3A", "2A", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"]
-SHEETS_PER_LEVEL = 200
-
-
-def level_rank(level: str) -> int:
-    level = (level or "").upper()
-    if level in LEVELS:
-        return LEVELS.index(level)
-    return len(LEVELS) if level.startswith("X") else -1
-
-
-def next_position(level: str, last_sheet: int) -> tuple[str, int]:
-    """The sheet that comes just after `last_sheet` of `level`."""
-    if last_sheet >= SHEETS_PER_LEVEL and level.upper() in LEVELS[:-1]:
-        return LEVELS[LEVELS.index(level.upper()) + 1], 1
-    return level, last_sheet + 1
+from .levels import LEVELS, SHEETS_PER_LEVEL, level_rank, next_position  # noqa: E402  (kept here for older imports)
 
 
 def advance_student(sid: int) -> None:
@@ -459,15 +475,41 @@ def approve(sid: int, tutor_seconds: float | None = None, account_id: int | None
     db.update("submission", sid, changes)
     _build_corrections(sid)
     advance_student(sid)
+    _advance_workload(sid)
     db.log_event(sid, "approved")
+    _stack_status(sid)
     return get(sid)
+
+
+def _advance_workload(sid: int) -> None:
+    """For a workload that counts on (not tied to the booklet), remember which set comes next."""
+    from . import workloads
+    sub = db.one("SELECT student_id, workload_index FROM submission WHERE id=?", (sid,))
+    if not sub or sub["workload_index"] is None:
+        return
+    st = db.one("SELECT workload, workload_pos FROM student WHERE id=?", (sub["student_id"],))
+    try:
+        w = workloads.parse(json.loads(st["workload"] or "[]"))
+    except (ValueError, TypeError, json.JSONDecodeError):
+        return
+    if w and not workloads.anchored(w) and sub["workload_index"] + 1 > (st["workload_pos"] or 0):
+        db.run("UPDATE student SET workload_pos=? WHERE id=?", (sub["workload_index"] + 1, sub["student_id"]))
+
+
+def _stack_status(sid: int) -> None:
+    from . import stacks
+    sub = db.one("SELECT stack_id FROM submission WHERE id=?", (sid,))
+    if sub and sub["stack_id"]:
+        stacks.update_status(sub["stack_id"])
 
 
 def reopen(sid: int) -> dict:
     sub = _editable(sid)
     if sub["status"] != "approved":
         return get(sid)
-    db.update("submission", sid, {"status": "graded", "approved_at": None})
+    pending = db.one("SELECT COUNT(*) n FROM question WHERE submission_id=? AND needs_review=1 AND reviewed_at IS NULL", (sid,))["n"]
+    db.update("submission", sid, {"status": "needs_review" if pending else "graded", "approved_at": None})
+    _stack_status(sid)
     return get(sid)
 
 
@@ -493,14 +535,19 @@ def delete(sid: int) -> None:
     sub = db.one("SELECT * FROM submission WHERE id=?", (sid,))
     if not sub:
         return
-    if _current == sid:
+    if sub["kind"] == "package" and sub["stack_id"]:
+        raise SubmissionError("This worksheet belongs to a stack. Delete the stack, or give its pile to someone else on the stack page.")
+    if busy(sid):
         raise SubmissionError("Wait for grading to finish before deleting")
+    db.run("DELETE FROM page WHERE submission_id=?", (sid,))  # its questions go with the pages
     db.run("DELETE FROM submission WHERE id=?", (sid,))
     _remove_files(sid, sub["pdf_path"])
 
 
 def resume_interrupted() -> None:
-    """Worksheets that were grading when Kumark closed go back in the queue."""
+    """Worksheets and stacks that were being read when Kumark closed go back in the queue."""
+    from . import stacks
+    stacks.resume_interrupted()
     for s in db.q("SELECT id FROM submission WHERE status IN ('queued','grading','uploaded') ORDER BY id"):
         db.update("submission", s["id"], {"status": "failed"})
         try:

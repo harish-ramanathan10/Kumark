@@ -18,6 +18,7 @@ import requests
 
 from . import config, grades
 
+DEMO_DELAY = float(__import__("os").environ.get("KUMARK_DEMO_DELAY", "0.5"))
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 GRADE_PROMPT = """You are an experienced Kumon math instructor grading one scanned page of a student's completed worksheet.
@@ -28,6 +29,11 @@ First read the page header:
 - side: "a" or "b" if printed next to the sheet number, else "".
 - time_start and time_end: the start and finish times the student wrote in the time boxes, as "H:MM". "" if not written.
 - total_minutes: if the student or instructor wrote a total time in minutes, that number. 0 if not written.
+- sheet_confidence: 0 to 1, how sure you are of the level and sheet number.
+- written_name: a name handwritten by an instructor across the top margin, above the printed header, usually a first name and last initial such as "Maya P.". "" if there is none. Do not copy the name the student wrote on the printed Name line here.
+- own_name: the name the student wrote on the printed Name line. "" if none.
+- blank: true if the page has no printed worksheet on it (a blank page, a note or some other paper), else false.
+- upside_down: true if the page appears upside down in the image, else false.
 - grade_table: the printed grade box near the top of the front side of a sheet (for example "100% | ~90% | ~80% | ~70% | 69%~" with a "(mistakes)" row "0 | — | 1 | 2 | 3~", or "A ~90% | B ~70% | C ~50% | D 49%~" with "1~3 | 4~9 | 10~16 | 17~32"). One entry per grade column, left to right, leaving out row headers such as "(mistakes)" or "Grade":
     label: the grade exactly as printed, for example "100%", "~90%", "69%~" or "A".
     points: a points number printed for that grade, else 0.
@@ -94,12 +100,19 @@ SCHEMA_PAGE = {
         "time_start": {"type": "STRING"},
         "time_end": {"type": "STRING"},
         "total_minutes": {"type": "NUMBER"},
+        "sheet_confidence": {"type": "NUMBER"},
+        "written_name": {"type": "STRING"},
+        "own_name": {"type": "STRING"},
+        "blank": {"type": "BOOLEAN"},
+        "upside_down": {"type": "BOOLEAN"},
         "grade_table": {"type": "ARRAY", "items": SCHEMA_GRADE},
         "topic": {"type": "STRING"},
         "questions": {"type": "ARRAY", "items": SCHEMA_QUESTION},
     },
-    "required": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "grade_table", "topic", "questions"],
-    "propertyOrdering": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "grade_table", "topic", "questions"],
+    "required": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "sheet_confidence", "written_name",
+                 "own_name", "blank", "upside_down", "grade_table", "topic", "questions"],
+    "propertyOrdering": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "sheet_confidence", "written_name",
+                         "own_name", "blank", "upside_down", "grade_table", "topic", "questions"],
 }
 
 SUMMARY_PROMPT = """You are a warm, precise Kumon instructor. Below are the graded results of every page in one student's worksheet booklet as JSON.
@@ -198,6 +211,17 @@ def minutes_between(start: str, end: str) -> float | None:
     return float(d) if 0 < d <= 180 else None
 
 
+def clean_name(v) -> str:
+    """A handwritten name as read: letters, spaces, hyphens, apostrophes and dots, at most 40 characters."""
+    v = re.sub(r"[^\w .'\-]", "", str(v or ""), flags=re.UNICODE)
+    v = re.sub(r"\d", "", v)
+    return re.sub(r"\s+", " ", v).strip()[:40]
+
+
+def _bool(v) -> bool:
+    return v is True or str(v).strip().lower() in ("true", "1", "yes")
+
+
 def clean_page(data: dict) -> dict:
     try:
         sheet = int(float(data.get("sheet_number") or 0))
@@ -212,7 +236,13 @@ def clean_page(data: dict) -> dict:
     minutes = total if 0 < total <= 180 else minutes_between(start, end)
     level = clean_level(data.get("level"))
     label = " ".join(x for x in (level, str(sheet) if sheet > 0 else "", side if side in ("a", "b") else "") if x)
+    try:
+        sconf = max(0.0, min(1.0, float(data.get("sheet_confidence", 1) if data.get("sheet_confidence") is not None else 1)))
+    except (TypeError, ValueError):
+        sconf = 0.5
     return {
+        "sheet_confidence": sconf, "written_name": clean_name(data.get("written_name")), "own_name": clean_name(data.get("own_name")),
+        "blank": _bool(data.get("blank")), "upside_down": _bool(data.get("upside_down")),
         "level": level, "sheet_number": sheet if 0 < sheet < 10000 else None, "side": side if side in ("a", "b") else "",
         "time_start": start, "time_end": end, "minutes": minutes, "sheet_label": label,
         "topic": str(data.get("topic") or "").strip()[:80],
@@ -337,9 +367,11 @@ def _call_auto(parts: list[dict], schema: dict, timeout: int = 180) -> dict:
         raise AIError(f"{first} No other usable Gemini model was found for this key. Check the key in Google AI Studio.") from first
 
 
-def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = "") -> dict:
+def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = "", page_truth: str = "") -> dict:
     s = config.get_settings()
     if s.ai_provider == "demo":
+        if page_truth:
+            return _demo_page(0, json.dumps({"pages": [json.loads(page_truth)]}))
         return _demo_page(page_index, sample_truth)
     prompt = GRADE_PROMPT
     if context:
@@ -381,8 +413,11 @@ def _demo_page(page_index: int, sample_truth: str) -> dict:
     if page_index >= len(pages):
         raise AIError("Sample worksheet page not recognised.")
     p = pages[page_index]
+    if p.get("blank"):
+        time.sleep(DEMO_DELAY / 2)
+        return clean_page({**p, "questions": []})
     rng = random.Random(f"{p.get('sheet_number')}{p.get('side')}-{page_index}")
-    time.sleep(0.5)
+    time.sleep(DEMO_DELAY)
     qs = []
     for q in p["questions"]:
         sa, ca = q["student_answer"], q["correct_answer"]

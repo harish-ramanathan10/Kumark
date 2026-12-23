@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="office">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,14 +9,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Noto+Sans+JP:wght@500;700;900&family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
-<script>try{if(localStorage.getItem("kumark-theme")==="erp")document.documentElement.dataset.theme="erp";}catch(e){}</script>
+<script>try{var t=localStorage.getItem("kumark-theme");if(t==="modern"||t==="sun")document.documentElement.dataset.theme="modern";}catch(e){}</script>
 </head>
 <body>
 <div id="root"></div>
 <div class="scrim" id="scrim"></div>
 <div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div>
 <div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Search"></div>
-<div class="dropall" id="dropall"><div class="dropsun"><span></span></div><b>Drop to mark</b></div>
+<div class="dropall" id="dropall"><div class="dropsun"><span></span></div><b id="droptext">Drop to scan</b></div>
 <div id="snacks" aria-live="polite"></div>
 <script src="/app.js"></script>
 </body>

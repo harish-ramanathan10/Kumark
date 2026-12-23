@@ -146,7 +146,7 @@ def plain_pdf(text="1) 7 x 8 = 56"):
 def test_missing_details_are_asked_for(kumark, monkeypatch):
     """When the AI can't read the level, sheet or time, the worksheet asks for them."""
     from station import ai
-    monkeypatch.setattr(ai, "grade_page", lambda png, ctx, i, truth="": ai.clean_page(
+    monkeypatch.setattr(ai, "grade_page", lambda png, ctx, i, truth="", page_truth="": ai.clean_page(
         {"level": "", "sheet_number": 0, "side": "", "time_start": "", "time_end": "", "total_minutes": 0, "topic": "Times tables",
          "questions": [{"number": "1", "question": "7 x 8 =", "student_answer": "56", "working": "", "correct_answer": "56",
                         "mark": 1, "feedback": "", "skill": "Times tables", "confidence": 0.99, "box_2d": [100, 100, 200, 300]}]}))
@@ -174,7 +174,7 @@ def test_demo_refuses_real_pdf_then_retry(kumark, monkeypatch):
     sub = wait_for(submissions.create(st["id"], plain_pdf(), "real.pdf")["id"])
     assert sub["status"] == "failed" and "Gemini" in sub["error"]
     from station import ai
-    monkeypatch.setattr(ai, "grade_page", lambda png, ctx, i, truth="": ai.clean_page(
+    monkeypatch.setattr(ai, "grade_page", lambda png, ctx, i, truth="", page_truth="": ai.clean_page(
         {"level": "B", "sheet_number": 12, "side": "a", "time_start": "3:10", "time_end": "3:19", "total_minutes": 0, "topic": "",
          "questions": []}))
     submissions.enqueue(sub["id"], only_failed=True)

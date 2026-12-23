@@ -44,13 +44,18 @@ def _div_sign(img, x, y, size, color, thick):
     cv2.circle(img, (x + size // 2, y - size // 3 + size // 3), max(3, thick), color, -1, cv2.LINE_AA)
 
 
-def render_page(level: str, number: int, side: str, rng: random.Random, name: str, perfect: bool = False) -> tuple[np.ndarray, dict]:
+def render_page(level: str, number: int, side: str, rng: random.Random, name: str, perfect: bool = False,
+                staff_name: str = "", own: str | None = None) -> tuple[np.ndarray, dict]:
     img = np.full((H, W), 255, np.uint8)
+    own = name if own is None else own
+    if staff_name:  # an instructor's handwritten name across the top margin
+        cv2.putText(img, staff_name, (W // 2 - 220, 72), HAND, 1.9, 35, 4, cv2.LINE_AA)
     label = f"{level} {number} {side}"
     cv2.rectangle(img, (90, 90), (W - 90, H - 90), 205, 2)
     cv2.putText(img, "Name", (130, 220), FONT, 1.0, 120, 2, cv2.LINE_AA)
     cv2.line(img, (240, 228), (760, 228), 170, 2)
-    cv2.putText(img, name, (270, 214), HAND, 1.5, 60, 3, cv2.LINE_AA)
+    if own:
+        cv2.putText(img, own, (270, 214), HAND, 1.5, 60, 3, cv2.LINE_AA)
     sh, sm = 4, rng.randint(0, 40)
     dur = rng.randint(5, 14)
     start, end = f"{sh}:{sm:02d}", f"{sh + (sm + dur) // 60}:{(sm + dur) % 60:02d}"
@@ -114,7 +119,110 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
     noise = np.random.default_rng(rng.randint(0, 9999)).normal(0, 3, img.shape)
     img = np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
     return img, {"level": level, "sheet_number": number, "side": side, "time_start": start, "time_end": end, "total_minutes": 0,
-                 "topic": "Division with remainders", "grade_table": grade_table, "questions": questions}
+                 "topic": "Division with remainders", "grade_table": grade_table, "questions": questions,
+                 "written_name": staff_name, "own_name": own, "blank": False, "upside_down": False, "sheet_confidence": 0.97}
+
+
+def _flip_box(b):
+    return [1000 - b[2], 1000 - b[3], 1000 - b[0], 1000 - b[1]] if isinstance(b, list) and len(b) == 4 else b
+
+
+def upside_down(img: np.ndarray, t: dict) -> tuple[np.ndarray, dict]:
+    """The same page turned 180 degrees, with everything read from it moved to match."""
+    t = json.loads(json.dumps(t))
+    for q in t.get("questions", []):
+        q["box_2d"] = _flip_box(q.get("box_2d"))
+        q["number_box_2d"] = _flip_box(q.get("number_box_2d"))
+    for g in t.get("grade_table", []):
+        g["box_2d"] = _flip_box(g.get("box_2d"))
+    t["upside_down"] = not t.get("upside_down")
+    return np.ascontiguousarray(img[::-1, ::-1]), t
+
+
+def blank_page(rng: random.Random, note: str = "") -> tuple[np.ndarray, dict]:
+    img = np.full((H, W), 255, np.uint8)
+    if note:
+        cv2.putText(img, note, (200, 400), HAND, 1.6, 70, 3, cv2.LINE_AA)
+    noise = np.random.default_rng(rng.randint(0, 9999)).normal(0, 3, img.shape)
+    img = np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
+    return img, {"level": "", "sheet_number": 0, "side": "", "time_start": "", "time_end": "", "total_minutes": 0, "topic": "",
+                 "grade_table": [], "questions": [], "written_name": "", "own_name": "", "blank": True, "upside_down": False,
+                 "sheet_confidence": 0.0}
+
+
+def pdf_from(pages: list[tuple[np.ndarray, dict]], title: str) -> bytes:
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf, pagesize=letter)
+    truth = {"pages": []}
+    for img, t in pages:
+        truth["pages"].append(t)
+        jb = io.BytesIO()
+        Image.fromarray(img).save(jb, format="JPEG", quality=70)
+        jb.seek(0)
+        c.drawImage(ImageReader(jb), 0, 0, width=letter[0], height=letter[1])
+        c.showPage()
+    c.setTitle(title)
+    c.setSubject("kumark-sample:" + json.dumps(truth, separators=(",", ":")))
+    c.save()
+    return buf.getvalue()
+
+
+def stack_sheets(piles: list[dict], seed=0) -> list[tuple[tuple, tuple]]:
+    """Physical sheets of a stack, top to bottom, as (up face, down face).
+
+    Each pile: {"name", "write" (the name an instructor writes on the first
+    sheet, "" for none), "level", "first", "count", "own" (name on the Name
+    line, default the student's name), "upside_down": [sheet numbers],
+    "turned": [sheet numbers], "order": [sheet numbers] to shuffle, "blank_after": bool}.
+    """
+    rng = random.Random(seed)
+    out = []
+    for pile in piles:
+        nums = pile.get("order") or list(range(pile["first"], pile["first"] + pile["count"]))
+        for k, n in enumerate(nums):
+            write = pile.get("write", "") if k == pile.get("write_on", 0) else ""
+            a = render_page(pile["level"], n, "a", rng, pile["name"], perfect=pile.get("perfect", False), staff_name=write, own=pile.get("own"))
+            b = render_page(pile["level"], n, "b", rng, pile["name"], perfect=pile.get("perfect", False), own=pile.get("own"))
+            if n in pile.get("upside_down", []):
+                a, b = upside_down(*a), upside_down(*b)
+            up, down = (b, a) if n in pile.get("turned", []) else (a, b)
+            out.append((up, down))
+        if pile.get("blank_after"):
+            out.append((blank_page(rng, "Back on Thursday"), blank_page(rng)))
+    return out
+
+
+def stack_pdfs(piles: list[dict], mode: str = "one_side", second_reversed: bool = True, second_upside_down: bool = False,
+               seed=0) -> list[tuple[int, bytes]]:
+    """Scanned files for a stack, as the scanner would make them:
+    [(pass, pdf)] with pass 1 and 2 for one side per pass, or [(0, pdf)] for both sides."""
+    sheets = stack_sheets(piles, seed)
+    if mode == "both_sides":
+        pages = [f for sh in sheets for f in sh]
+        return [(0, pdf_from(pages, "Sample stack"))]
+    up = [u for u, _ in sheets]
+    down = [d for _, d in sheets]
+    if second_reversed:
+        down.reverse()
+    if second_upside_down:
+        down = [upside_down(*d) for d in down]
+    return [(1, pdf_from(up, "Sample stack, first pass")), (2, pdf_from(down, "Sample stack, second pass"))]
+
+
+def demo_stack(mode: str = "one_side", names: list[str] | None = None) -> list[tuple[int, bytes]]:
+    """A small ready-made stack for trying Kumark: three students, names on first sheets."""
+    names = names or ["Maya Patel", "Arjun Singh", "Chloe Nguyen"]
+    piles = [
+        {"name": names[0], "write": _short(names[0]), "level": "C", "first": 131, "count": 3},
+        {"name": names[1], "write": _short(names[1]), "level": "B", "first": 91, "count": 2, "perfect": True},
+        {"name": names[2], "write": _short(names[2]), "level": "C", "first": 66, "count": 2, "upside_down": [67]},
+    ]
+    return stack_pdfs(piles, mode, seed=7)
+
+
+def _short(name: str) -> str:
+    t = name.split()
+    return f"{t[0]} {t[-1][0]}." if len(t) > 1 else name
 
 
 def make_pdf(name: str = "Sample Student", level: str = "C", first: int = 131, count: int = 2, seed: int | None = None) -> bytes:

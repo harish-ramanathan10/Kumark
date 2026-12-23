@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
-VERSION = "2.2.0"
+VERSION = "2.3.0"
 
 
 def dirs() -> dict[str, Path]:
@@ -57,12 +57,35 @@ class Settings:
     # large tick).
     overlay_correct: bool = False
     manual_minutes_per_page: float = 2.0  # time study baseline for "time saved"
+    # Stacks: how the scanner and printer handle two-sided worksheets.
+    scanner_mode: str = "one_side"  # "one_side" (scan, turn the stack over, scan again) or "both_sides"
+    print_mode: str = "duplex"  # "duplex" (automatic double-sided) or "simplex" (one side at a time)
+    # Learned by the printer setup test (Settings > Scanner and printer). The
+    # print file holds two pages per sheet: the first goes on the face that was
+    # up when scanned, the second on the face that was down, for a stack loaded
+    # with its first sheet on top and the scanned-up faces facing down.
+    setup_done: bool = False
+    scan_second_pass_reversed: bool = True  # used only when sheet numbers can't decide
+    print_reverse: bool = False  # this printer needs the sheets in reverse order
+    print_swap_faces: bool = False  # this printer puts the first page of each sheet on the face facing up
+    print_rotate_first: bool = False  # turn the first page of each sheet 180 degrees
+    print_rotate_second: bool = False  # turn the second page of each sheet 180 degrees
+    print_simplex_second_reverse: bool = False  # one side at a time: the turned stack comes back in reverse
+    offset_first_x_mm: float = 0.0
+    offset_first_y_mm: float = 0.0
+    offset_second_x_mm: float = 0.0
+    offset_second_y_mm: float = 0.0
+    # How staff last loaded a stack: "first" or "last" sheet on top, name side "down" or "up".
+    load_top: str = "first"
+    load_face: str = "down"
 
     @property
     def gemini_api_key(self) -> str:
         return os.environ.get("GEMINI_API_KEY", "").strip()
 
 
+CHOICES = {"scanner_mode": ("one_side", "both_sides"), "print_mode": ("duplex", "simplex"), "ai_provider": ("gemini", "demo"),
+           "load_top": ("first", "last"), "load_face": ("down", "up")}
 _lock = threading.RLock()
 _settings: Settings | None = None
 
@@ -104,10 +127,14 @@ def update_settings(changes: dict) -> Settings:
             if k not in types:
                 continue
             t = types[k]
+            if k in CHOICES and str(v) not in CHOICES[k]:
+                raise ValueError(f"'{v}' isn't a valid choice")
             if t is bool:
                 v = v if isinstance(v, bool) else str(v).lower() in ("1", "true", "yes", "on")
             elif t is float:
                 v = float(v)
+                if k.startswith("offset_"):
+                    v = max(-20.0, min(20.0, round(v, 1)))
             elif t is int:
                 v = int(v)
             else:
