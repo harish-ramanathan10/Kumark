@@ -3,7 +3,17 @@ from __future__ import annotations
 
 import time
 
-from . import db
+from . import ai, db
+
+
+def _level(v) -> str:
+    raw = str(v or "").strip()
+    if not raw:
+        return ""
+    lv = ai.clean_level(raw)
+    if not lv:
+        raise ValueError(f"'{raw}' isn't a Kumon level")
+    return lv
 
 
 def _avg(vals):
@@ -73,7 +83,7 @@ def create(data: dict) -> dict:
         raise ValueError("Name is required")
     sid = db.insert("student", {
         "name": name[:80], "grade": str(data.get("grade", "")).strip()[:40], "subject": "Math",
-        "level": str(data.get("level") or "").strip().upper()[:6], "next_sheet": _int(data.get("next_sheet"), 1),
+        "level": _level(data.get("level")), "next_sheet": _int(data.get("next_sheet"), 1),
         "notes": str(data.get("notes", ""))[:2000], "active": 1, "created_at": time.time(),
     })
     return get(sid)
@@ -85,7 +95,7 @@ def update(student_id: int, data: dict) -> dict | None:
         if k in data:
             v = data[k]
             if k == "level":
-                v = str(v).upper()[:6]
+                v = _level(v)
             elif k == "next_sheet":
                 v = _int(v, 1)
             elif k == "active":
@@ -97,6 +107,8 @@ def update(student_id: int, data: dict) -> dict | None:
         allowed["name"] = allowed["name"].strip()[:80]
         if not allowed["name"]:
             raise ValueError("Name is required")
+    if not db.one("SELECT id FROM student WHERE id=?", (student_id,)):
+        raise ValueError("Student not found")
     db.update("student", student_id, allowed)
     return get(student_id)
 

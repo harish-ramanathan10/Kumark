@@ -32,6 +32,16 @@ class SubmissionError(RuntimeError):
 
 
 # ------------------------------------------------------------------ reading
+def _boxes(q: dict) -> dict:
+    for k in ("box", "number_box"):
+        try:
+            v = json.loads(q.get(k) or "[]")
+        except (json.JSONDecodeError, TypeError):
+            v = []
+        q[k] = v if isinstance(v, list) else []
+    return q
+
+
 def _missing(s: dict) -> list[str]:
     if s["status"] not in DONE:
         return []
@@ -46,7 +56,8 @@ def _missing(s: dict) -> list[str]:
 
 
 def get(sid: int) -> dict:
-    s = db.one("SELECT s.*, st.name student_name FROM submission s JOIN student st ON st.id=s.student_id WHERE s.id=?", (sid,))
+    s = db.one("""SELECT s.*, st.name student_name, st.level student_level, st.next_sheet student_next
+                  FROM submission s JOIN student st ON st.id=s.student_id WHERE s.id=?""", (sid,))
     if not s:
         raise SubmissionError("Worksheet not found")
     try:
@@ -54,18 +65,18 @@ def get(sid: int) -> dict:
     except json.JSONDecodeError:
         s["summary"] = {}
     s.pop("sample_truth", None)
-    pages = db.q("""SELECT id, page_no, width, height, sheet_label, level, sheet_number, side, time_start, time_end, minutes,
+    s["approved_by_name"] = (db.one("SELECT name FROM account WHERE id=?", (s["approved_by"],)) or {}).get("name") if s.get("approved_by") else None
+    pages = db.q("""SELECT id, page_no, width, height, width_pt, height_pt, sheet_label, level, sheet_number, side, time_start, time_end, minutes,
                            topic, status, score, max_score FROM page WHERE submission_id=? ORDER BY page_no""", (sid,))
     qs = db.q("SELECT * FROM question WHERE submission_id=? ORDER BY page_id, position", (sid,))
     by_page: dict[int, list] = {}
     for q in qs:
-        try:
-            q["box"] = json.loads(q["box"] or "[]")
-        except json.JSONDecodeError:
-            q["box"] = []
+        _boxes(q)
         by_page.setdefault(q["page_id"], []).append(q)
+    overlay_correct = config.get_settings().overlay_correct
     for p in pages:
         p["questions"] = by_page.get(p["id"], [])
+        p["marks"] = corrections.page_marks(p, overlay_correct) if p["status"] == "graded" else []
     s["pages"] = pages
     s["pending_review"] = sum(1 for q in qs if q["needs_review"] and q["reviewed_at"] is None)
     s["changed"] = sum(1 for q in qs if q["mark"] != q["ai_mark"])
@@ -99,10 +110,7 @@ def review_queue() -> list[dict]:
            WHERE q.needs_review=1 AND q.reviewed_at IS NULL AND s.status IN ('needs_review','graded')
            ORDER BY s.id, p.page_no, q.position""")
     for r in rows:
-        try:
-            r["box"] = json.loads(r["box"] or "[]")
-        except json.JSONDecodeError:
-            r["box"] = []
+        _boxes(r)
     return rows
 
 
@@ -183,8 +191,9 @@ def create(student_id: int, pdf: bytes, filename: str) -> dict:
         _remove_files(sid, str(pdf_path))
         db.run("DELETE FROM submission WHERE id=?", (sid,))
         raise SubmissionError(f"Could not read that PDF ({e.__class__.__name__}).") from e
-    for i, (path, w, h) in enumerate(pages, start=1):
-        db.insert("page", {"submission_id": sid, "page_no": i, "image_path": str(path), "width": w, "height": h})
+    for i, (path, w, h, wpt, hpt) in enumerate(pages, start=1):
+        db.insert("page", {"submission_id": sid, "page_no": i, "image_path": str(path), "width": w, "height": h,
+                           "width_pt": wpt, "height_pt": hpt})
     db.update("submission", sid, {"pdf_path": str(pdf_path), "page_count": len(pages), "sample_truth": pdfio.sample_truth(pdf_path),
                                   "status": "failed"})  # enqueue() moves it to queued
     db.log_event(sid, "uploaded", pages=len(pages))
@@ -224,6 +233,7 @@ def _grade(sid: int, only_failed: bool) -> None:
                 "question_text": q["question"], "student_answer": q["student_answer"], "correct_answer": q["correct_answer"],
                 "working": q["working"], "mark": q["mark"], "ai_mark": q["mark"], "feedback": q["feedback"],
                 "skill": q["skill"], "confidence": q["confidence"], "box": json.dumps(q["box"]),
+                "number_box": json.dumps(q.get("number_box") or []),
                 "needs_review": int(q["confidence"] < s.review_threshold),
             })
         db.update("page", p["id"], {"sheet_label": res["sheet_label"], "level": res["level"], "sheet_number": res["sheet_number"],
@@ -274,11 +284,46 @@ def _derive_details(sid: int) -> None:
         changes["minutes"] = m
         changes["minutes_source"] = "worksheet" if m is not None else ""
     db.update("submission", sid, changes)
-    # a new student gets their level and next sheet from their first worksheet
-    st = db.one("SELECT level FROM student WHERE id=?", (sub["student_id"],))
-    lv, first = changes.get("level") or sub["level"], changes.get("first_sheet") or sub["first_sheet"]
-    if st is not None and not st["level"] and lv:
-        db.run("UPDATE student SET level=?, next_sheet=? WHERE id=?", (lv, first or 1, sub["student_id"]))
+    advance_student(sid)
+
+
+# Kumon Math levels in order. Each level has 200 sheets.
+LEVELS = ["7A", "6A", "5A", "4A", "3A", "2A", "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O"]
+SHEETS_PER_LEVEL = 200
+
+
+def level_rank(level: str) -> int:
+    level = (level or "").upper()
+    if level in LEVELS:
+        return LEVELS.index(level)
+    return len(LEVELS) if level.startswith("X") else -1
+
+
+def next_position(level: str, last_sheet: int) -> tuple[str, int]:
+    """The sheet that comes just after `last_sheet` of `level`."""
+    if last_sheet >= SHEETS_PER_LEVEL and level.upper() in LEVELS[:-1]:
+        return LEVELS[LEVELS.index(level.upper()) + 1], 1
+    return level, last_sheet + 1
+
+
+def advance_student(sid: int) -> None:
+    """Move the student's level and next sheet to just past this worksheet,
+    unless they are already further on. Never moves a student backwards."""
+    sub = db.one("SELECT * FROM submission WHERE id=?", (sid,))
+    if not sub or not sub["level"] or not sub["first_sheet"]:
+        return
+    pages = db.q("SELECT level, sheet_number FROM page WHERE submission_id=?", (sid,))
+    sheets = [p["sheet_number"] for p in pages if p["sheet_number"] and (p["level"] or sub["level"]) == sub["level"]]
+    last = max(sheets) if sheets else sub["first_sheet"] + (sub["sheet_count"] or 1) - 1
+    if sub["first_sheet"] > last:
+        last = sub["first_sheet"]
+    level, nxt = next_position(sub["level"], last)
+    st = db.one("SELECT level, next_sheet FROM student WHERE id=?", (sub["student_id"],))
+    if st is None:
+        return
+    cur = (level_rank(st["level"]), st["next_sheet"] or 0) if st["level"] else (-2, 0)
+    if (level_rank(level), nxt) > cur:
+        db.run("UPDATE student SET level=?, next_sheet=? WHERE id=?", (level, nxt, sub["student_id"]))
 
 
 def _refresh_summary(sid: int) -> None:
@@ -372,10 +417,11 @@ def update_details(sid: int, data: dict) -> dict:
         else:
             changes.update(minutes=None, minutes_source="")
     db.update("submission", sid, changes)
+    advance_student(sid)
     return get(sid)
 
 
-def approve(sid: int, tutor_seconds: float | None = None) -> dict:
+def approve(sid: int, tutor_seconds: float | None = None, account_id: int | None = None) -> dict:
     sub = get(sid)
     if sub["status"] not in ("needs_review", "graded"):
         raise SubmissionError("Only graded worksheets can be approved")
@@ -383,7 +429,7 @@ def approve(sid: int, tutor_seconds: float | None = None) -> dict:
     db.run("UPDATE question SET reviewed_at=? WHERE submission_id=? AND reviewed_at IS NULL", (now, sid))
     if sub["changed"] or not (sub["summary"] or {}).get("headline"):
         _refresh_summary(sid)
-    changes = {"status": "approved", "approved_at": now}
+    changes = {"status": "approved", "approved_at": now, "approved_by": account_id}
     if tutor_seconds is not None:
         try:
             changes["tutor_seconds"] = round(max(0.0, min(float(tutor_seconds), 4 * 3600)), 1)
@@ -391,13 +437,7 @@ def approve(sid: int, tutor_seconds: float | None = None) -> dict:
             pass
     db.update("submission", sid, changes)
     _build_corrections(sid)
-    st = db.one("SELECT level, next_sheet FROM student WHERE id=?", (sub["student_id"],))
-    if st and sub["first_sheet"]:
-        nxt = sub["first_sheet"] + (sub["sheet_count"] or 1)
-        if sub["level"] and sub["level"] != st["level"]:
-            db.run("UPDATE student SET level=?, next_sheet=? WHERE id=?", (sub["level"], nxt, sub["student_id"]))
-        elif nxt > (st["next_sheet"] or 0):
-            db.run("UPDATE student SET next_sheet=? WHERE id=?", (nxt, sub["student_id"]))
+    advance_student(sid)
     db.log_event(sid, "approved")
     return get(sid)
 
@@ -414,8 +454,6 @@ def rebuild_corrections(sid: int) -> Path:
     sub = _editable(sid)
     if sub["status"] == "failed":
         raise SubmissionError("This worksheet hasn't been graded")
-    if get(sid)["changed"]:
-        _refresh_summary(sid)
     return corrections.build(get(sid))
 
 

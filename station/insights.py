@@ -8,6 +8,11 @@ from . import config, db
 DONE = "('graded','needs_review','approved')"
 
 
+def _since_midnight(now: float) -> float:
+    t = time.localtime(now)
+    return t.tm_hour * 3600 + t.tm_min * 60 + t.tm_sec
+
+
 def overview() -> dict:
     s = config.get_settings()
     now = time.time()
@@ -64,6 +69,8 @@ def overview() -> dict:
         "manual_minutes_per_page": s.manual_minutes_per_page,
         "pending_review": db.one(f"""SELECT COUNT(*) n FROM question q JOIN submission s ON s.id=q.submission_id
                                      WHERE q.needs_review=1 AND q.reviewed_at IS NULL AND s.status IN ('needs_review','graded')""")["n"],
+        "to_review": db.one("SELECT COUNT(*) n FROM submission WHERE status IN ('needs_review','graded')")["n"],
+        "marked_today": sum(1 for x in subs if (x["graded_at"] or x["created_at"]) > now - _since_midnight(now)),
         "in_progress": db.one("SELECT COUNT(*) n FROM submission WHERE status IN ('queued','grading')")["n"],
         "students": db.one("SELECT COUNT(*) n FROM student WHERE active=1")["n"],
         "weeks": weeks,

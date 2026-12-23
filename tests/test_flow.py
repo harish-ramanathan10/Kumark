@@ -1,7 +1,5 @@
 """Upload sample PDFs, grade (demo AI), review, approve, corrections PDF."""
 import io
-import shutil
-import subprocess
 
 import pytest
 from conftest import wait_for
@@ -27,6 +25,13 @@ def test_full_flow(kumark, tmp_path):
             assert q["mark"] == 0
     assert sub["score"] == sum(q["mark"] for q in qs) and sub["max_score"] == 40
     assert sub["has_corrections"]
+    assert all(len(q["number_box"]) == 4 for q in qs)
+    # the student moves on as soon as the worksheet is marked
+    s = students.get(st["id"])
+    assert s["level"] == "C" and s["next_sheet"] == 133
+    # explanations for every lost mark, and a booklet summary of 3-4 sentences
+    assert all(q["feedback"] for q in qs if q["mark"] < 1)
+    assert 3 <= sub["summary"]["overall_comment"].count(". ") + 1 <= 4
     q = next(q for q in qs if q["mark"] < 1)
     sub = submissions.update_question(q["id"], {"mark": 1})
     assert sub["changed"] == 1
@@ -40,11 +45,85 @@ def test_full_flow(kumark, tmp_path):
         submissions.update_question(q["id"], {"mark": 0})  # locked once approved
     submissions.reopen(sub["id"])
     submissions.update_question(q["id"], {"mark": 0})
-    pdf = config.dirs()["corrections"] / f"corrections_{sub['id']}.pdf"
-    assert pdf.stat().st_size > 20000
-    if shutil.which("pdftoppm"):
-        subprocess.run(["pdftoppm", "-r", "50", "-png", str(pdf), str(tmp_path / "c")], check=True)
-        assert len(list(tmp_path.glob("c*.png"))) >= 5
+    pdf = submissions.rebuild_corrections(sub["id"])
+    from pypdf import PdfReader
+    corr, orig = PdfReader(str(pdf)), PdfReader(sub_pdf(sub["id"]))
+    assert len(corr.pages) == len(orig.pages) == 4
+    for a, b in zip(corr.pages, orig.pages):
+        assert (round(float(a.mediabox.width), 2), round(float(a.mediabox.height), 2)) == (round(float(b.mediabox.width), 2), round(float(b.mediabox.height), 2))
+        assert a.extract_text().strip() == ""  # symbols only: no text
+        assert "/XObject" not in (a.get("/Resources") or {})  # and no images
+
+
+def sub_pdf(sid):
+    return db.one("SELECT pdf_path FROM submission WHERE id=?", (sid,))["pdf_path"]
+
+
+def test_overlay_rules(kumark):
+    from station import corrections
+    q = lambda i, m, nb=True: {"id": i, "mark": m, "box": [100 * i, 400, 100 * i + 50, 700], "number_box": [100 * i, 100, 100 * i + 30, 150] if nb else []}
+    page = {"width_pt": 612, "height_pt": 792, "questions": [q(1, 1), q(2, 1)]}
+    assert [m["kind"] for m in corrections.page_marks(page, False)] == ["page_tick"]
+    assert [m["kind"] for m in corrections.page_marks(page, True)] == ["page_tick"]  # always one big tick
+    page["questions"] = [q(1, 1), q(2, 0), q(3, 0.5), q(4, 0, nb=False)]
+    marks = corrections.page_marks(page, False)
+    assert [m["kind"] for m in marks] == ["cross", "triangle", "cross"]
+    assert abs(marks[0]["x"] - 0.125) < 1e-9 and abs(marks[0]["y"] - 0.215) < 1e-9  # centred on the question number
+    assert marks[2]["x"] < 0.4  # no number found: just left of the answer
+    assert [m["kind"] for m in corrections.page_marks(page, True)] == ["tick", "cross", "triangle", "cross"]
+    assert corrections.page_marks({"questions": []}, True) == []
+
+
+def test_student_moves_forward_only(kumark):
+    def sub_for(st, level, sheet, count=1):
+        sid = db.insert("submission", {"student_id": st["id"], "pdf_path": "", "status": "graded", "level": level,
+                                       "first_sheet": sheet, "sheet_count": count, "created_at": 0})
+        for i in range(count):
+            db.insert("page", {"submission_id": sid, "page_no": i + 1, "image_path": "", "level": level, "sheet_number": sheet + i})
+        submissions.advance_student(sid)
+        return students.get(st["id"])
+    st = students.create({"name": "Ava R."})
+    assert (sub_for(st, "C", 131, 2)["level"], students.get(st["id"])["next_sheet"]) == ("C", 133)
+    assert students.get(st["id"])["next_sheet"] == 133
+    s = sub_for(st, "C", 101)  # older sheet: no change
+    assert (s["level"], s["next_sheet"]) == ("C", 133)
+    s = sub_for(st, "C", 199, 2)  # end of the level
+    assert (s["level"], s["next_sheet"]) == ("D", 1)
+    s = sub_for(st, "B", 200)  # lower level never moves them back
+    assert (s["level"], s["next_sheet"]) == ("D", 1)
+    st2 = students.create({"name": "Kai L.", "level": "2A", "next_sheet": 50})
+    s = sub_for(st2, "A", 10)
+    assert (s["level"], s["next_sheet"]) == ("A", 11)
+
+
+def test_accounts(kumark):
+    from station import auth
+    assert not auth.has_accounts()
+    for bad in (("", "a@b.co", "password1"), ("Richa", "nope", "password1"), ("Richa", "r@b.co", "short")):
+        with pytest.raises(auth.AuthError):
+            auth.create_account(*bad)
+    acc = auth.create_account("Richa Arora", "Richa@Example.com", "correct horse")
+    assert acc["email"] == "richa@example.com" and "correct" not in acc["pw_hash"]
+    with pytest.raises(auth.AuthError):
+        auth.create_account("Someone", "richa@example.com", "another one")
+    with pytest.raises(auth.AuthError):
+        auth.sign_in("richa@example.com", "wrong password")
+    acc, token = auth.sign_in("RICHA@example.com", "correct horse")
+    assert auth.account_for(token)["id"] == acc["id"]
+    assert auth.account_for("made-up") is None and auth.account_for(None) is None
+    assert not db.q("SELECT * FROM session WHERE token_hash=?", (token,))  # only a hash is stored
+    _, other = auth.sign_in("richa@example.com", "correct horse")
+    me = auth.account_for(token)
+    with pytest.raises(auth.AuthError):
+        auth.update_account(me, {"current_password": "nope", "new_password": "brand new pass"})
+    auth.update_account(me, {"current_password": "correct horse", "new_password": "brand new pass", "name": "Richa A."})
+    assert auth.account_for(other) is None and auth.account_for(token)["name"] == "Richa A."  # other browser signed out
+    auth.sign_out(token)
+    assert auth.account_for(token) is None
+    db.run("UPDATE session SET expires_at=0")
+    _, t3 = auth.sign_in("richa@example.com", "brand new pass")
+    db.run("UPDATE session SET expires_at=1")
+    assert auth.account_for(t3) is None  # expired
 
 
 def plain_pdf(text="1) 7 x 8 = 56"):
@@ -131,9 +210,12 @@ def test_old_database_is_upgraded(tmp_path):
     config.ensure_dirs()
     conn = sqlite3.connect(config.DATA / "kumark.db")
     conn.executescript("""CREATE TABLE submission (id INTEGER PRIMARY KEY, student_id INTEGER, pdf_path TEXT, status TEXT, created_at REAL);
-                          CREATE TABLE page (id INTEGER PRIMARY KEY, submission_id INTEGER, page_no INTEGER, image_path TEXT);""")
+                          CREATE TABLE page (id INTEGER PRIMARY KEY, submission_id INTEGER, page_no INTEGER, image_path TEXT);
+                          CREATE TABLE question (id INTEGER PRIMARY KEY, page_id INTEGER, submission_id INTEGER, position INTEGER,
+                                                 number TEXT, mark REAL, ai_mark REAL);""")
     conn.close()
     db.connect()
     cols = {r["name"] for r in db.q("PRAGMA table_info(page)")}
-    assert {"level", "sheet_number", "minutes", "time_start"} <= cols
+    assert {"level", "sheet_number", "minutes", "time_start", "width_pt", "height_pt"} <= cols
+    assert "number_box" in {r["name"] for r in db.q("PRAGMA table_info(question)")}
     db.close()

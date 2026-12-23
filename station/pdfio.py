@@ -13,8 +13,13 @@ class PdfError(RuntimeError):
     pass
 
 
-def rasterize(pdf_path: Path, out_dir: Path, dpi: int = 150) -> list[tuple[Path, int, int]]:
-    """Render every page to PNG. Returns [(path, width, height), ...]."""
+def rasterize(pdf_path: Path, out_dir: Path, dpi: int = 150) -> list[tuple[Path, int, int, float, float]]:
+    """Render every page to PNG.
+
+    Returns [(path, width_px, height_px, width_pt, height_pt), ...]. The point
+    sizes are the page as displayed (rotation applied), so the corrections PDF
+    can be made exactly the same size as the worksheet it is printed on.
+    """
     out_dir.mkdir(parents=True, exist_ok=True)
     try:
         import pypdfium2 as pdfium
@@ -36,7 +41,10 @@ def rasterize(pdf_path: Path, out_dir: Path, dpi: int = 150) -> list[tuple[Path,
             img = page.render(scale=dpi / 72).to_pil().convert("L")
             p = out_dir / f"page_{i + 1:03d}.png"
             img.save(p)
-            out.append((p, img.width, img.height))
+            wpt, hpt = (float(v) for v in page.get_size())
+            if (wpt > hpt) != (img.width > img.height) and abs(wpt - hpt) > 1:
+                wpt, hpt = hpt, wpt  # page is rotated
+            out.append((p, img.width, img.height, round(wpt, 3), round(hpt, 3)))
             page.close()
         pdf.close()
         return out
@@ -51,7 +59,7 @@ def rasterize(pdf_path: Path, out_dir: Path, dpi: int = 150) -> list[tuple[Path,
             target = out_dir / f"page_{i:03d}.png"
             f.rename(target)
             with Image.open(target) as im:
-                res.append((target, im.width, im.height))
+                res.append((target, im.width, im.height, im.width * 72 / dpi, im.height * 72 / dpi))
         return res
     raise PdfError("No PDF renderer installed. Run setup.bat again (it installs pypdfium2).")
 

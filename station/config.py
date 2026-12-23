@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
-VERSION = "2.0.0"
+VERSION = "2.2.0"
 
 
 def dirs() -> dict[str, Path]:
@@ -52,8 +52,10 @@ class Settings:
     review_threshold: float = 0.8  # questions the AI is less sure about go to Review
     page_dpi: int = 150
     extra_instructions: str = ""  # added to the grading prompt (centre rules)
-    corrections_worked_solutions: bool = True
-    corrections_include_pages: bool = True
+    # Corrections PDF: put a tick over correct questions too (only matters on
+    # pages that are not fully correct; a fully correct page always gets one
+    # large tick).
+    overlay_correct: bool = False
     manual_minutes_per_page: float = 2.0  # time study baseline for "time saved"
 
     @property

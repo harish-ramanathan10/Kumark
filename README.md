@@ -1,9 +1,9 @@
-# Kumark 2
+# Kumark 2.2
 
 AI grading for Kumon math worksheets. Upload a student's completed worksheets as a
 PDF, and Gemini reads every question, solves it, and awards **1, ½ or 0 marks** with a
-short correction. You check anything the AI was unsure about, approve, and download a
-**corrections PDF** for the student.
+two-line explanation. You check anything the AI was unsure about, stamp it approved,
+and print the **corrections PDF** straight onto the student's own worksheets.
 
 This is the **PDF upload edition**. The next version adds scanning and printing on the
 Brother DCP-L2550DW. Version 1 (scanner and printer, answer keys) is in the git
@@ -13,7 +13,9 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
 ## How it works
 
-1. Click **+** (or press **N**), pick the student, and drop in the PDF. That's it.
+0. The first time you open Kumark, create an instructor account. Each instructor can
+   have their own. Kumark keeps you signed in on that computer for 30 days.
+1. Click **New worksheet** (or press **N**), pick the student, and drop in the PDF.
 2. Kumark reads everything else from the pages: the **level**, **sheet numbers**, and
    the student's **start and finish times** (or a written total), so it knows how many
    minutes each worksheet took.
@@ -21,12 +23,28 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    answer itself, and gives **1, ½ or 0** with a short correction.
 4. If something can't be read (for example no time was written), the worksheet asks
    you for just that field.
-5. Check anything flagged, change marks with one click (or 1 / H / 0), then **Approve**.
-   You get a **corrections PDF** with the score, feedback, worked solutions and every
-   page with its marks drawn on it. Approving also moves the student to their next sheet.
+5. Check anything flagged, change marks with one click (or 1 / H / 0). Every wrong or
+   half-right question opens to a two-line explanation, and the worksheet has a 3 to 4
+   sentence summary of the whole booklet. Then **Stamp & approve**.
+6. As soon as a worksheet is marked, the student's **level and next sheet** move to just
+   past it (sheet 200 rolls over to the next level). Students never move backwards, and
+   you can change it on their profile if you mark something by hand.
 
-Also included: student profiles with score and time trends, a review queue, insights
-(AI agreement, time saved, minutes per sheet, where marks are lost) and CSV export.
+### The corrections PDF
+
+It has exactly the same pages, at exactly the same size, as the PDF you uploaded, and
+contains **only the marks**: no text, no questions, no score. Put the student's own
+worksheets back in the printer and print it on top.
+
+- A page where every answer is right gets **one large tick** across the page.
+- Otherwise each question gets a mark **right over its question number**: a **cross**
+  for 0 and a **triangle** for half marks.
+- Correct questions get a **tick** over the number only if **Settings > Mark correct
+  questions** is on. It is off by default.
+- The worksheet screen shows exactly what will print.
+
+Also included: student profiles, a review queue, insights (AI grading accuracy, time
+saved, where marks are lost) and CSV export.
 
 ## Set up on Windows
 
@@ -44,8 +62,8 @@ Google requires Gemini API users to be **18 or older**, so an adult (a parent, t
 adviser or the centre manager) should create the key with their Google account.
 
 1. Sign in at **https://aistudio.google.com** and click **Get API key > Create API key**.
-2. In Kumark, go to **Settings > AI grading**, paste the key and click **Save**.
-3. Click **Test connection**.
+2. In Kumark, go to **Settings > Gemini AI**, paste the key and click **Save**.
+3. Click **Test**.
 
 Notes:
 - The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
@@ -70,24 +88,28 @@ material). Demo mode can't grade real worksheets.
 - Scan or photograph pages flat, upright and well lit. One PDF per student per session.
 - Use **Centre marking rules** in Settings for house rules, such as
   "Fractions must be simplified" or "Accept 4r2 for 4 R2".
-- Keep approving: the **AI agreement** number on Insights is your accuracy evidence for
-  the 95% objective.
+- Keep approving: **AI grading accuracy** (how often your final mark matches the AI's)
+  is your evidence for the 95% objective.
+- The Brother DCP-L2550DW prints in black, so the red marks print black. That's fine:
+  the marks are thick enough to read either way.
 
 ## Running the tests
 
 Double-click `test.bat`, or run `.venv\Scripts\python -m pytest -q tests`. The tests grade
-sample PDFs end to end, call every API endpoint with good and bad input, check the
-corrections PDF, the time maths, upgrading an older database, and the Gemini requests
-and error handling with a fake network.
+sample PDFs end to end, call every API endpoint with good and bad input (signed in and
+signed out), check the marking rules and that the corrections PDF matches the original
+page sizes with nothing but marks on it, student progress, accounts and sessions, the
+time maths, upgrading an older database, and the Gemini requests with a fake network.
 
 ## Project layout
 
 ```
 station/
   server.py        web server + JSON API on 127.0.0.1:8000 (Python standard library)
+  auth.py          instructor accounts, hashed passwords, 30-day sign-in
   ai.py            Gemini grading and summaries, plus the demo grader
   submissions.py   upload -> grading -> review -> approve
-  corrections.py   the corrections PDF
+  corrections.py   the print-on-top corrections PDF and its marking rules
   pdfio.py         PDF pages -> images (pypdfium2)
   students.py      students and progress
   insights.py      overview and insights numbers

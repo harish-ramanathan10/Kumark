@@ -1,884 +1,1169 @@
-/* Kumark — web app */
+/* Kumark 2.2 · Hanko Sun */
 'use strict';
 
 /* ============================================================ icons */
 const P = {
   home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
-  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.6 14.8c1.6.8 2.6 2.6 2.9 5.2"/>',
-  sheets: '<rect x="5" y="3" width="14" height="18" rx="2.5"/><path d="M9 8h6M9 12h6M9 16h3"/>',
-  inbox: '<path d="M4 13h4.5l1.5 2.5h4l1.5-2.5H20"/><path d="M6 5h12l2 8v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-5z"/>',
+  sheets: '<path d="M6 2.8h8.5L19 7.3V21H6z"/><path d="M14 3v5h5"/>',
+  review: '<circle cx="12" cy="12" r="8.2"/><path d="m8.5 12.3 2.4 2.4 4.7-5"/>',
+  users: '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20.5c.6-3.6 3.3-5.8 6.5-5.8s5.9 2.2 6.5 5.8"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.4 14.9c1.8.9 2.8 2.8 3.1 5.6"/>',
   chart: '<path d="M5 20V12M12 20V5M19 20v-8"/>',
   settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
-  upload: '<path d="M12 15V4M7.5 8.5 12 4l4.5 4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
-  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+  up: '<path d="M12 18V6M6.5 11.5 12 6l5.5 5.5"/>',
   check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  tick: '<path d="M4.6 12.4 9.4 17.2 19.6 6.8"/>',
+  cross: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  tri: '<path d="M12 4.6 20 18.6H4z"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
   back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
-  prev: '<path d="m15 6-6 6 6 6"/>', next: '<path d="m9 6 6 6-6 6"/>',
-  more: '<circle cx="12" cy="5.5" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="12" cy="18.5" r="1.4"/>',
+  more: '<circle cx="12" cy="5.5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="18.5" r="1.5"/>',
   pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  print: '<path d="M7 9V3.5h10V9M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2"/><path d="M7 14h10v6.5H7z"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
-  moon: '<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>',
-  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-  sparkle: '<path d="M12 3.5 13.9 9l5.6 2-5.6 2L12 18.5 10.1 13 4.5 11l5.6-2z"/>',
-  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
-  alert: '<path d="M12 9v4M12 16.5h.01"/><path d="M10.3 4 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 4a2 2 0 0 0-3.4 0z"/>',
-  bolt: '<path d="M13 2 4.5 14H11l-1 8 8.5-12H12z"/>',
-  file: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>',
   open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.8M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5a9.3 9.3 0 0 0 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  out: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M10 16l-4-4 4-4M6 12h10"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  alert: '<path d="M12 8.5v4.5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
 };
-const ic = (n, s = 24, w = 1.9) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
+const ic = (n, s = 20, w = 2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
+const MARK_IC = { 1: 'tick', 0.5: 'tri', 0: 'cross' };
 
 /* ============================================================ helpers */
 const $ = id => document.getElementById(id);
-const view = $('view');
-const S = { ov: null, settings: {}, route: '', poll: null, ws: null, students: null, dlg: null, palIdx: 0, menu: null };
+const root = $('root');
+const S = { me: null, ov: null, students: [], subs: null, ws: null, pi: 0, sel: null, open: new Set(), timer: null, dlg: null, upl: null, route: '', settings: {} };
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const fm = v => v == null || v === '' || isNaN(+v) ? '–' : (Number.isInteger(+v) ? String(+v) : String(+(+v).toFixed(1)));
+const fm = v => v == null || v === '' || isNaN(+v) ? '–' : (Number.isInteger(+v) ? String(+v) : String(+(+v).toFixed(1)).replace(/\.5$/, '½').replace(/^0½$/, '½'));
+const num1 = v => v == null ? '–' : String(+(+v).toFixed(1));
 const pct = (s, m) => m ? Math.round(1000 * s / m) / 10 : null;
-const hue = n => [...String(n || '?')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 360, 11);
 const ini = n => String(n || '?').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
-const avatar = (name, cls = '') => `<span class="av ${cls}" style="--h:${hue(name)}">${esc(ini(name))}</span>`;
-const ago = t => { if (!t) return ''; const m = (Date.now() / 1000 - t) / 60; return m < 1 ? 'Now' : m < 60 ? `${Math.round(m)}m` : m < 1440 ? `${Math.round(m / 60)}h` : m < 10080 ? `${Math.round(m / 1440)}d` : new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }); };
-const colorFor = p => p == null ? 'var(--on-s-v)' : p >= 90 ? 'var(--good)' : p >= 70 ? 'var(--half)' : 'var(--bad)';
-const markCls = m => m >= 1 ? 'good' : m > 0 ? 'half' : 'bad';
-const glyph = m => m >= 1 ? '✓' : m > 0 ? '½' : '✕';
-const sheets = s => !s.level && !s.first_sheet ? '' : `${esc(s.level || '')} ${s.first_sheet ? s.first_sheet + (s.sheet_count > 1 ? '–' + (s.first_sheet + s.sheet_count - 1) : '') : ''}`.trim();
-const STATUS = { queued: ['Waiting', 'prim live'], grading: ['Grading', 'prim live'], needs_review: ['To review', 'half'], graded: ['Ready', ''], approved: ['Done', 'good'], failed: ['Failed', 'bad'] };
-const chip = st => { const [t, c] = STATUS[st] || [st, '']; return `<span class="chip ${c}"><span class="dot"></span>${t}</span>`; };
+const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+const ago = t => {
+  if (!t) return '';
+  const m = (Date.now() / 1000 - t) / 60;
+  return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 10080 ? `${Math.round(m / 1440)} d ago` : new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+const sheetsOf = s => {
+  if (!s.level && !s.first_sheet) return '';
+  const r = s.first_sheet ? (s.sheet_count > 1 ? `${s.first_sheet}–${s.first_sheet + s.sheet_count - 1}` : `${s.first_sheet}`) : '';
+  return `${s.level || ''} ${r}`.trim();
+};
+const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
 const busy = st => st === 'queued' || st === 'grading';
+const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Approved', ''], failed: ['Failed', 'red'] };
+const stateHtml = st => { const [t, c] = STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
+const scoreHtml = s => s.status === 'approved' && s.max_score ? `<span class="stamp" title="Approved">${fm(s.score)}</span>`
+  : s.max_score ? `<span class="sc ${s.status === 'needs_review' || s.status === 'graded' ? 'red' : ''}">${fm(s.score)}/${fm(s.max_score)}</span>` : '<span class="sc mu">—</span>';
+const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
+class SignedOut extends Error {}
 async function api(path, body) {
   const init = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
   let r;
-  try { r = await fetch(path, init); } catch (e) { throw new Error('Kumark isn’t running. Start it with run.bat.'); }
+  try { r = await fetch(path, init); } catch (e) { throw new Error('Kumark isn’t running. Start it with run.bat, then refresh.'); }
   const d = await r.json().catch(() => ({}));
+  if (r.status === 401 && d.signed_out) { signedOut(); throw new SignedOut('Signed out'); }
   if (!r.ok) throw new Error(d.error || `Something went wrong (${r.status})`);
   return d;
 }
 const post = (p, b = {}) => api(p, b);
 
 function snack(msg, err = false) {
-  const el = document.createElement('div');
+  const box = $('snacks'), el = document.createElement('div');
   el.className = 'snack' + (err ? ' err' : '');
-  el.textContent = msg;
-  $('snack').appendChild(el);
-  while ($('snack').children.length > 3) $('snack').firstChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, err ? 6000 : 2600);
+  el.innerHTML = (err ? ic('alert', 18) : ic('check', 18, 2.4)) + `<span>${esc(msg)}</span>`;
+  box.appendChild(el);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, err ? 6000 : 2800);
 }
-const fail = e => snack(e && e.message ? e.message : String(e), true);
+const fail = e => { if (!(e instanceof SignedOut)) snack(e && e.message ? e.message : String(e), true); };
+function withBusy(btn, fn) {
+  return async (...a) => {
+    if (btn) { if (btn.classList.contains('busy')) return; btn.classList.add('busy'); btn.disabled = true; }
+    try { return await fn(...a); } catch (e) { fail(e); } finally { if (btn && btn.isConnected) { btn.classList.remove('busy'); btn.disabled = false; } }
+  };
+}
+function stagger(el) { el.querySelectorAll('.stagger').forEach(g => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12)))); }
+function chips(n, total, cls) {
+  const out = [];
+  for (let i = 0; i < total; i++) out.push(`<i class="${i < n ? cls : ''}" style="--i:${i}"></i>`);
+  return out.join('');
+}
 
-function ring(p, size = 88, stroke = 8, label = '', sub = '') {
-  const r = (size - stroke) / 2, c = 2 * Math.PI * r, v = p == null ? 0 : Math.max(0, Math.min(100, p));
-  return `<div class="ring" style="width:${size}px;height:${size}px"><svg width="${size}" height="${size}" aria-hidden="true">
-    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="var(--s-highest)" stroke-width="${stroke}"/>
-    <circle class="arc" cx="${size / 2}" cy="${size / 2}" r="${r}" fill="none" stroke="${p == null ? 'transparent' : colorFor(p)}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c}" stroke-dashoffset="${c}" data-off="${c * (1 - v / 100)}"/></svg>
-    <div class="lab">${label || `<b>${p == null ? '–' : Math.round(v) + '%'}</b>`}${sub ? `<span>${sub}</span>` : ''}</div></div>`;
+/* ============================================================ boot & auth */
+async function boot() {
+  root.innerHTML = '<div class="loading"><span class="seal">K</span></div>';
+  let st;
+  try { st = await api('/api/auth/status'); } catch (e) { root.innerHTML = `<div class="loading"><div class="empty"><span class="seal">K</span><b>Kumark isn’t running</b>Start it with run.bat, then refresh this page.</div></div>`; return; }
+  S.centre = st.centre_name;
+  if (!st.signed_in) return renderAuth(st.has_accounts ? 'signin' : 'signup', !st.has_accounts);
+  S.me = st.account;
+  await enterApp();
 }
-function spark(vals, w = 88, h = 32) {
-  const v = (vals || []).filter(x => x != null);
-  if (v.length < 2) return '';
-  const lo = Math.min(...v), hi = Math.max(...v), st = w / (v.length - 1), rg = Math.max(1, hi - lo);
-  const pts = v.map((x, i) => [i * st, h - 4 - (x - lo) / rg * (h - 8)]);
-  return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" aria-hidden="true"><path class="draw" d="${pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('')}" stroke="var(--primary)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="${pts.at(-1)[0]}" cy="${pts.at(-1)[1]}" r="3" fill="var(--primary)"/></svg>`;
-}
-function afterRender() {
-  requestAnimationFrame(() => {
-    view.querySelectorAll('.ring .arc[data-off]').forEach(a => { a.style.strokeDashoffset = a.dataset.off; });
-    view.querySelectorAll('[data-count]').forEach(el => {
-      const to = parseFloat(el.dataset.count), dec = +(el.dataset.dec || 0), t0 = performance.now();
-      if (isNaN(to)) return;
-      const step = now => { const k = Math.min(1, (now - t0) / 800), e = 1 - Math.pow(1 - k, 3); el.textContent = (to * e).toFixed(dec); if (k < 1) requestAnimationFrame(step); };
-      requestAnimationFrame(step);
-    });
-    view.querySelectorAll('.stagger').forEach(g => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 14))));
-  });
-}
-function render(html, animateIn = true) {
-  view.innerHTML = animateIn ? `<div class="page">${html}</div>` : `<div>${html}</div>`;
-  afterRender();
-}
-const num = (v, dec = 0) => v == null ? '–' : `<span data-count="${v}" data-dec="${dec}">0</span>`;
 
-/* ripple */
-document.addEventListener('pointerdown', e => {
-  const t = e.target.closest('.btn,.icon,.li,.click,.pick,.fab,.menu button,.menu a,.pal-i,.dest .pill');
-  if (!t || t.disabled) return;
-  const r = t.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2;
-  const s = document.createElement('span');
-  s.className = 'ripple';
-  Object.assign(s.style, { width: d + 'px', height: d + 'px', left: e.clientX - r.left - d / 2 + 'px', top: e.clientY - r.top - d / 2 + 'px' });
-  t.appendChild(s);
-  setTimeout(() => s.remove(), 600);
-});
+function signedOut() {
+  if (!S.me) return;
+  S.me = null;
+  clearTimer();
+  closeAll();
+  renderAuth('signin', false, 'You were signed out. Sign in again to continue.');
+}
+
+function renderAuth(mode, firstRun, note = '') {
+  clearTimer();
+  closeAll();
+  S.me = null;
+  document.title = 'Sign in · Kumark';
+  root.innerHTML = `<div class="auth">
+    <div class="art"><div class="ring2"></div><div class="bigsun"></div>
+      <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
+      <h1>Marking, stamped and done.</h1><p>Drop in a scanned worksheet. Kumark marks it, you check it, and the corrections print right onto the page.</p></div>
+    <div class="formside"><div class="box" id="authbox"></div></div></div>`;
+  drawAuthForm(mode, firstRun, note);
+}
+
+function drawAuthForm(mode, firstRun, note = '') {
+  const up = mode === 'signup';
+  $('authbox').innerHTML = `
+    <h2>${up ? (firstRun ? 'Set up Kumark' : 'Create an account') : 'Welcome back'}</h2>
+    <div class="sub">${up ? (firstRun ? 'Create the first instructor account for this centre.' : 'Each instructor gets their own sign-in.') : esc(note || 'Sign in to keep marking.')}</div>
+    <div class="seg2 ${up ? 'right' : ''}"><span class="knob"></span><button type="button" class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button type="button" class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>
+    <form class="form" id="authform" novalidate>
+      ${up ? '<label class="field"><span>Your name</span><input class="inp" name="name" autocomplete="name" placeholder="Richa Arora" maxlength="60"></label>' : ''}
+      <label class="field"><span>Email</span><input class="inp" name="email" type="email" autocomplete="${up ? 'email' : 'username'}" placeholder="you@example.com"></label>
+      <label class="field"><span>Password</span><div class="pw"><input class="inp" name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${up ? 'At least 8 characters' : ''}"><button type="button" data-act="pw" aria-label="Show password">${ic('eye', 18)}</button></div></label>
+      <div class="ferr" id="autherr"></div>
+      <button class="btn p" type="submit">${up ? 'Create account' : 'Sign in'}</button>
+    </form>
+    <div class="fine">You stay signed in on this computer for 30 days.</div>`;
+  const form = $('authform');
+  setTimeout(() => form.querySelector('input').focus(), 60);
+  $('authbox').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (b.dataset.mode !== mode) drawAuthForm(b.dataset.mode, firstRun); });
+  form.querySelector('[data-act=pw]').onclick = e => {
+    const i = form.password, show = i.type === 'password';
+    i.type = show ? 'text' : 'password';
+    e.currentTarget.innerHTML = ic(show ? 'eyeoff' : 'eye', 18);
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const btn = form.querySelector('button[type=submit]'), err = $('autherr');
+    const data = Object.fromEntries(new FormData(form));
+    form.querySelectorAll('.inp').forEach(i => i.classList.remove('err'));
+    const bad = (name, msg) => { err.textContent = msg; const i = form[name]; if (i) { i.classList.add('err'); i.focus(); } };
+    if (up && !String(data.name || '').trim()) return bad('name', 'Enter your name');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(data.email || '').trim())) return bad('email', 'Enter a valid email address');
+    if (up && String(data.password || '').length < 8) return bad('password', 'Use a password of at least 8 characters');
+    if (!data.password) return bad('password', 'Enter your password');
+    err.textContent = '';
+    btn.classList.add('busy'); btn.disabled = true;
+    try {
+      const r = await post(up ? '/api/auth/signup' : '/api/auth/signin', data);
+      S.me = r.account;
+      await enterApp();
+      snack(up ? `Welcome to Kumark, ${first(r.account.name)}` : `Signed in as ${r.account.name}`);
+    } catch (ex) {
+      err.textContent = ex.message;
+      btn.classList.remove('busy'); btn.disabled = false;
+    }
+  };
+}
+
+async function signOut() {
+  try { await post('/api/auth/signout'); } catch (e) { /* signing out anyway */ }
+  S.me = null;
+  renderAuth('signin', false, 'You’re signed out.');
+}
 
 /* ============================================================ shell */
-const DEST = [['home', 'Home', 'home', '#/'], ['students', 'Students', 'users', '#/students'], ['worksheets', 'Worksheets', 'sheets', '#/worksheets'], ['review', 'Review', 'inbox', '#/review'], ['insights', 'Insights', 'chart', '#/insights']];
-function shell(active, title, { back = '', actions = '' } = {}) {
-  const o = S.ov || {};
-  setHtml($('rail'), `
-    <div class="logo" title="Kumark">${ic('check', 22, 3)}</div>
-    <button class="fab" data-act="newWs" title="New worksheet (N)" aria-label="New worksheet">${ic('plus', 26, 2.4)}</button>
-    ${DEST.map(([k, l, i, h]) => `<a class="dest ${active === k ? 'on' : ''}" href="${h}"><span class="pill">${ic(i, 22)}</span>${l}${k === 'review' && o.pending_review ? `<span class="badge">${o.pending_review > 99 ? '99+' : o.pending_review}</span>` : ''}</a>`).join('')}
-    <div class="rail-end"><a class="dest ${active === 'settings' ? 'on' : ''}" href="#/settings"><span class="pill">${ic('settings', 22)}</span>Settings</a>
-    <button class="icon" data-act="theme" title="Dark mode" aria-label="Toggle dark mode">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon', 20)}</button></div>`);
-  setHtml($('bar'), `${back ? `<a class="icon" href="${back}" aria-label="Back">${ic('back', 22)}</a>` : ''}<h1>${title}</h1>
-    ${actions || `<button class="searchbar" data-act="palette">${ic('search', 20)}<span>Search</span><kbd>Ctrl K</kbd></button>`}`);
+async function enterApp() {
+  root.innerHTML = `<div class="app" id="app">
+    <aside class="side" id="side"></aside><div class="scrim2" id="scrim2"></div>
+    <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">K</span><b>Kumark</b><button class="icb" data-act="new" aria-label="New worksheet">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
+  $('scrim2').onclick = () => $('app').classList.remove('menu-open');
+  await Promise.all([loadMeta(), loadStudents()]);
+  route();
 }
-function setHtml(el, html) { if (el._html !== html) { el.innerHTML = html; el._html = html; } }
-async function meta() {
-  try { S.ov = await api('/api/overview'); S.settings = S.ov.settings || {}; } catch (e) { fail(e); S.ov = S.ov || {}; }
+async function loadMeta() { try { S.ov = await api('/api/overview'); S.settings = S.ov.settings || {}; } catch (e) { fail(e); S.ov = S.ov || {}; } }
+async function loadStudents() { try { S.students = (await api('/api/students')).students; } catch (e) { fail(e); } }
+
+function drawSide(active) {
+  const side = $('side');
+  if (!side) return;
+  const o = S.ov || {};
+  const recent = [...S.students].sort((a, b) => (b.last_at || b.created_at || 0) - (a.last_at || a.created_at || 0)).slice(0, 6);
+  const nav = [['today', 'Today', 'home', '#/'], ['worksheets', 'Worksheets', 'sheets', '#/worksheets'], ['review', 'Review', 'review', '#/review'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
+  const html = `
+    <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
+    <button class="newbtn" data-act="new">${ic('plus', 18, 2.6)}New worksheet<kbd>N</kbd></button>
+    <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}</a>`).join('')}</nav>
+    <div class="slab"><span>Students</span><a href="#/students">All</a></div>
+    <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? 'Next ' + esc(nextOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
+    <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
+      <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc(S.ov && S.ov.settings ? S.ov.settings.centre_name : S.centre || '')}</small></div></button></div>`;
+  if (side._h !== html) { side.innerHTML = html; side._h = html; }
+}
+
+function render(html) {
+  const v = $('view');
+  if (!v) return;
+  v.innerHTML = `<div class="page">${html}</div>`;
+  stagger(v);
 }
 
 /* ============================================================ router */
 const ROUTES = [
-  [/^#?\/?$/, () => pHome()],
-  [/^#\/students$/, () => pStudents()],
-  [/^#\/students\/(\d+)$/, m => pStudent(+m[1])],
-  [/^#\/worksheets$/, () => pWorksheets()],
-  [/^#\/w\/(\d+)$/, m => pWorksheet(+m[1])],
-  [/^#\/review$/, () => pReview()],
-  [/^#\/insights$/, () => pInsights()],
-  [/^#\/settings$/, () => pSettings()],
+  [/^#?\/?$/, () => pToday(), 'today'],
+  [/^#\/worksheets$/, () => pWorksheets(), 'worksheets'],
+  [/^#\/w\/(\d+)$/, m => pWorksheet(+m[1]), 'worksheets'],
+  [/^#\/review$/, () => pReview(), 'review'],
+  [/^#\/students$/, () => pStudents(), 'students'],
+  [/^#\/students\/(\d+)$/, m => pStudent(+m[1]), 'students'],
+  [/^#\/insights$/, () => pInsights(), 'insights'],
+  [/^#\/settings$/, () => pSettings(), 'settings'],
 ];
-let routeSeq = 0;
-async function router() {
-  const seq = ++routeSeq;
-  clearTimeout(S.poll); S.poll = null; S.ws = null; S.menu = null;
-  closeOverlays(true);
-  S.route = location.hash || '#/';
-  await meta();
-  if (seq !== routeSeq) return;
-  const r = ROUTES.find(([rx]) => rx.test(S.route));
-  if (!r) { location.hash = '#/'; return; }
-  try { await r[1](S.route.match(r[0])); }
-  catch (e) {
-    shell('', 'Something went wrong');
-    render(`<div class="banner err">${ic('alert', 20)}<span>${esc(e.message)}</span><a class="btn text" href="#/" style="margin-left:auto">Home</a></div>`);
+function clearTimer() { if (S.timer) { clearTimeout(S.timer); S.timer = null; } }
+async function route() {
+  if (!S.me || !$('view')) return;
+  clearTimer();
+  closeMenu();
+  const h = location.hash || '#/';
+  const app = $('app');
+  if (app) app.classList.remove('menu-open');
+  for (const [rx, fn, nav] of ROUTES) {
+    const m = h.match(rx);
+    if (m) {
+      S.route = h;
+      drawSide(nav);
+      const main = $('main');
+      if (main) main.scrollTop = 0;
+      try { await fn(m); } catch (e) { fail(e); }
+      return;
+    }
   }
-  window.scrollTo(0, 0);
+  location.hash = '#/';
 }
-window.addEventListener('hashchange', router);
-const go = h => { if (location.hash === h) router(); else location.hash = h; };
+window.addEventListener('hashchange', route);
 
-/* ============================================================ home */
-async function pHome() {
-  const o = S.ov, st = S.settings;
-  shell('home', 'Home');
-  const h = new Date().getHours();
-  const noAI = st.ai_provider !== 'demo' && !st.gemini_key_set;
+/* ============================================================ TODAY */
+async function pToday() {
+  document.title = 'Today · Kumark';
+  await Promise.all([loadMeta(), loadSubs()]);
+  if (!/^#?\/?$/.test(location.hash || '#/')) return;
+  drawSide('today');
+  const d = new Date();
   render(`
-    <div class="hello"><div class="date">${new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}</div>
-      <h2>Good ${h < 12 ? 'morning' : h < 18 ? 'afternoon' : 'evening'}${st.tutor_name ? ', ' + esc(st.tutor_name.split(' ')[0]) : ''}</h2></div>
-    ${noAI ? `<a class="banner err" href="#/settings">${ic('bolt', 20)}<span><span class="lbl">Connect Gemini</span>Add your API key to start grading</span><span style="margin-left:auto">${ic('next', 20)}</span></a>` : ''}
-    <label class="drop" id="homeDrop" data-act="newWs"><span class="blob"></span><span class="blob b2"></span>
-      <span class="dz">${ic('upload', 30, 2.1)}</span><div><h3>New worksheet</h3><p>Drop a PDF or click to choose</p></div></label>
-    <div class="grid g4 stagger" style="margin-top:16px">
-      <div class="card stat"><div class="k">This week</div><div class="v">${num(o.worksheets_week)}<small>worksheets</small></div></div>
-      <div class="card stat"><div class="k">Average score</div><div class="v">${num(o.avg_score, 1)}${o.avg_score != null ? '<small>%</small>' : ''}</div></div>
-      <div class="card stat"><div class="k">Time per sheet</div><div class="v">${num(o.min_per_sheet, 1)}${o.min_per_sheet != null ? '<small>min</small>' : ''}</div></div>
-      <a class="card stat click" href="#/review"><div class="k">To review</div><div class="v" style="${o.pending_review ? 'color:var(--half)' : ''}">${num(o.pending_review)}</div></a>
+    <div class="phead"><div class="t"><div class="eyebrow">${esc(d.toLocaleDateString(undefined, { month: 'long', day: 'numeric' }))} · ${esc(S.settings.centre_name || '')}</div><h1>${esc(d.toLocaleDateString(undefined, { weekday: 'long' }))}</h1></div>
+      <div class="r"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span><kbd>Ctrl K</kbd></button></div></div>
+    <div class="grid stagger">
+      <div class="card tray" data-act="new" role="button" tabindex="0" aria-label="New worksheet"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
+        <div style="min-width:0"><h2>Place a worksheet on the tray</h2><p>Pick the student, drop the PDF. Kumark reads the level, sheet and time.</p><div class="picks" id="picks"></div></div></div>
+      <div class="card stats" id="stats"></div>
     </div>
-    <div class="sec-h"><h2>Recent</h2>${(o.recent || []).length ? '<a class="btn text" href="#/worksheets">See all</a>' : ''}</div>
-    ${(o.recent || []).length ? wsList(o.recent) : emptyState('sheets', 'No worksheets yet', 'Your graded worksheets will appear here.', '<button class="btn filled" data-act="newWs">' + ic('plus', 20, 2.2) + 'New worksheet</button>')}`);
-  bindDrop($('homeDrop'));
+    <div class="row2 stagger">
+      <div class="card"><div class="lh"><h2>Recent worksheets</h2><a href="#/worksheets">All worksheets</a></div><div id="recent"></div></div>
+      <div class="card rvcard" id="tor"></div>
+    </div>`);
+  drawToday();
+  pollToday();
 }
-const emptyState = (icon, t, d, action = '') => `<div class="card empty"><div class="art">${ic(icon, 32)}</div><h3>${t}</h3><p>${d}</p>${action}</div>`;
-function wsList(rows, showName = true) {
-  return `<div class="list stagger">${rows.map(r => {
-    const p = pct(r.score, r.max_score), sh = sheets(r);
-    const extra = [r.page_count ? `${r.page_count} page${r.page_count > 1 ? 's' : ''}` : '', r.minutes ? `${fm(r.minutes)} min` : ''].filter(Boolean);
-    const title = showName ? esc(r.student_name) : (sh || 'Worksheet');
-    const sub = (showName ? [sh, ...extra] : extra).filter(Boolean).join(' · ');
-    return `<a class="li" href="#/w/${r.id}">${showName ? avatar(r.student_name) : `<span class="av" style="--h:230">${ic('sheets', 20)}</span>`}
-      <div class="mid"><div class="t">${title}</div><div class="s">${sub}</div></div>
-      <div class="end">${r.status === 'needs_review' || busy(r.status) || r.status === 'failed' ? chip(r.status) : ''}
-      <span class="score" style="color:${colorFor(p)}">${p == null ? '' : `${fm(r.score)}/${fm(r.max_score)}`}</span><span class="when">${ago(r.created_at)}</span></div></a>`;
-  }).join('')}</div>`;
+async function loadSubs() { try { S.subs = (await api('/api/submissions')).submissions; } catch (e) { fail(e); S.subs = S.subs || []; } }
+function drawToday() {
+  const o = S.ov || {}, subs = S.subs || [];
+  const picks = [...S.students].sort((a, b) => (b.last_at || b.created_at || 0) - (a.last_at || a.created_at || 0)).slice(0, 3);
+  const pk = $('picks');
+  if (pk) pk.innerHTML = picks.map(s => `<button class="pk" data-act="newFor" data-id="${s.id}" title="New worksheet for ${esc(s.name)}"><span class="av">${esc(ini(s.name))}</span><span>${esc(first(s.name))}</span></button>`).join('')
+    + `<button class="pk" data-act="new"><span class="av more">${picks.length ? '+' : ic('plus', 14, 2.6)}</span><span>${picks.length ? 'More' : 'Choose student'}</span></button>`;
+  const wk = o.worksheets_week || 0, tr = o.to_review || 0;
+  const st = $('stats');
+  if (st) st.innerHTML = `
+    <div class="st"><small>Marked this week</small><b>${wk}</b><div class="chips">${wk ? chips(Math.min(wk, 20), Math.min(wk, 20), 'f') + (wk > 20 ? `<em>+${wk - 20}</em>` : '') : '<span class="none">None yet</span>'}</div></div>
+    <div class="st"><small>Average score</small><b>${o.avg_score == null ? '–' : Math.round(o.avg_score)}<sub>${o.avg_score == null ? '' : '%'}</sub></b><div class="chips">${o.avg_score == null ? '<span class="none">After the first worksheet</span>' : chips(Math.round(o.avg_score / 10), 10, 'f')}</div></div>
+    <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b><div class="chips">${o.agreement == null ? '<span class="none">After your first approval</span>' : chips(Math.round(o.agreement / 10), 10, 'f')}</div></div>
+    <div class="st"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b><div class="chips">${tr ? chips(Math.min(tr, 20), Math.min(tr, 20), 'r') + (tr > 20 ? `<em>+${tr - 20}</em>` : '') : '<span class="none">All caught up</span>'}</div></div>`;
+  const rc = $('recent');
+  if (rc) rc.innerHTML = (o.recent || []).length ? (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b>Drop a scanned worksheet on the tray to mark your first one.</div>`;
+  const todo = subs.filter(s => s.status === 'needs_review' || s.status === 'graded');
+  const tor = $('tor');
+  if (tor) tor.innerHTML = `<h2>To review ${todo.length ? `<span>${todo.length}</span>` : ''}</h2>` + (todo.length
+    ? todo.slice(0, 5).map(s => `<div class="rv" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="av">${esc(ini(s.student_name))}</span><div style="min-width:0"><b>${esc(s.student_name)}${s.pending_review ? `<span class="flag">${s.pending_review} unsure</span>` : ''}</b><small>${esc(sheetsOf(s) || s.page_count + ' pages')} · ${esc(ago(s.graded_at || s.created_at))}</small></div><span class="sc red">${fm(s.score)}/${fm(s.max_score)}</span></div>`).join('')
+      + (todo.length > 5 ? `<a class="link" href="#/review" style="display:block;text-align:center;padding:6px">See all ${todo.length}</a>` : '')
+    : `<div class="empty" style="padding:20px 10px 24px"><span class="seal">✓</span><b>All caught up</b>Nothing is waiting for you.</div>`);
+}
+function wrow(s) {
+  return `<div class="wr" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="nm"><span class="av">${esc(ini(s.student_name))}</span><span>${esc(s.student_name)}</span></span>
+    <span class="mu">${esc(sheetsOf(s) || (s.page_count ? s.page_count + ' pages' : ''))}${s.minutes ? ' · ' + num1(s.minutes) + ' min' : ''}</span>${stateHtml(s.status)}${busy(s.status) || s.status === 'failed' ? '<span class="sc mu">—</span>' : scoreHtml(s)}</div>`;
+}
+function pollToday() {
+  const live = (S.ov && S.ov.in_progress) || (S.subs || []).some(s => busy(s.status));
+  if (!live) return;
+  S.timer = setTimeout(async () => {
+    if (!/^#?\/?$/.test(location.hash || '#/')) return;
+    const before = JSON.stringify([S.ov && S.ov.recent, S.subs]);
+    await Promise.all([loadMeta(), loadSubs()]);
+    if (!/^#?\/?$/.test(location.hash || '#/')) return;
+    if (JSON.stringify([S.ov && S.ov.recent, S.subs]) !== before) { drawToday(); drawSide('today'); }
+    pollToday();
+  }, 2500);
 }
 
-/* ============================================================ new worksheet dialog */
-function openNew(opts = {}) {
-  S.dlg = { kind: 'new', file: opts.file || null, studentId: opts.studentId || null, q: '', adding: false, uploading: false, pct: 0 };
-  loadStudents().then(() => { drawNew(); maybeUpload(); }).catch(fail);
-  openDialog('<div class="dh"><h2>New worksheet</h2></div><div class="db"><div class="skel" style="height:240px"></div></div><div class="df"></div>');
-}
-async function loadStudents(force) { if (!S.students || force) S.students = (await api('/api/students')).students; return S.students; }
-function drawNew() {
-  const D = S.dlg; if (!D || D.kind !== 'new') return;
-  const st = (S.students || []).find(s => s.id === D.studentId);
-  if (D.uploading) {
-    $('dialog').innerHTML = `<div class="dh"><h2>Uploading</h2></div><div class="db"><div class="row" style="margin:8px 0 16px">${avatar(st ? st.name : '?')}<div style="min-width:0"><b>${esc(st ? st.name : '')}</b><div class="dim" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(D.file.name)}</div></div></div>
-      <div class="progress ${D.pct >= 100 ? 'ind' : ''}"><i style="width:${D.pct}%"></i></div><div class="dim" style="font-size:13px;margin-top:8px">${D.pct >= 100 ? 'Reading pages…' : D.pct + '%'}</div></div><div class="df"></div>`;
-    return;
-  }
-  const q = D.q.toLowerCase();
-  const list = (S.students || []).filter(s => s.name.toLowerCase().includes(q));
-  $('dialog').innerHTML = `<div class="dh"><h2>New worksheet</h2></div>
-    <div class="db">
-      <div class="search">${ic('search', 20)}<input id="dlgQ" placeholder="Student" value="${esc(D.q)}" autocomplete="off" aria-label="Search students"></div>
-      <div class="picklist" id="pickList">
-        ${list.map(s => `<button class="pick ${s.id === D.studentId ? 'on' : ''}" data-act="pickStu" data-arg="${s.id}">${avatar(s.name, 'sm')}<div><div class="t">${esc(s.name)}</div>${s.level ? `<div class="s">Level ${esc(s.level)}</div>` : ''}</div><span class="chk">${ic('check', 14, 3)}</span></button>`).join('')}
-        ${D.adding ? `<div class="row" style="padding:6px 4px"><input class="input sm" id="newName" placeholder="Name" value="${esc(D.q)}" autocomplete="off"><button class="btn filled" data-act="addStuInline">Add</button></div>`
-          : `<button class="pick" data-act="addStuShow"><span class="av sm" style="--h:230;background:var(--primary-c);color:var(--on-primary-c)">${ic('plus', 18, 2.4)}</span><div class="t">${q && !list.length ? `Add “${esc(D.q)}”` : 'Add student'}</div></button>`}
-      </div>
-      ${D.file ? `<div class="filechip"><span class="fi">PDF</span><span class="nm">${esc(D.file.name)}</span><button class="icon" data-act="clearFile" aria-label="Remove file">${ic('close', 18)}</button></div>`
-        : `<label class="dz2 ${D.studentId ? '' : 'off'}" id="dlgDrop"><input type="file" accept="application/pdf,.pdf" hidden id="dlgFile">${ic('upload', 28)}<b>Drop a PDF</b><span>or click to browse</span></label>`}
-    </div>
-    <div class="df"><span class="dim" style="font-size:13px;margin-right:auto">${!D.studentId ? 'Choose a student' : !D.file ? 'Add the worksheet' : ''}</span><button class="btn text" data-act="closeDlg">Cancel</button></div>`;
-  const inp = $('dlgQ');
-  inp.addEventListener('input', () => { D.q = inp.value; const pos = inp.selectionStart; drawNew(); const n = $('dlgQ'); n.focus(); n.setSelectionRange(pos, pos); });
-  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { const f = (S.students || []).filter(s => s.name.toLowerCase().includes(D.q.toLowerCase())); if (f.length === 1) pickStudent(f[0].id); else if (!f.length && D.q.trim()) { D.adding = true; drawNew(); } } });
-  const nn = $('newName');
-  if (nn) { nn.focus(); nn.addEventListener('keydown', e => { if (e.key === 'Enter') A.addStuInline(); }); }
-  const dz = $('dlgDrop');
-  if (dz) { bindDrop(dz, f => { D.file = f; drawNew(); maybeUpload(); }); $('dlgFile').addEventListener('change', e => { const f = e.target.files[0]; if (f && checkPdf(f)) { D.file = f; drawNew(); maybeUpload(); } }); }
-  if (!D.studentId && !nn) setTimeout(() => inp.focus(), 60);
-}
-function pickStudent(id) { const D = S.dlg; D.studentId = id; D.adding = false; drawNew(); maybeUpload(); }
-function checkPdf(f) {
-  if (!f) return false;
-  if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') { snack('Choose a PDF file', true); return false; }
-  if (f.size > 60 * 1048576) { snack('That PDF is over 60 MB', true); return false; }
-  return true;
-}
-function maybeUpload() {
-  const D = S.dlg;
-  if (!D || D.uploading || !D.file || !D.studentId) return;
-  setTimeout(() => { if (S.dlg === D && !D.uploading) upload(D); }, 280);
-}
-function upload(D) {
-  D.uploading = true; D.pct = 0; drawNew();
-  const xhr = new XMLHttpRequest();
-  xhr.upload.onprogress = e => { if (e.lengthComputable && S.dlg === D) { D.pct = Math.round(100 * e.loaded / e.total); drawNew(); } };
-  xhr.onload = () => {
-    let d = {}; try { d = JSON.parse(xhr.responseText); } catch (e) { }
-    if (xhr.status !== 200) { D.uploading = false; D.file = null; drawNew(); return fail(new Error(d.error || 'Upload failed')); }
-    closeOverlays(); S.students = null; go(`#/w/${d.id}`);
-  };
-  xhr.onerror = () => { D.uploading = false; drawNew(); fail(new Error('Upload failed. Is Kumark still running?')); };
-  xhr.open('POST', `/api/submissions?student_id=${D.studentId}&filename=${encodeURIComponent(D.file.name)}`);
-  xhr.setRequestHeader('Content-Type', 'application/pdf');
-  xhr.send(D.file);
-}
-function bindDrop(el, onFile) {
-  if (!el) return;
-  const take = f => { if (!checkPdf(f)) return; if (onFile) return onFile(f); const m = S.route.match(/^#\/students\/(\d+)$/); openNew({ file: f, studentId: m ? +m[1] : null }); };
-  ['dragenter', 'dragover'].forEach(t => el.addEventListener(t, e => { e.preventDefault(); e.stopPropagation(); el.classList.add('over'); }));
-  el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) el.classList.remove('over'); });
-  el.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); el.classList.remove('over'); hideDropAll(); take(e.dataTransfer.files[0]); });
-}
-
-/* ============================================================ worksheets */
+/* ============================================================ WORKSHEETS */
 async function pWorksheets() {
-  shell('worksheets', 'Worksheets');
-  const q = S.wq || '';
-  const rows = (await api('/api/submissions?q=' + encodeURIComponent(q))).submissions;
-  render(`<div class="search" style="margin-bottom:16px">${ic('search', 20)}<input id="wq" placeholder="Search by student, level or sheet" value="${esc(q)}" aria-label="Search worksheets"></div>
-    <div id="wlist">${rows.length ? wsList(rows) : q ? emptyState('search', 'No matches', 'Try another name or level.') : emptyState('sheets', 'No worksheets yet', 'Upload a PDF to grade your first worksheet.', `<button class="btn filled" data-act="newWs">${ic('plus', 20, 2.2)}New worksheet</button>`)}</div>`);
-  const inp = $('wq');
-  let t;
-  inp.addEventListener('input', () => {
-    clearTimeout(t);
-    t = setTimeout(async () => {
-      S.wq = inp.value;
-      try { const r = (await api('/api/submissions?q=' + encodeURIComponent(S.wq))).submissions; $('wlist').innerHTML = r.length ? wsList(r) : emptyState('search', 'No matches', 'Try another name or level.'); afterRender(); } catch (e) { fail(e); }
-    }, 200);
-  });
+  document.title = 'Worksheets · Kumark';
+  render(`<div class="phead"><div class="t"><div class="eyebrow">Every upload</div><h1>Worksheets</h1></div>
+    <div class="r"><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div><button class="btn p" data-act="new">${ic('plus', 18, 2.6)}New worksheet</button></div></div>
+    <div class="card" id="wlist"><div class="empty">Loading…</div></div>`);
+  const draw = async () => {
+    const q = $('wq') ? $('wq').value.trim() : '';
+    try {
+      const r = await api('/api/submissions?q=' + encodeURIComponent(q));
+      if (!$('wlist')) return;
+      $('wlist').innerHTML = r.submissions.length ? `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a student’s name, a level like C, or a sheet number.' : 'Drop a scanned worksheet anywhere to mark it.'}</div>`;
+      stagger($('wlist'));
+      if (r.submissions.some(s => busy(s.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/worksheets') draw(); }, 3000); }
+    } catch (e) { fail(e); }
+  };
+  $('wq').addEventListener('input', debounce(draw, 220));
+  draw();
 }
 
-/* ============================================================ worksheet */
+/* ============================================================ WORKSHEET */
 async function pWorksheet(id) {
-  const sub = await api(`/api/submissions/${id}`);
-  const prev = S.ws && S.ws.id === id ? S.ws : null;
-  S.ws = { id, sub, page: prev ? prev.page : 0, sel: prev ? prev.sel : null, t0: Date.now() };
-  drawWs(true);
-}
-function wsShell(sub) {
-  shell('worksheets', esc(sub.student_name), { back: '#/worksheets', actions: wsActions(sub) });
-}
-function wsActions(sub) {
-  if (busy(sub.status)) return '<span style="margin-left:auto"></span>';
-  const done = sub.status === 'approved';
-  return `<div class="row" style="margin-left:auto;gap:8px">
-    ${sub.status === 'failed' ? '' : done ? `<a class="btn filled" href="/api/submissions/${sub.id}/corrections.pdf?download=1">${ic('download', 20)}Corrections PDF</a>`
-      : `<a class="btn tonal" href="/api/submissions/${sub.id}/corrections.pdf" target="_blank">${ic('pdf', 20)}Preview</a><button class="btn filled" data-act="approve">${ic('check', 20, 2.4)}Approve</button>`}
-    <div class="menu-wrap"><button class="icon" data-act="wsMenu" aria-label="More">${ic('more', 22)}</button>${S.menu === 'ws' ? wsMenu(sub) : ''}</div></div>`;
-}
-function wsMenu(sub) {
-  return `<div class="menu" id="wsMenuEl">
-    ${sub.status !== 'failed' ? `<a href="/api/submissions/${sub.id}/corrections.pdf" target="_blank">${ic('open', 20)}Open corrections PDF</a>` : ''}
-    <a href="/api/submissions/${sub.id}/original.pdf" target="_blank">${ic('file', 20)}Original PDF</a>
-    ${sub.status !== 'failed' ? `<button data-act="editDetails">${ic('edit', 20)}Edit details</button>` : ''}
-    ${sub.status === 'approved' ? `<button data-act="reopen">${ic('undo', 20)}Reopen</button>` : ''}
-    <button data-act="regrade">${ic('refresh', 20)}Grade again</button>
-    <hr><button class="danger" data-act="delWs">${ic('trash', 20)}Delete</button></div>`;
-}
-function drawWs(first = false) {
-  const W = S.ws; if (!W) return;
-  const sub = W.sub;
-  wsShell(sub);
-  if (busy(sub.status)) return drawGrading(first);
-  if (sub.status === 'failed') {
-    render(`<div class="card empty"><div class="art" style="background:var(--bad-c);color:var(--bad)">${ic('alert', 32)}</div><h3>Grading stopped</h3><p style="max-width:520px;margin:0 auto 20px">${esc(sub.error || 'Something went wrong.')}</p>
-      <div class="row" style="justify-content:center"><a class="btn text" href="#/settings">Settings</a><button class="btn filled" data-act="retry">${ic('refresh', 20)}Try again</button></div></div>`, first);
+  S.ws = null; S.pi = 0; S.sel = null; S.open = new Set();
+  render(`<div class="phead"><a class="back" href="#/worksheets" aria-label="Back">${ic('back', 20)}</a><div class="t"><div class="eyebrow">Worksheet</div><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div></div>`);
+  let s;
+  try { s = await api('/api/submissions/' + id); } catch (e) {
+    if (e instanceof SignedOut) return;
+    render(`<div class="card empty"><span class="seal">K</span><b>Worksheet not found</b><a class="link" href="#/worksheets">Back to worksheets</a></div>`);
     return;
   }
-  W.page = Math.max(0, Math.min(W.page, sub.pages.length - 1));
-  render(`
-    <div id="missingWrap">${missingBanner(sub)}</div>
-    <div class="ws-top"><div class="meta" id="wsMeta">${metaChips(sub)}</div><span class="dim" style="margin-left:auto;font-size:13px">${new Date(sub.created_at * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span></div>
-    <div class="card scorecard" id="scorecard">${scoreHtml(sub)}</div>
-    <div class="ws-body">
-      <div class="card viewer" id="viewer">${viewerHtml()}</div>
-      <div class="card qs" id="qs">${questionsHtml()}</div>
-    </div>`, first);
-  bindMissing();
+  if (location.hash !== '#/w/' + id) return;
+  S.ws = s;
+  S.wsOpened = Date.now();
+  const firstWrong = s.pages.findIndex(p => p.questions.some(q => q.mark < 1));
+  S.pi = firstWrong >= 0 ? firstWrong : 0;
+  drawWorksheet();
+  if (busy(s.status)) pollWs(id);
 }
-function metaChips(sub) {
-  return [sub.level ? `<span class="chip prim">Level ${esc(sub.level)}</span>` : '',
-    sub.first_sheet ? `<span class="chip">${sub.sheet_count > 1 ? 'Sheets' : 'Sheet'} ${sub.first_sheet}${sub.sheet_count > 1 ? '–' + (sub.first_sheet + sub.sheet_count - 1) : ''}</span>` : '',
-    sub.minutes != null ? `<span class="chip">${ic('clock', 16)}${fm(sub.minutes)} min</span>` : '', chip(sub.status)].join('');
+function pollWs(id) {
+  clearTimer();
+  S.timer = setTimeout(async () => {
+    if (location.hash !== '#/w/' + id) return;
+    let s;
+    try { s = await api('/api/submissions/' + id); } catch (e) { fail(e); return; }
+    if (location.hash !== '#/w/' + id) return;
+    const was = S.ws.status;
+    S.ws = s;
+    if (busy(s.status)) { drawGradingProgress(); pollWs(id); }
+    else {
+      const firstWrong = s.pages.findIndex(p => p.questions.some(q => q.mark < 1));
+      S.pi = firstWrong >= 0 ? firstWrong : 0;
+      drawWorksheet();
+      Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('worksheets'));
+      if (busy(was) && s.status !== 'failed') snack(`Marked: ${fm(s.score)} of ${fm(s.max_score)}`);
+    }
+  }, 1400);
 }
-function scoreHtml(sub) {
-  const p = pct(sub.score, sub.max_score);
-  const all = sub.pages.flatMap(x => x.questions);
-  const n1 = all.filter(q => q.mark >= 1).length, nh = all.filter(q => q.mark > 0 && q.mark < 1).length, n0 = all.filter(q => q.mark <= 0).length;
-  const sm = sub.summary || {};
-  return `${ring(p, 92, 9, `<b>${fm(sub.score)}<span style="font-size:13px;color:var(--on-s-v)">/${fm(sub.max_score)}</span></b>`, p == null ? '' : Math.round(p) + '%')}
-    <div class="tally"><div><span class="mk good">✓</span><b>${n1}</b></div><div><span class="mk half">½</span><b>${nh}</b></div><div><span class="mk bad">✕</span><b>${n0}</b></div></div>
-    ${sm.headline ? `<div class="sum"><b>${esc(sm.headline)}</b><span>${esc(sm.overall_comment || '')}</span></div>` : '<div style="flex:1"></div>'}`;
+
+function wsHeader(s) {
+  const t0 = s.pages.find(p => p.time_start), t1 = s.pages.slice().reverse().find(p => p.time_end);
+  const range = (s.sheet_count || 1) === 1 && t0 && t1 ? ` · ${esc(t0.time_start)}–${esc(t1.time_end)}` : '';
+  const minutes = s.minutes != null ? `<span class="mc">Worked <b>${num1(s.minutes)} min</b>${range}</span>` : '';
+  const done = !busy(s.status) && s.status !== 'failed';
+  return `<div class="phead"><a class="back" href="#/worksheets" aria-label="Back">${ic('back', 20)}</a>
+    <div class="t"><div class="eyebrow">Worksheet · uploaded ${esc(ago(s.created_at))}</div><h1 class="sm">${esc(s.student_name)}</h1>
+      <div class="meta" id="metachips">${metaChips(s, minutes, done)}</div></div>
+    <div class="r" id="wsacts">${wsActions(s)}</div></div>`;
 }
-function updateWsParts() {
-  const W = S.ws; if (!W) return;
-  const sub = W.sub;
-  wsShell(sub);
-  const m = $('wsMeta'); if (m) m.innerHTML = metaChips(sub);
-  const sc = $('scorecard');
-  if (sc) {
-    const old = sc.querySelector('.arc'), oldOff = old ? old.style.strokeDashoffset : '';
-    sc.innerHTML = scoreHtml(sub);
-    const arc = sc.querySelector('.arc');
-    if (arc) { if (oldOff) arc.style.strokeDashoffset = oldOff; requestAnimationFrame(() => { arc.style.strokeDashoffset = arc.dataset.off; }); }
+function metaChips(s, minutes, done) {
+  return [
+    s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : (done ? '<span class="mc miss" data-act="details">Level?</span>' : ''),
+    s.first_sheet ? `<span class="mc">Sheets <b>${esc(sheetsOf(s).replace(/^\S+\s/, '') || s.first_sheet)}</b></span>` : (done ? '<span class="mc miss" data-act="details">Sheet?</span>' : ''),
+    `<span class="mc">${s.page_count} page${s.page_count === 1 ? '' : 's'}</span>`,
+    minutes || (done ? '<span class="mc miss" data-act="details">Minutes?</span>' : ''),
+    s.student_level ? `<span class="mc">Next <b>${esc(s.student_level)} ${s.student_next || 1}</b></span>` : '',
+  ].join('');
+}
+function wsActions(s) {
+  const more = `<button class="icb" data-act="wsmenu" aria-label="More">${ic('more', 20)}</button>`;
+  if (busy(s.status)) return more;
+  if (s.status === 'failed') return more;
+  const corr = `<button class="btn s" data-act="corr">${ic('print', 18)}Corrections PDF</button>`;
+  if (s.status === 'approved') return `${corr}<span class="mc" style="height:46px;padding:0 16px;border-radius:999px;background:var(--red-t);color:var(--red-d);font-weight:700">${ic('check', 16, 2.6)}Approved${s.approved_by_name ? ' by ' + esc(first(s.approved_by_name)) : ''}</span>${more}`;
+  return `${corr}<button class="btn p" data-act="approve"><span class="seal">K</span>Stamp &amp; approve</button>${more}`;
+}
+
+function drawWorksheet() {
+  const s = S.ws;
+  document.title = `${s.student_name} · Kumark`;
+  if (busy(s.status)) {
+    render(wsHeader(s) + `<div class="card grading" id="grading"></div>`);
+    drawGradingProgress();
+    return;
   }
-  const vb = $('vbar'); if (vb) vb.outerHTML = vbarHtml();
-  const ov = $('overlay'); if (ov) ov.innerHTML = boxesHtml(false);
-  const q = $('qs'); if (q) { q.innerHTML = questionsHtml(false); }
+  if (s.status === 'failed') {
+    render(wsHeader(s) + `<div class="card failbox"><span class="seal">!</span><div><h2>Marking stopped</h2><p>${esc(s.error || 'Something went wrong.')}</p><button class="btn p" data-act="retry">${ic('refresh', 18)}Try again</button> <a class="btn g" href="#/settings">Check settings</a></div></div>`);
+    return;
+  }
+  const miss = s.missing || [];
+  render(wsHeader(s) + (miss.length ? missingBanner(miss) : '') + `
+    <div class="wg">
+      <div class="desk"><div class="tabs" id="tabs"></div><div class="sheet" id="sheet"></div>
+        <div class="legend"><span>${ic('cross', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Wrong</span><span>${ic('tri', 15, 2.4).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Half</span><span>${ic('tick', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}${S.settings.overlay_correct ? 'Correct' : 'Whole page correct'}</span><span class="mu">What you see is what prints</span></div></div>
+      <div class="panel"><div class="card scorecard" id="scorecard"></div><div class="card qcard" id="qcard"></div></div>
+    </div>`);
+  drawTabs(); drawSheet(true); drawScore(false); drawQuestions();
 }
-function missingBanner(sub) {
-  if (!sub.missing || !sub.missing.length) return '';
-  const f = { level: ['Level', 'e.g. C', 'text'], sheet: ['Sheet no.', 'e.g. 131', 'number'], minutes: ['Minutes', 'e.g. 12', 'number'] };
-  return `<div class="banner" id="missing">${ic('alert', 20)}<span class="lbl">Couldn’t read</span>
-    ${sub.missing.map(k => `<input class="input" data-miss="${k === 'sheet' ? 'first_sheet' : k}" placeholder="${f[k][0]}" type="${f[k][2]}" min="1" aria-label="${f[k][0]}">`).join('')}
-    <button class="btn filled" data-act="saveMissing" style="margin-left:auto">Save</button></div>`;
+function missingBanner(miss) {
+  const lab = { level: 'Level', sheet: 'First sheet', minutes: 'Minutes' };
+  return `<form class="banner" id="missform">${ic('alert', 20)}<div class="grow"><b>Kumark couldn’t read ${miss.map(m => lab[m].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' or $1')}.</b> Add ${miss.length > 1 ? 'them' : 'it'} to keep the student’s progress right.</div>
+    ${miss.map(m => `<input class="inp" name="${m === 'sheet' ? 'first_sheet' : m}" placeholder="${lab[m]}" ${m === 'level' ? 'maxlength="3"' : 'inputmode="decimal"'} aria-label="${lab[m]}">`).join('')}<button class="btn p sm" type="submit">Save</button></form>`;
 }
-function bindMissing() {
-  document.querySelectorAll('[data-miss]').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') A.saveMissing(); }));
+function drawGradingProgress() {
+  const s = S.ws, g = $('grading');
+  if (!g) return;
+  const doneN = s.pages.filter(p => p.status === 'graded').length;
+  const k = s.status === 'queued' ? 0 : Math.max(s.progress || 0, doneN / Math.max(1, s.pages.length));
+  const html = `<div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
+    <div><h2>${s.status === 'queued' ? (s.queue_position > 1 ? `Waiting in line · ${s.queue_position - 1} ahead` : 'Starting…') : esc(s.message || 'Marking…')}</h2><div class="mu" style="margin-top:4px">${s.status === 'queued' ? 'Worksheets are marked one at a time.' : 'You can leave this page; marking carries on.'}</div></div>
+    <div class="bar"><i style="width:${Math.round(k * 100)}%"></i></div>
+    <div class="thumbs">${s.pages.map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (s.status === 'grading' && i === doneN ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
+  if (!g.innerHTML) { g.innerHTML = html; return; }
+  // update in place so the animation does not restart
+  const h2 = g.querySelector('h2'), bar = g.querySelector('.bar i');
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  if (h2 && h2.textContent !== tmp.querySelector('h2').textContent) h2.textContent = tmp.querySelector('h2').textContent;
+  if (bar) bar.style.width = Math.round(k * 100) + '%';
+  g.querySelectorAll('.thumb').forEach((t, i) => { const n = tmp.querySelectorAll('.thumb')[i]; if (n && t.className !== n.className) t.className = n.className; });
 }
-function vbarHtml() {
-  const W = S.ws, sub = W.sub, pg = sub.pages[W.page];
-  const pp = pct(pg.score, pg.max_score);
-  return `<div class="vbar" id="vbar"><b>${esc(pg.sheet_label || 'Page ' + pg.page_no)}</b><span class="dim" style="font-size:13px;margin-left:4px">${pg.minutes ? fm(pg.minutes) + ' min' : ''}</span>
-      <span style="margin-left:auto;font-weight:700;color:${colorFor(pp)}">${fm(pg.score)}/${fm(pg.max_score)}</span>
-      ${sub.pages.length > 1 ? `<button class="icon" data-act="pg" data-arg="-1" ${W.page === 0 ? 'disabled' : ''} aria-label="Previous page">${ic('prev', 22)}</button><button class="icon" data-act="pg" data-arg="1" ${W.page >= sub.pages.length - 1 ? 'disabled' : ''} aria-label="Next page">${ic('next', 22)}</button>` : ''}</div>`;
+const curPage = () => (S.ws && S.ws.pages[S.pi]) || null;
+function drawTabs() {
+  const el = $('tabs');
+  if (!el) return;
+  el.innerHTML = S.ws.pages.map((p, i) => {
+    const perfect = p.max_score && p.score === p.max_score;
+    return `<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(p.sheet_label || 'Page ' + p.page_no)} <em class="${perfect ? 'ok' : ''}">${p.max_score ? fm(p.score) : ''}</em></button>`;
+  }).join('');
 }
-function boxesHtml(animate = true) {
-  const W = S.ws, pg = W.sub.pages[W.page];
-  return pg.questions.map((q, i) => q.box && q.box.length === 4 ? `<div class="box ${markCls(q.mark)} ${W.sel === q.id ? 'sel' : ''}" data-act="selQ" data-arg="${q.id}" style="top:${q.box[0] / 10}%;left:${q.box[1] / 10}%;height:${(q.box[2] - q.box[0]) / 10}%;width:${(q.box[3] - q.box[1]) / 10}%"><span class="bd ${markCls(q.mark)} ${animate ? 'pop' : ''}" style="animation-delay:${120 + i * 45}ms">${glyph(q.mark)}</span></div>` : '').join('');
+function markPath(m, W, H) {
+  const cx = m.x * W, cy = m.y * H, s = m.size * W, pt = ([a, b]) => `${(cx + a * s).toFixed(2)} ${(cy + b * s).toFixed(2)}`;
+  if (m.kind === 'tick' || m.kind === 'page_tick') return { d: `M${pt([-0.42, 0.02])} L${pt([-0.12, 0.34])} L${pt([0.46, -0.40])}`, w: Math.max(s * (m.kind === 'page_tick' ? 0.045 : 0.11), 2.2) };
+  if (m.kind === 'cross') return { d: `M${pt([-0.34, -0.34])} L${pt([0.34, 0.34])} M${pt([0.34, -0.34])} L${pt([-0.34, 0.34])}`, w: Math.max(s * 0.11, 2.2) };
+  return { d: `M${pt([0, -0.40])} L${pt([0.42, 0.33])} L${pt([-0.42, 0.33])} Z`, w: Math.max(s * 0.10, 2.0) };
 }
-function viewerHtml() {
-  const W = S.ws, sub = W.sub, pg = sub.pages[W.page];
-  if (!pg) return '';
-  return `${vbarHtml()}
-    ${sub.pages.length > 1 ? `<div class="thumbs">${sub.pages.map((x, i) => `<div class="thumb ${i === W.page ? 'on' : ''}" data-act="pgTo" data-arg="${i}" title="${esc(x.sheet_label || 'Page ' + x.page_no)}"><img src="/api/pages/${x.id}/image.png?w=120" alt="" loading="lazy"></div>`).join('')}</div>` : ''}
-    <div class="stage"><img src="/api/pages/${pg.id}/image.png" alt="${esc(pg.sheet_label || 'Page')}"><div id="overlay">${boxesHtml()}</div></div>`;
+function drawSheet(newPage, animateQ = null) {
+  const p = curPage(), el = $('sheet');
+  if (!p || !el) return;
+  const W = p.width_pt || p.width || 612, H = p.height_pt || p.height || 792;
+  let img = el.querySelector('img');
+  if (newPage || !img || img.dataset.pid !== String(p.id)) {
+    el.innerHTML = `<img alt="Page ${p.page_no}" data-pid="${p.id}" width="${p.width || 1275}" height="${p.height || 1650}"><svg class="ov" id="ov"></svg><div id="hits"></div>`;
+    img = el.querySelector('img');
+    img.onload = () => img.classList.add('ld');
+    img.src = `/api/pages/${p.id}/image.png`;
+    if (img.complete) img.classList.add('ld');
+  }
+  const ov = $('ov');
+  ov.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  ov.setAttribute('preserveAspectRatio', 'none');
+  const marks = p.marks || [];
+  const hl = [];
+  const sel = p.questions.find(q => q.id === S.sel);
+  if (sel) {
+    for (const b of [sel.box, sel.number_box]) if (b && b.length === 4) hl.push(`<rect class="hl on" x="${b[1] / 1000 * W - 3}" y="${b[0] / 1000 * H - 3}" width="${(b[3] - b[1]) / 1000 * W + 6}" height="${(b[2] - b[0]) / 1000 * H + 6}" rx="6"/>`);
+  }
+  ov.innerHTML = hl.join('') + marks.map((m, i) => {
+    const { d, w } = markPath(m, W, H);
+    const anim = newPage || (animateQ != null && (m.question_id === animateQ || m.kind === 'page_tick'));
+    return `<path class="mk ${anim ? 'draw' : ''}" d="${d}" stroke-width="${w.toFixed(2)}" style="--i:${newPage ? i : 0}"/>`;
+  }).join('');
+  ov.querySelectorAll('.mk.draw').forEach(pth => { try { pth.style.setProperty('--len', Math.ceil(pth.getTotalLength() + 2)); } catch (e) { pth.classList.remove('draw'); } });
+  $('hits').innerHTML = p.questions.map(q => {
+    const b = q.number_box && q.number_box.length === 4 ? q.number_box : q.box;
+    if (!b || b.length !== 4) return '';
+    const x0 = Math.min(b[1], q.box && q.box.length === 4 ? q.box[1] : b[1]), x1 = Math.max(b[3], q.box && q.box.length === 4 ? q.box[3] : b[3]);
+    const y0 = Math.min(b[0], q.box && q.box.length === 4 ? q.box[0] : b[0]), y1 = Math.max(b[2], q.box && q.box.length === 4 ? q.box[2] : b[2]);
+    return `<span class="hit" data-act="qpick" data-q="${q.id}" title="Question ${esc(q.number)}" style="left:${x0 / 10}%;top:${y0 / 10}%;width:${(x1 - x0) / 10}%;height:${(y1 - y0) / 10}%"></span>`;
+  }).join('');
 }
-function questionsHtml(animate = true) {
-  const W = S.ws, sub = W.sub, pg = sub.pages[W.page];
-  if (!pg || !pg.questions.length) return `<div class="empty" style="padding:40px 20px"><p style="margin:0">No questions found on this page.</p></div>`;
-  const locked = sub.status === 'approved';
-  return `<div class="${animate ? 'stagger' : ''}">${pg.questions.map(q => {
-    const flag = q.needs_review && !q.reviewed_at;
-    return `<div class="q ${W.sel === q.id ? 'sel' : ''} ${flag ? 'flag' : ''}" data-q="${q.id}" id="q${q.id}">
-      <div class="q-row"><span class="q-n">${esc(q.number)}</span>
-        <div class="q-txt"><b>${esc(q.question_text || 'Question ' + q.number)}</b><span>${esc(q.student_answer || 'Blank')}${q.mark < 1 ? ` → <span class="right">${esc(q.correct_answer)}</span>` : ''}</span></div>
-        <div class="mseg" role="group" aria-label="Mark">${[[0, 'v0', '0'], [0.5, 'v5', '½'], [1, 'v1', '1']].map(([v, c, l]) => `<button class="${c} ${q.mark === v ? 'on' : ''}" data-act="mark" data-arg="${q.id}|${v}" ${locked ? 'disabled' : ''} aria-label="${l} mark">${l}</button>`).join('')}</div></div>
-      <div class="q-detail"><div>
-        ${q.working ? `<p>${esc(q.working)}</p>` : ''}
-        ${!locked && (q.mark < 1 || q.feedback) ? `<textarea class="input" data-fb="${q.id}" rows="2" placeholder="Feedback">${esc(q.feedback)}</textarea>` : q.feedback ? `<p>${esc(q.feedback)}</p>` : ''}
-        <p style="margin-top:4px;font-size:12px">${flag ? `<span style="color:var(--half);font-weight:600">Check this · </span>` : ''}${Math.round((q.confidence || 0) * 100)}% sure${q.mark !== q.ai_mark ? ` · AI gave ${fm(q.ai_mark)}` : ''}${q.skill ? ` · ${esc(q.skill)}` : ''}</p>
-      </div></div></div>`;
-  }).join('')}</div>`;
+function drawScore(stampAnim) {
+  const s = S.ws, el = $('scorecard');
+  if (!el) return;
+  const sm = s.summary || {};
+  el.innerHTML = `<div class="bigseal ${s.status === 'approved' ? 'done' : ''} ${stampAnim ? 'stamped' : ''}" id="seal"><div><b>${fm(s.score)}</b><small>OF ${fm(s.max_score)}</small></div></div>
+    <div style="min-width:0"><h2>${esc(sm.headline || (pct(s.score, s.max_score) >= 90 ? 'Strong work' : 'Marked'))}</h2><p>${esc(sm.overall_comment || (sm.error ? 'The AI summary isn’t available right now. The marks are still correct.' : ''))}</p></div>`;
 }
-function drawGrading(first) {
-  const W = S.ws, sub = W.sub;
-  const done = sub.pages.filter(p => p.status === 'graded').length;
-  const v = Math.round(100 * (sub.progress || 0));
-  const now = sub.status === 'grading' ? sub.pages.find(p => p.status !== 'graded') : null;
-  const waiting = sub.status === 'queued';
-  render(`<div class="grading">
-    <div class="card gcard">${waiting ? `<div class="spinner" style="width:56px;height:56px;border-width:5px;margin:16px auto"></div>` : ring(v, 148, 10, `<b style="font-size:30px">${v}%</b>`, `${done}/${sub.pages.length} pages`)}
-      <h3>${waiting ? 'Waiting' : 'Grading'}</h3><div class="dim">${waiting ? (sub.queue_position > 1 ? `${sub.queue_position - 1} ahead` : 'Starting…') : esc(sub.message || '')}</div></div>
-    <div class="gpages">${sub.pages.map(p => `<div class="gp ${p.status === 'graded' ? 'done' : ''} ${now && now.id === p.id ? 'now' : ''}"><img src="/api/pages/${p.id}/image.png?w=300" alt="">${now && now.id === p.id ? '<div class="beam"></div>' : ''}${p.status === 'graded' ? `<span class="ok pop">${ic('check', 16, 3)}</span>` : ''}</div>`).join('')}</div>
-  </div>`, first);
-  S.poll = setTimeout(async () => {
-    if (!S.ws || S.ws.id !== sub.id) return;
-    try {
-      const fresh = await api(`/api/submissions/${sub.id}`);
-      if (!S.ws || S.ws.id !== sub.id) return;
-      const sig = x => JSON.stringify([x.status, x.progress, x.queue_position, x.message, x.pages.map(p => p.status)]);
-      const changed = sig(fresh) !== sig(sub);
-      S.ws.sub = fresh;
-      if (!busy(fresh.status)) {
-        await meta();
-        S.ws.t0 = Date.now();
-        if (fresh.status !== 'failed') snack(`Graded · ${fm(fresh.score)}/${fm(fresh.max_score)}`);
-        drawWs(true);
-      } else if (changed) drawGrading(false); else drawGradingPoll();
-    } catch (e) { S.poll = setTimeout(drawGradingPoll, 3000); }
-  }, 1000);
+function drawQuestions() {
+  const p = curPage(), el = $('qcard');
+  if (!p || !el) return;
+  const locked = S.ws.status === 'approved';
+  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)}${p.minutes ? ' · ' + num1(p.minutes) + ' min' : ''}</small></div>
+    ${p.questions.length ? p.questions.map(q => qrow(q, locked)).join('') : '<div class="empty" style="padding:20px">No questions were found on this page.</div>'}`;
 }
-function drawGradingPoll() {
-  // keep polling without touching the DOM (keeps the scan animation smooth)
-  const W = S.ws; if (!W) return;
-  const keep = W.sub;
-  S.poll = setTimeout(async () => {
-    if (!S.ws || S.ws.id !== keep.id) return;
-    try {
-      const fresh = await api(`/api/submissions/${keep.id}`);
-      if (!S.ws || S.ws.id !== keep.id) return;
-      const sig = x => JSON.stringify([x.status, x.progress, x.queue_position, x.message, x.pages.map(p => p.status)]);
-      S.ws.sub = fresh;
-      if (!busy(fresh.status)) { await meta(); S.ws.t0 = Date.now(); if (fresh.status !== 'failed') snack(`Graded · ${fm(fresh.score)}/${fm(fresh.max_score)}`); drawWs(true); }
-      else if (sig(fresh) !== sig(keep)) drawGrading(false); else drawGradingPoll();
-    } catch (e) { S.poll = setTimeout(drawGradingPoll, 3000); }
-  }, 1000);
+function qrow(q, locked) {
+  const wrong = q.mark < 1, unsure = q.needs_review && !q.reviewed_at;
+  return `<div class="q ${q.id === S.sel ? 'sel' : ''} ${wrong && S.open.has(q.id) ? 'open' : ''}" data-q="${q.id}">
+    <div class="qr" data-act="qtoggle"><span class="n">${esc(q.number)}</span>
+      <span class="t"><span>${esc(q.question_text)}</span><span class="sa">${q.student_answer ? esc(q.student_answer) : '<i class="mu">blank</i>'}</span>${wrong ? `<span class="ca">→ ${esc(q.correct_answer)}</span>${ic('chev', 16).replace('class="ic"', 'class="ic chev"')}` : ''}${unsure ? '<span class="unsure">Check</span>' : ''}</span>
+      <span class="marks ${locked ? 'locked' : ''}">${[1, 0.5, 0].map(v => `<button class="${q.mark === v ? 'on' + (v === 1 ? ' ok' : '') : ''}" data-act="mark" data-v="${v}" ${locked ? 'disabled' : ''} aria-label="${v === 1 ? 'Correct' : v ? 'Half' : 'Wrong'}" title="${v === 1 ? 'Correct (1)' : v ? 'Half (H)' : 'Wrong (0)'}">${ic(MARK_IC[v], 15, 2.6)}</button>`).join('')}</span></div>
+    ${wrong ? `<div class="exp"><div><p>${esc(q.feedback || 'No explanation was given for this one.')}</p></div></div>` : ''}</div>`;
 }
-function refreshPanels() {
-  const v = $('viewer'), q = $('qs');
-  if (v) v.innerHTML = viewerHtml();
-  if (q) { q.innerHTML = questionsHtml(); }
+function selectQ(qid, { scroll = true, toggle = false } = {}) {
+  const p = curPage();
+  if (!p) return;
+  const q = p.questions.find(x => x.id === qid);
+  if (!q) return;
+  if (toggle && q.mark < 1) { if (S.open.has(qid)) S.open.delete(qid); else S.open.add(qid); }
+  S.sel = qid;
+  document.querySelectorAll('#qcard .q').forEach(r => {
+    const id = +r.dataset.q;
+    r.classList.toggle('sel', id === qid);
+    r.classList.toggle('open', S.open.has(id));
+  });
+  drawSheet(false);
+  if (scroll) { const r = document.querySelector(`#qcard .q[data-q="${qid}"]`); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
 }
-function selectQ(id, scroll = true) {
-  const W = S.ws; if (!W) return;
-  W.sel = W.sel === id && !scroll ? null : id;
-  document.querySelectorAll('.box').forEach(b => b.classList.toggle('sel', +b.dataset.arg === W.sel));
-  document.querySelectorAll('.q').forEach(b => b.classList.toggle('sel', +b.dataset.q === W.sel));
-  if (scroll && W.sel) { const el = $('q' + W.sel); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); }
-}
-let marking = false;
-async function setMark(qid, mark) {
-  if (marking || !S.ws) return;
-  marking = true;
+async function setMark(qid, v) {
+  const s = S.ws;
+  if (!s || s.status === 'approved') return;
+  const q = s.pages.flatMap(p => p.questions).find(x => x.id === qid);
+  if (!q || q.mark === v) return;
+  const old = q.mark;
+  q.mark = v; // optimistic
+  if (v < 1) S.open.add(qid); else S.open.delete(qid);
+  const row = document.querySelector(`#qcard .q[data-q="${qid}"]`);
+  if (row) row.outerHTML = qrow({ ...q, reviewed_at: Date.now() }, false);
   try {
-    const sub = await post(`/api/questions/${qid}`, { mark });
-    if (!S.ws) return;
-    S.ws.sub = sub; S.ws.sel = qid;
-    updateWsParts();
-    meta().then(() => S.ws && wsShell(S.ws.sub));
-  } catch (e) { fail(e); } finally { marking = false; }
+    const r = await post('/api/questions/' + qid, { mark: v });
+    S.ws = r;
+    S.sel = qid;
+    drawTabs(); drawSheet(false, qid); drawScore(false); drawQuestions();
+    $('wsacts').innerHTML = wsActions(r);
+  } catch (e) {
+    q.mark = old;
+    drawQuestions();
+    fail(e);
+  }
+}
+async function approveWs(btn) {
+  const s = S.ws;
+  return withBusy(btn, async () => {
+    const r = await post(`/api/submissions/${s.id}/approve`, { tutor_seconds: Math.round((Date.now() - (S.wsOpened || Date.now())) / 1000) });
+    if (!S.ws || S.ws.id !== r.id) return;
+    S.ws = r;
+    $('wsacts').innerHTML = wsActions(r);
+    refreshMeta();
+    drawScore(true);
+    drawQuestions();
+    snack(r.student_level ? `Approved. ${first(r.student_name)} is on to ${r.student_level} ${r.student_next}.` : 'Approved');
+    await Promise.all([loadMeta(), loadStudents()]);
+    drawSide('worksheets');
+  })();
+}
+function refreshMeta() {
+  const s = S.ws, el = $('metachips');
+  if (!el) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = wsHeader(s);
+  el.innerHTML = tmp.querySelector('#metachips').innerHTML;
 }
 
-/* ============================================================ review */
+/* ============================================================ REVIEW */
 async function pReview() {
-  shell('review', 'Review');
-  const r = await api('/api/review');
-  S.review = r.items;
-  if (!r.items.length) return render(emptyState('check', 'All caught up', 'Answers the AI isn’t sure about show up here.'));
-  render(`<div class="grid stagger" id="rvList">${r.items.map(rvCard).join('')}</div>`);
+  document.title = 'Review · Kumark';
+  render(`<div class="phead"><div class="t"><div class="eyebrow">Check, then stamp</div><h1>To review</h1></div></div><div id="rvbody"><div class="card empty">Loading…</div></div>`);
+  let subs, unsure;
+  try { [subs, unsure] = await Promise.all([api('/api/submissions'), api('/api/review')]); } catch (e) { fail(e); return; }
+  if (location.hash !== '#/review') return;
+  const todo = subs.submissions.filter(s => s.status === 'needs_review' || s.status === 'graded');
+  const items = unsure.items || [];
+  $('rvbody').innerHTML = `
+    <div class="card" style="margin-bottom:20px"><div class="lh"><h2>Worksheets waiting for approval</h2><span class="mu">${todo.length}</span></div>
+      ${todo.length ? `<div class="stagger">${todo.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">✓</span><b>All caught up</b>Every marked worksheet has been approved.</div>`}</div>
+    ${items.length ? `<div class="lh" style="padding:6px 4px 12px"><h2>Answers Kumark wasn’t sure about</h2><span class="mu">${items.length}</span></div>
+      <div class="sgrid stagger" id="unsure">${items.map(unsureCard).join('')}</div>` : ''}`;
+  stagger($('rvbody'));
 }
-function crop(q) {
-  if (!q.box || q.box.length !== 4) return `background-image:url(/api/pages/${q.page_id}/image.png?w=600);background-size:cover;background-position:top center`;
-  const cw = 240;
-  const [y0, x0, y1, x1] = q.box.map(v => v / 1000);
-  const rx0 = Math.max(0, x0 - 0.14), rx1 = Math.min(1, x1 + 0.04), ry0 = Math.max(0, y0 - 0.03), ry1 = Math.min(1, y1 + 0.03);
-  const pw = cw / Math.max(0.05, rx1 - rx0), ph = pw * ((q.height || 1650) / (q.width || 1275));
-  return `background-image:url(/api/pages/${q.page_id}/image.png);background-size:${pw.toFixed(0)}px ${ph.toFixed(0)}px;background-position:${(-rx0 * pw).toFixed(0)}px ${(-ry0 * ph + Math.max(0, (120 - (ry1 - ry0) * ph) / 2)).toFixed(0)}px`;
+function cropHtml(item) {
+  const b = item.box && item.box.length === 4 ? item.box : null;
+  if (!b) return '';
+  const W = item.width || 1275, H = item.height || 1650;
+  const nb = item.number_box && item.number_box.length === 4 ? item.number_box : null;
+  const pad = 30, x0 = Math.max(0, (nb ? Math.min(nb[1], b[1]) : b[1] - 200) - pad), x1 = Math.min(1000, b[3] + pad), y0 = Math.max(0, Math.min(b[0], nb ? nb[0] : b[0]) - pad), y1 = Math.min(1000, Math.max(b[2], nb ? nb[2] : b[2]) + pad);
+  const rw = (x1 - x0) / 1000, rh = (y1 - y0) / 1000;
+  return `<div style="position:relative;overflow:hidden;border-radius:12px;background:#fff;aspect-ratio:${(rw * W / (rh * H)).toFixed(3)}"><img src="/api/pages/${item.page_id}/image.png?w=1000" alt="" style="position:absolute;width:${100 / rw}%;left:${-x0 / 10 / rw}%;top:${-y0 / 10 / rh}%;max-width:none"></div>`;
 }
-function rvCard(q) {
-  return `<div class="card rv" id="rv${q.id}">
-    <div class="rv-crop" style="${crop(q)}"></div>
-    <div class="rv-mid"><div class="who">${esc(q.student_name)} · ${esc(q.sheet_label || 'Page ' + q.page_no)} · Q${esc(q.number)}</div><b>${esc(q.question_text)}</b>
-      <div class="rv-ans"><div><span>Wrote</span><b>${esc(q.student_answer || 'Blank')}</b></div><div><span>Answer</span><b style="color:var(--good)">${esc(q.correct_answer)}</b></div></div></div>
-    <div class="rv-end"><div class="mseg">${[[0, 'v0', '0'], [0.5, 'v5', '½'], [1, 'v1', '1']].map(([v, c, l]) => `<button class="${c} ${q.mark === v ? 'on' : ''}" data-act="rvMark" data-arg="${q.id}|${v}" aria-label="${l} mark">${l}</button>`).join('')}</div>
-      <a class="btn text" href="#/w/${q.submission_id}">Open</a></div></div>`;
-}
-async function rvDecide(qid, mark) {
-  const el = $('rv' + qid);
-  if (!el || el.dataset.busy) return;
-  el.dataset.busy = '1';
-  try {
-    await post(`/api/questions/${qid}`, { mark });
-    el.classList.add('leave');
-    S.review = (S.review || []).filter(x => x.id !== qid);
-    setTimeout(() => { el.remove(); if (!S.review.length) pReview(); }, 330);
-    await meta(); shell('review', 'Review');
-  } catch (e) { delete el.dataset.busy; fail(e); }
+function unsureCard(it) {
+  return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px" data-uq="${it.id}">
+    ${cropHtml(it)}
+    <div style="display:flex;align-items:center;gap:10px"><div style="min-width:0;flex:1"><b style="display:block">${esc(first(it.student_name))} · Q${esc(it.number)}</b><small class="mu">${esc(it.sheet_label || 'Page ' + it.page_no)} · answer ${esc(it.correct_answer)}</small></div>
+      <span class="marks">${[1, 0.5, 0].map(v => `<button class="${it.mark === v ? 'on' + (v === 1 ? ' ok' : '') : ''}" data-act="umark" data-v="${v}" aria-label="${v === 1 ? 'Correct' : v ? 'Half' : 'Wrong'}">${ic(MARK_IC[v], 15, 2.6)}</button>`).join('')}</span></div>
+    <a class="link" href="#/w/${it.submission_id}">Open worksheet</a></div>`;
 }
 
-/* ============================================================ students */
+/* ============================================================ STUDENTS */
 async function pStudents() {
-  shell('students', 'Students', { actions: `<button class="btn tonal" data-act="addStudent" style="margin-left:auto">${ic('plus', 20, 2.2)}Add student</button>` });
-  const list = await loadStudents(true);
-  const q = (S.sq || '').toLowerCase();
-  const rows = list.filter(s => s.name.toLowerCase().includes(q) || (s.level || '').toLowerCase() === q);
-  render(`${list.length > 6 ? `<div class="search" style="margin-bottom:16px">${ic('search', 20)}<input id="sq" placeholder="Search students" value="${esc(S.sq || '')}" aria-label="Search students"></div>` : ''}
-    <div id="sgrid">${stuGrid(rows, list.length)}</div>`);
-  const inp = $('sq');
-  if (inp) inp.addEventListener('input', () => { S.sq = inp.value; const qq = inp.value.toLowerCase(); $('sgrid').innerHTML = stuGrid(list.filter(s => s.name.toLowerCase().includes(qq) || (s.level || '').toLowerCase() === qq), list.length); afterRender(); });
-}
-function stuGrid(rows, total) {
-  if (!rows.length) return total ? emptyState('search', 'No matches', 'Try another name.') : emptyState('users', 'No students yet', 'Add a student to start grading.', `<button class="btn filled" data-act="addStudent">${ic('plus', 20, 2.2)}Add student</button>`);
-  return `<div class="stu-grid stagger">${rows.map(s => `<a class="card stu click" href="#/students/${s.id}">
-    <div class="top">${avatar(s.name, 'lg')}<div style="min-width:0"><div class="t">${esc(s.name)}</div><div class="s">${s.level ? `Level ${esc(s.level)}` : 'No level yet'}</div></div></div>
-    <div class="bot"><div><div class="big" style="color:${colorFor(s.last_score)}">${s.last_score == null ? '–' : fm(s.last_score) + '%'}</div><div class="s">${s.worksheets} worksheet${s.worksheets === 1 ? '' : 's'}</div></div>${spark(s.trend)}</div></a>`).join('')}</div>`;
+  document.title = 'Students · Kumark';
+  await loadStudents();
+  if (location.hash !== '#/students') return;
+  drawSide('students');
+  render(`<div class="phead"><div class="t"><div class="eyebrow">${S.students.length} student${S.students.length === 1 ? '' : 's'}</div><h1>Students</h1></div>
+    <div class="r"><button class="btn p" data-act="addStudent">${ic('plus', 18, 2.6)}Add student</button></div></div>
+    <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
+      <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.worksheets} worksheet${s.worksheets === 1 ? '' : 's'}${s.last_at ? ' · ' + esc(ago(s.last_at)) : ''}</small></div></div>
+      <div class="row"><div><small class="mu">Next sheet</small><div style="margin-top:4px">${s.level ? `<span class="lvl">${esc(s.level)}</span> <b style="font-size:20px">${s.next_sheet}</b>` : '<span class="mu">Set by first worksheet</span>'}</div></div>
+        <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}
+      <button class="card scard addcard" data-act="addStudent"><span class="plus">${ic('plus', 22, 2.6)}</span>Add student</button></div>`);
 }
 async function pStudent(id) {
-  const s = await api(`/api/students/${id}`);
-  shell('students', esc(s.name), { back: '#/students', actions: `<div class="row" style="margin-left:auto;gap:8px"><button class="btn filled" data-act="newWsFor" data-arg="${s.id}">${ic('plus', 20, 2.2)}New worksheet</button><div class="menu-wrap"><button class="icon" data-act="stuMenu" aria-label="More">${ic('more', 22)}</button></div></div>` });
-  S.stu = s;
-  const st = s.stats;
-  render(`
-    <div class="card prof" id="stuDrop">${avatar(s.name, 'xl')}<div style="flex:1;min-width:0"><h2>${esc(s.name)}</h2>
-      <div class="row" style="gap:8px;margin-top:8px;flex-wrap:wrap">${s.level ? `<span class="chip prim">Level ${esc(s.level)}</span><span class="chip">Next sheet ${s.next_sheet}</span>` : '<span class="chip">Level is set from the first worksheet</span>'}${s.grade ? `<span class="chip">${esc(s.grade)}</span>` : ''}</div></div></div>
-    <div class="grid g4 stagger">
-      <div class="card stat"><div class="k">Worksheets</div><div class="v">${num(st.worksheets)}</div></div>
-      <div class="card stat"><div class="k">Average</div><div class="v">${num(st.avg, 1)}${st.avg != null ? '<small>%</small>' : ''}</div></div>
-      <div class="card stat"><div class="k">Time per sheet</div><div class="v">${num(st.min_per_sheet, 1)}${st.min_per_sheet != null ? '<small>min</small>' : ''}</div></div>
-      <div class="card stat"><div class="k">Best</div><div class="v">${num(st.best, 1)}${st.best != null ? '<small>%</small>' : ''}</div></div>
+  let s;
+  try { s = await api('/api/students/' + id); } catch (e) { fail(e); render(`<div class="empty"><span class="seal">K</span><b>Student not found</b><a class="link" href="#/students">Back to students</a></div>`); return; }
+  if (location.hash !== '#/students/' + id) return;
+  document.title = `${s.name} · Kumark`;
+  S.student = s;
+  const st = s.stats || {};
+  render(`<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><div class="eyebrow">Student</div><h1 class="sm">${esc(s.name)}</h1>
+      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span><span class="mc">Next sheet <b>${esc(s.level)} ${s.next_sheet}</b></span>` : '<span class="mc">Level set by the first worksheet</span>'}${s.grade ? `<span class="mc">${esc(s.grade)}</span>` : ''}</div></div>
+    <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}New worksheet</button></div></div>
+    <div class="prof stagger">
+      <div class="card tile red"><small>Next sheet</small><b>${s.level ? esc(s.level) + ' ' + s.next_sheet : '–'}</b></div>
+      <div class="card tile"><small>Worksheets</small><b>${st.worksheets || 0}</b></div>
+      <div class="card tile"><small>Average score</small><b>${st.avg == null ? '–' : Math.round(st.avg)}<sub>${st.avg == null ? '' : '%'}</sub></b></div>
+      <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
     </div>
-    ${s.trend.length > 1 ? `<div class="grid g2" style="margin-top:12px"><div class="card pad"><div class="ch">Score</div>${lineChart(s.trend.map(t => t.pct), s.trend.map(t => t.label), 100, '%')}</div>
-      <div class="card pad"><div class="ch">Minutes per sheet</div>${s.trend.some(t => t.per_sheet != null) ? barChart(s.trend.map(t => t.per_sheet), s.trend.map(t => t.label)) : '<div class="dim" style="padding:40px 0;text-align:center">No times yet</div>'}</div></div>` : ''}
-    ${s.skills.length ? `<div class="sec-h"><h2>Skills</h2></div><div class="card pad">${s.skills.slice(0, 6).map((k, i) => `<div class="hbar"><span>${esc(k.skill)}</span><div class="tr"><div class="fl" style="width:${k.pct}%;background:${colorFor(k.pct)};animation-delay:${i * 60}ms"></div></div><b style="text-align:right">${fm(k.pct)}%</b></div>`).join('')}</div>` : ''}
-    <div class="sec-h"><h2>Worksheets</h2></div>
-    ${s.submissions.length ? wsList(s.submissions.map(x => ({ ...x, student_name: s.name })), false) : emptyState('sheets', 'No worksheets yet', 'Drop a PDF here or use New worksheet.')}
-    ${s.notes ? `<div class="sec-h"><h2>Notes</h2></div><div class="card pad" style="white-space:pre-wrap">${esc(s.notes)}</div>` : ''}`);
-  bindDrop($('stuDrop'), f => openNew({ file: f, studentId: s.id }));
+    <div class="row2" style="margin-top:0">
+      <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? s.submissions.map(x => wrow({ ...x, student_name: s.name })).join('') : '<div class="empty">No worksheets yet.</div>'}</div>
+      <div class="panel"><div class="card chart"><h2 style="margin-bottom:10px">Score trend</h2>${trendChart(s.trend)}</div>
+        <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Skills appear after the first worksheet.</div>'}</div></div>
+    </div>`);
 }
-function lineChart(vals, labels, max = 100, unit = '') {
-  const W = 520, H = 180, px = 34, n = vals.length, st = (W - px - 8) / Math.max(1, n - 1);
-  const y = v => H - 22 - (v / max) * (H - 40);
-  const pts = vals.map((v, i) => v == null ? null : [px + i * st, y(v)]);
-  const ok = pts.filter(Boolean);
-  const d = ok.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Score trend">
-    ${[50, 100].map(v => `<line x1="${px}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--outline-v)" stroke-dasharray="3 5"/><text x="0" y="${y(v) + 4}">${v}${unit}</text>`).join('')}
-    ${ok.length > 1 ? `<path d="${d}L${ok.at(-1)[0]} ${H - 22}L${ok[0][0]} ${H - 22}Z" fill="var(--primary)" opacity=".08"/><path class="draw" d="${d}" fill="none" stroke="var(--primary)" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"/>` : ''}
-    ${pts.map((p, i) => p ? `<circle class="pop" style="animation-delay:${300 + i * 40}ms" cx="${p[0]}" cy="${p[1]}" r="4.5" fill="var(--s-low)" stroke="${colorFor(vals[i])}" stroke-width="2.5"><title>${esc(labels[i] || '')} ${fm(vals[i])}${unit}</title></circle>` : '').join('')}</svg>`;
-}
-function barChart(vals, labels, unit = 'min') {
-  const W = 520, H = 180, n = vals.length, bw = (W - 10) / n, max = Math.max(1, ...vals.filter(v => v != null));
-  return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Minutes per sheet">${vals.map((v, i) => {
-    const h = v == null ? 0 : (v / max) * (H - 44), x = 5 + i * bw + bw * 0.2;
-    return `${v == null ? '' : `<rect class="barg" style="animation-delay:${i * 40}ms" x="${x}" y="${H - 22 - h}" width="${bw * 0.6}" height="${Math.max(2, h)}" rx="${Math.min(8, bw * 0.3)}" fill="var(--primary)" opacity=".85"><title>${esc(labels[i] || '')} ${fm(v)} ${unit}</title></rect><text x="${x + bw * 0.3}" y="${H - 28 - h}" text-anchor="middle">${fm(v)}</text>`}`;
-  }).join('')}</svg>`;
+function trendChart(tr) {
+  const v = (tr || []).filter(x => x.pct != null);
+  if (v.length < 2) return '<div class="mu" style="padding:18px 0">The trend appears after two worksheets.</div>';
+  const W = 320, H = 130, lo = Math.max(0, Math.min(...v.map(x => x.pct)) - 10), hi = 100, st = (W - 20) / (v.length - 1);
+  const pts = v.map((x, i) => [10 + i * st, 10 + (hi - x.pct) / (hi - lo) * (H - 30)]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" aria-label="Score trend"><path d="${d} L${pts.at(-1)[0]} ${H - 20} L10 ${H - 20}Z" fill="var(--red-t)"/><path d="${d}" fill="none" stroke="var(--red)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fff" stroke="var(--red)" stroke-width="2"/>`).join('')}
+    <text class="ax" x="10" y="${H - 4}">${esc(v[0].label)}</text><text class="ax" x="${W - 10}" y="${H - 4}" text-anchor="end">${esc(v.at(-1).label)}</text></svg>`;
 }
 
-/* ============================================================ insights */
+/* ============================================================ INSIGHTS */
 async function pInsights() {
-  shell('insights', 'Insights', { actions: `<div class="menu-wrap" style="margin-left:auto"><button class="btn tonal" data-act="exportMenu">${ic('download', 20)}Export</button></div>` });
-  const o = S.ov;
-  const W = 760, H = 200, weeks = o.weeks || [], bw = (W - 20) / Math.max(1, weeks.length), max = Math.max(3, ...weeks.map(w => w.count));
-  const goal = (label, v, target, unit, dec = 1) => {
-    const met = v != null && target != null && v >= target;
-    return `<div class="card stat"><div class="k">${label}</div><div class="v" ${met ? 'style="color:var(--good)"' : ''}>${num(v, dec)}${v != null ? `<small>${unit}</small>` : ''}</div>
-      ${target != null ? `<div class="progress" style="margin-top:12px"><i style="width:${Math.min(100, (v || 0) / target * 100)}%;${met ? 'background:var(--good-dot)' : ''}"></i></div><div class="dim" style="font-size:12px;margin-top:6px">Goal ${target}${unit}</div>` : ''}</div>`;
-  };
-  render(`
-    <div class="grid g4 stagger">
-      ${goal('AI agreement', o.agreement, 95, '%')}
-      ${goal('Time saved', o.time_saved_pct, 50, '%')}
-      ${goal('Average score', o.avg_score, null, '%')}
-      ${goal('Time per sheet', o.min_per_sheet, null, ' min')}
+  document.title = 'Insights · Kumark';
+  await loadMeta();
+  if (location.hash !== '#/insights') return;
+  const o = S.ov || {};
+  const acc = o.agreement, saved = o.time_saved_pct;
+  const goal = (label, val, unit, target, sub) => `<div class="card goal ${val != null && val >= target ? 'met' : ''}"><small>${label}</small><b>${val == null ? '–' : num1(val)}<sub>${val == null ? '' : unit}</sub></b>
+    <div class="track"><i style="width:${val == null ? 0 : Math.max(0, Math.min(100, val))}%"></i><u style="left:${target}%"></u></div><div class="gl"><span>${sub}</span><span>Goal ${target}${unit}</span></div></div>`;
+  const weeks = o.weeks || [], maxW = Math.max(1, ...weeks.map(w => w.count));
+  const dist = o.distribution || [], maxD = Math.max(1, ...dist.map(d => d.count));
+  render(`<div class="phead"><div class="t"><div class="eyebrow">How Kumark is doing</div><h1>Insights</h1></div><div class="r"><button class="btn s" data-act="export">${ic('download', 18)}Export</button></div></div>
+    <div class="goals stagger">
+      ${goal('AI grading accuracy', acc, '%', 95, o.questions_checked ? `${o.questions_checked} questions checked` : 'After your first approval')}
+      ${goal('Marking time saved', saved, '%', 50, o.minutes_saved != null ? `${Math.round(o.minutes_saved)} min saved` : 'After your first approval')}
+      <div class="card goal"><small>Worksheets marked</small><b>${o.worksheets || 0}</b><div class="gl" style="margin-top:0"><span>${o.worksheets_week || 0} this week · ${o.pages || 0} pages</span><span>${o.students || 0} students</span></div></div>
     </div>
-    <div class="card pad" style="margin-top:12px"><div class="ch">Worksheets per week</div>
-      <svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Worksheets per week">${weeks.map((w, i) => {
-        const h = (w.count / max) * (H - 50), x = 10 + i * bw + bw * 0.25;
-        return `<rect class="barg" style="animation-delay:${i * 45}ms" x="${x}" y="${H - 24 - h}" width="${bw * 0.5}" height="${Math.max(3, h)}" rx="8" fill="${i === weeks.length - 1 ? 'var(--primary)' : 'var(--primary-c)'}"/>
-          ${w.count ? `<text x="${x + bw * 0.25}" y="${H - 30 - h}" text-anchor="middle" style="font-weight:600;fill:var(--on-s)">${w.count}</text>` : ''}
-          <text x="${x + bw * 0.25}" y="${H - 6}" text-anchor="middle">${new Date((w.start + 7 * 86400) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</text>`;
-      }).join('')}</svg></div>
-    <div class="grid g2" style="margin-top:12px">
-      <div class="card pad"><div class="ch">By level</div>${(o.by_level || []).length ? o.by_level.map((l, i) => `<div class="hbar"><span><span class="chip prim" style="height:24px">${esc(l.level)}</span>${l.min_per_sheet != null ? `<span class="dim" style="font-size:12px;margin-left:8px">${fm(l.min_per_sheet)} min</span>` : ''}</span><div class="tr"><div class="fl" style="width:${l.avg}%;background:${colorFor(l.avg)};animation-delay:${i * 60}ms"></div></div><b style="text-align:right">${fm(l.avg)}%</b></div>`).join('') : '<div class="dim">No data yet</div>'}</div>
-      <div class="card pad"><div class="ch">Where marks are lost</div>${(o.skills || []).length ? o.skills.map((k, i) => { const mx = o.skills[0].lost || 1; return `<div class="hbar"><span title="${esc(k.skill)}">${esc(k.skill)}</span><div class="tr"><div class="fl" style="width:${100 * k.lost / mx}%;background:var(--bad-dot);animation-delay:${i * 60}ms"></div></div><b style="text-align:right">${fm(k.lost)}</b></div>`; }).join('') : '<div class="dim">No data yet</div>'}</div>
+    <div class="ig stagger">
+      <div class="card chart"><h2>Worksheets per week</h2><div class="bars">${weeks.map((w, i) => `<div><em>${w.count || ''}</em><i class="${w.count ? '' : 'z'}" style="height:${w.count / maxW * 100}%;--i:${i}"></i><span>${new Date((w.start + 7 * 86400) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div>`).join('')}</div></div>
+      <div class="card chart"><h2>Scores</h2><div class="bars">${dist.map((d, i) => `<div><em>${d.count || ''}</em><i class="${d.count ? '' : 'z'}" style="height:${d.count / maxD * 100}%;--i:${i}"></i><span>${esc(d.label)}%</span></div>`).join('')}</div></div>
+      <div class="card"><div class="lh"><h2>Skills losing the most marks</h2></div>${(o.skills || []).length ? o.skills.map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${Math.min(100, 100 * k.lost / Math.max(...o.skills.map(x => x.lost)))}%;background:var(--red)"></i></span><b>${fm(k.lost)}</b></div>`).join('') : '<div class="empty" style="padding:18px">Nothing yet.</div>'}</div>
+      <div class="card"><div class="lh"><h2>Students to watch</h2></div>${(o.attention || []).length ? o.attention.map(a => `<a class="skill" href="#/students/${a.id}" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(a.name)} ${a.level ? `<span class="lvl" style="margin-left:6px">${esc(a.level)}</span>` : ''}</span><b style="color:var(--red)">${Math.round(a.avg)}%</b></a>`).join('') : '<div class="empty" style="padding:18px">Everyone’s recent average is above 75%.</div>'}</div>
     </div>`);
 }
 
-/* ============================================================ settings */
-const MODELS = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
+/* ============================================================ SETTINGS */
 async function pSettings() {
-  shell('settings', 'Settings');
-  const s = await api('/api/settings');
+  document.title = 'Settings · Kumark';
+  let s;
+  try { s = await api('/api/settings'); } catch (e) { fail(e); return; }
+  if (location.hash !== '#/settings') return;
   S.settings = s;
-  const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-act="toggle" data-arg="${k}" role="switch" aria-checked="${on}" aria-label="${k}"></button>`;
-  render(`<div class="set">
-    <div class="card grp"><h3>AI</h3>
-      <div class="srow"><div class="lb"><b>Gemini API key</b><span>${s.gemini_key_set ? 'Saved ' + esc(s.gemini_key_hint) : 'Not set'}</span></div>
-        <input class="input sm" id="keyIn" type="password" placeholder="Paste key" style="max-width:240px" autocomplete="off"><button class="btn tonal" data-act="saveKey">Save</button></div>
-      <div class="srow"><div class="lb"><b>Model</b></div><select class="input sm" id="modelSel" data-set="gemini_model" style="max-width:240px">${[...new Set([s.gemini_model, ...MODELS])].map(m => `<option ${m === s.gemini_model ? 'selected' : ''}>${esc(m)}</option>`).join('')}</select></div>
-      <div class="srow"><div class="lb"><b>Connection</b><span id="testOut">${s.ai_provider === 'demo' ? 'Demo mode is on' : ''}</span></div><button class="btn outlined" data-act="testAI">${ic('bolt', 18)}Test</button></div>
-      <div class="srow"><div class="lb"><b>Demo mode</b><span>Grade sample worksheets without a key</span></div>${sw('demo', s.ai_provider === 'demo')}</div>
-    </div>
-    <div class="card grp"><h3>Grading</h3>
-      <div class="srow"><div class="lb"><b>Send to review below</b><span>AI confidence</span></div><input type="range" min="50" max="99" value="${Math.round(s.review_threshold * 100)}" id="thr" aria-label="Review threshold"><b id="thrV" style="width:44px;text-align:right">${Math.round(s.review_threshold * 100)}%</b></div>
-      <div class="srow" style="align-items:flex-start"><div class="lb"><b>Marking rules</b><span>Added to every grading</span></div><textarea class="input" data-set="extra_instructions" rows="3" style="max-width:320px" placeholder="e.g. Fractions must be simplified">${esc(s.extra_instructions)}</textarea></div>
-    </div>
-    <div class="card grp"><h3>Corrections PDF</h3>
-      <div class="srow"><div class="lb"><b>Worked solutions</b></div>${sw('corrections_worked_solutions', s.corrections_worked_solutions)}</div>
-      <div class="srow"><div class="lb"><b>Marked pages</b></div>${sw('corrections_include_pages', s.corrections_include_pages)}</div>
-    </div>
-    <div class="card grp"><h3>Centre</h3>
-      <div class="srow"><div class="lb"><b>Centre name</b></div><input class="input sm" data-set="centre_name" value="${esc(s.centre_name)}" style="max-width:280px"></div>
-      <div class="srow"><div class="lb"><b>Your name</b></div><input class="input sm" data-set="tutor_name" value="${esc(s.tutor_name)}" style="max-width:280px"></div>
-      <div class="srow"><div class="lb"><b>Minutes to mark a page by hand</b><span>For time saved</span></div><input class="input sm" type="number" min="0.1" step="0.1" data-set="manual_minutes_per_page" value="${s.manual_minutes_per_page}" style="max-width:110px"></div>
-    </div>
-    <div class="card grp"><h3>Data</h3>
-      <div class="srow"><div class="lb"><b>Export</b><span>Spreadsheets</span></div><a class="btn text" href="/api/export/submissions.csv">Worksheets</a><a class="btn text" href="/api/export/questions.csv">Questions</a></div>
-      <div class="srow"><div class="lb"><b>Version</b><span>Kumark ${esc(s.version)} · PDF edition</span></div></div>
-    </div></div>`);
-  const thr = $('thr');
-  thr.addEventListener('input', () => { $('thrV').textContent = thr.value + '%'; });
-  thr.addEventListener('change', () => saveSetting('review_threshold', +thr.value / 100));
-  document.querySelectorAll('[data-set]').forEach(el => el.addEventListener('change', () => {
-    if (el.dataset.set === 'manual_minutes_per_page' && !(+el.value > 0)) { el.value = S.settings.manual_minutes_per_page; return snack('Enter a number above 0', true); }
-    saveSetting(el.dataset.set, el.value);
-  }));
-  $('keyIn').addEventListener('keydown', e => { if (e.key === 'Enter') A.saveKey(); });
-  if (s.ai_provider !== 'demo' && s.gemini_key_set) {
+  const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-act="toggle" data-k="${k}" role="switch" aria-checked="${on}" aria-label="${k}"></button>`;
+  render(`<div class="phead"><div class="t"><div class="eyebrow">Kumark ${esc(s.version)}</div><h1>Settings</h1></div></div>
+    <div class="set stagger">
+      <div class="sgroup"><h2>Your account</h2><div class="card">
+        <div class="srow"><div class="l"><b>Name</b><small>Shown when you approve a worksheet</small></div><input class="inp" id="accName" value="${esc(S.me.name)}" maxlength="60"></div>
+        <div class="srow"><div class="l"><b>Email</b><small>Used to sign in</small></div><span class="mu">${esc(S.me.email)}</span></div>
+        <div class="srow"><div class="l"><b>Password</b><small>Changing it signs out other browsers</small></div><button class="btn s sm" data-act="pwchange">Change password</button></div>
+        <div class="srow"><div class="l"><b>Sign out</b><small>You stay signed in for 30 days otherwise</small></div><button class="btn danger sm" data-act="signout">${ic('out', 16)}Sign out</button></div>
+      </div></div>
+      <div class="sgroup"><h2>Corrections</h2><div class="card">
+        <div class="srow"><div class="l"><b>Mark correct questions</b><small>Print a tick over correct question numbers too. A page with every question right always gets one large tick instead.</small></div>${sw('overlay_correct', s.overlay_correct)}</div>
+        <div class="srow"><div class="l"><b>Ask me to check answers below</b><small>Answers the AI is less sure about are flagged for you</small></div><select class="inp" data-k="review_threshold" style="max-width:150px">${[0.6, 0.7, 0.8, 0.9].map(v => `<option value="${v}" ${Math.abs(s.review_threshold - v) < 0.001 ? 'selected' : ''}>${Math.round(v * 100)}% sure</option>`).join('')}</select></div>
+        <div class="srow stack"><div class="l"><b>Centre marking rules</b><small>Extra instructions for the AI, for example “Accept answers without units on level B”</small></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
+      </div></div>
+      <div class="sgroup"><h2>Gemini AI</h2><div class="card">
+        <div class="srow"><div class="l"><b>API key</b><small>${s.gemini_key_set ? `Saved (${esc(s.gemini_key_hint)}). Stored only in the .env file on this computer.` : 'Free from aistudio.google.com/apikey. Created by someone 18 or older.'}</small></div>
+          <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste your key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button></div></div>
+        <div class="srow"><div class="l"><b>Model</b><small id="modelhint">Kumark switches automatically if a model isn’t available</small></div><select class="inp" id="model" data-k="gemini_model" style="max-width:240px"><option>${esc(s.gemini_model)}</option></select></div>
+        <div class="srow"><div class="l"><b>Test the connection</b><small id="testres">Checks the key and the model</small></div><button class="btn s sm" data-act="test">Test</button></div>
+        <div class="srow"><div class="l"><b>Demo mode</b><small>Grade Kumark’s sample worksheets without a key</small></div>${sw('demo', s.ai_provider === 'demo')}</div>
+      </div></div>
+      <div class="sgroup"><h2>Centre</h2><div class="card">
+        <div class="srow"><div class="l"><b>Centre name</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80"></div>
+        <div class="srow"><div class="l"><b>Minutes to mark a page by hand</b><small>From your time study; used for “time saved”</small></div><input class="inp" data-k="manual_minutes_per_page" type="number" min="0.2" max="20" step="0.1" value="${s.manual_minutes_per_page}" style="max-width:110px"></div>
+      </div></div>
+      <div class="sgroup"><h2>Data</h2><div class="card">
+        <div class="srow"><div class="l"><b>Sample worksheet</b><small>A filled-in practice sheet (not Kumon material) to try Kumark</small></div><a class="btn s sm" href="/api/sample.pdf?count=2" download>${ic('download', 16)}Download</a></div>
+        <div class="srow"><div class="l"><b>Export</b><small>Spreadsheets of every worksheet and question</small></div><div class="keyrow"><a class="btn s sm" href="/api/export/submissions.csv" download>Worksheets</a><a class="btn s sm" href="/api/export/questions.csv" download>Questions</a></div></div>
+      </div></div>
+    </div>`);
+  const save = async (k, v, quiet) => {
+    try {
+      S.settings = await post('/api/settings', { [k]: v });
+      if (S.ov) S.ov.settings = S.settings;
+      if (!quiet) snack('Saved');
+      if (k === 'centre_name') drawSide('settings');
+    } catch (e) { fail(e); }
+  };
+  document.querySelectorAll('.set [data-k]').forEach(el => {
+    if (el.tagName === 'BUTTON') return;
+    const h = () => {
+      let v = el.value;
+      if (el.type === 'number') { const n = parseFloat(v); if (isNaN(n) || n < 0.2 || n > 20) { snack('Enter a number between 0.2 and 20', true); return; } v = n; }
+      save(el.dataset.k, v);
+    };
+    if (el.tagName === 'SELECT') el.addEventListener('change', h);
+    else el.addEventListener('change', h);
+  });
+  $('accName').addEventListener('change', async e => {
+    const v = e.target.value.trim();
+    if (!v) { e.target.value = S.me.name; snack('Enter your name', true); return; }
+    try { S.me = await post('/api/account', { name: v }); drawSide('settings'); snack('Saved'); } catch (er) { fail(er); }
+  });
+  if (s.gemini_key_set && s.ai_provider !== 'demo') {
     api('/api/ai/models').then(r => {
-      const sel = $('modelSel');
-      if (sel && r.models.length) sel.innerHTML = [...new Set([s.gemini_model, ...r.models])].map(m => `<option ${m === s.gemini_model ? 'selected' : ''}>${esc(m)}</option>`).join('');
-    }).catch(() => { });
+      const m = $('model');
+      if (!m || !r.models.length) return;
+      const list = r.models.includes(s.gemini_model) ? r.models : [s.gemini_model, ...r.models];
+      m.innerHTML = list.map(x => `<option ${x === s.gemini_model ? 'selected' : ''}>${esc(x)}</option>`).join('');
+    }).catch(() => {});
   }
-}
-async function saveSetting(k, v) {
-  try { S.settings = await post('/api/settings', { [k]: v }); snack('Saved'); } catch (e) { fail(e); }
 }
 
 /* ============================================================ dialogs */
-function openDialog(html) { $('dialog').innerHTML = html; $('dialog').classList.add('show'); $('scrim').classList.add('show'); }
-function closeOverlays(all) {
-  $('dialog').classList.remove('show'); $('palette').classList.remove('show'); $('scrim').classList.remove('show');
+function openDialog(html, { wide = false, onClose = null } = {}) {
+  const d = $('dialog');
+  d.className = 'dialog' + (wide ? ' wide' : '');
+  d.innerHTML = `<button class="icb x" data-act="close" aria-label="Close">${ic('close', 18)}</button>` + html;
+  S.dlg = { onClose, prevFocus: document.activeElement };
+  $('scrim').classList.add('on');
+  requestAnimationFrame(() => d.classList.add('on'));
+  setTimeout(() => { const f = d.querySelector('[autofocus],input:not([type=hidden]),select,textarea'); if (f) f.focus(); }, 80);
+  return d;
+}
+function closeDialog() {
+  if (!S.dlg) return;
+  if (S.upl && S.upl.xhr && S.upl.active) return; // keep open while uploading
+  const d = $('dialog'), cb = S.dlg.onClose, pf = S.dlg.prevFocus;
   S.dlg = null;
-  if (all) { S.menu = null; document.querySelectorAll('.menu').forEach(m => m.remove()); }
+  d.classList.remove('on');
+  if (!$('palette').classList.contains('on')) $('scrim').classList.remove('on');
+  setTimeout(() => { if (!S.dlg) d.innerHTML = ''; }, 260);
+  if (cb) cb();
+  if (pf && pf.focus && pf.isConnected) pf.focus();
 }
-function confirmDlg(title, body, label, onYes) {
-  S.dlg = { kind: 'confirm', onYes };
-  openDialog(`<div class="dh"><h2>${title}</h2></div><div class="db"><p class="dim" style="margin:0">${body}</p></div>
-    <div class="df"><button class="btn text" data-act="closeDlg">Cancel</button><button class="btn filled" style="background:var(--bad);color:#fff" data-act="confirmYes">${label}</button></div>`);
+function closeAll() { closeMenu(); closePalette(); if (S.dlg) { S.upl = null; closeDialog(); } }
+
+function newWorksheet({ studentId = null, file = null } = {}) {
+  if (!S.me) return;
+  const st = { studentId, file, q: '', kb: 0 };
+  const d = openDialog(`<h2 id="dlgTitle">New worksheet</h2><div class="sub">Choose the student, then add the scanned PDF.</div>
+    <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="nwq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
+    <div class="slist" id="nwlist"></div><div id="nwdz"></div><input type="file" id="nwfile" accept="application/pdf,.pdf" hidden>`, { wide: true });
+  const list = () => {
+    const q = st.q.toLowerCase();
+    const items = S.students.filter(s => !q || s.name.toLowerCase().includes(q));
+    const exact = S.students.some(s => s.name.toLowerCase() === q);
+    let html = items.map((s, i) => `<button class="sopt ${s.id === st.studentId ? 'on' : ''} ${i === st.kb && q ? 'kb' : ''}" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'New student'}</small></div><span class="ck">${ic('check', 18, 2.6)}</span></button>`).join('');
+    if (st.q.trim() && !exact) html += `<button class="sopt" data-add="1"><span class="av" style="background:var(--red);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
+    if (!html) html = `<div class="mu" style="padding:12px">Type a name to add your first student.</div>`;
+    $('nwlist').innerHTML = html;
+    const chosen = S.students.find(s => s.id === st.studentId);
+    $('nwdz').innerHTML = st.upl ? '' : `<div class="dz ${chosen ? '' : 'off'}" id="dz" role="button" tabindex="${chosen ? 0 : -1}"><div class="sun"><span>${ic('up', 16, 2.8)}</span></div><b>${chosen ? `Drop ${esc(first(chosen.name))}’s worksheet` : 'Choose a student first'}</b><small>PDF, up to 60 MB · or click to browse</small></div>`;
+    wireDz();
+  };
+  const wireDz = () => {
+    const dz = $('dz');
+    if (!dz) return;
+    dz.onclick = () => $('nwfile').click();
+    dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('nwfile').click(); } };
+    dz.ondragover = e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); };
+    dz.ondragleave = () => dz.classList.remove('over');
+    dz.ondrop = e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) start(f); };
+  };
+  const choose = async sid => {
+    st.studentId = sid;
+    list();
+    if (st.file) start(st.file);
+  };
+  const addStudent = async () => {
+    const name = st.q.trim();
+    if (!name) return;
+    try {
+      const s = await post('/api/students', { name });
+      await loadStudents();
+      drawSide(navFor());
+      st.q = ''; $('nwq').value = '';
+      choose(s.id);
+      snack(`Added ${s.name}`);
+    } catch (e) { fail(e); }
+  };
+  const start = file => {
+    if (!st.studentId) { st.file = file; snack('Choose the student for this worksheet', false); $('nwq').focus(); return; }
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return snack('That file isn’t a PDF. Scan or save the worksheet as a PDF.', true);
+    if (file.size > 60 * 1024 * 1024) return snack('That PDF is over 60 MB. Scan at a lower resolution or split it.', true);
+    if (!file.size) return snack('That file is empty.', true);
+    upload(file, st);
+  };
+  $('nwq').addEventListener('input', e => { st.q = e.target.value; st.kb = 0; list(); });
+  $('nwq').addEventListener('keydown', e => {
+    const opts = [...$('nwlist').querySelectorAll('.sopt')];
+    if (e.key === 'ArrowDown') { e.preventDefault(); st.kb = Math.min(opts.length - 1, st.kb + 1); list(); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); st.kb = Math.max(0, st.kb - 1); list(); }
+    else if (e.key === 'Enter') {
+      e.preventDefault();
+      const o = st.q ? opts[st.kb] : null;
+      if (o && o.dataset.sid) choose(+o.dataset.sid);
+      else if (o && o.dataset.add) addStudent();
+    }
+  });
+  $('nwlist').addEventListener('click', e => {
+    const b = e.target.closest('.sopt');
+    if (!b) return;
+    if (b.dataset.add) addStudent(); else choose(+b.dataset.sid);
+  });
+  $('nwfile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) start(f); });
+  list();
+  if (studentId) { const b = d.querySelector(`.sopt[data-sid="${studentId}"]`); if (b) b.scrollIntoView({ block: 'nearest' }); }
+  if (file && studentId) start(file);
+  else if (file) snack('Choose the student for this worksheet');
 }
-function studentDlg(s) {
-  S.dlg = { kind: 'student', id: s ? s.id : null };
-  openDialog(`<div class="dh"><h2>${s ? 'Edit student' : 'Add student'}</h2></div>
-    <div class="db"><div class="grid" style="gap:16px">
-      <div><label class="label" for="sName">Name</label><input class="input" id="sName" value="${esc(s ? s.name : '')}" placeholder="First name and last initial" autocomplete="off"></div>
-      <div class="grid g2"><div><label class="label" for="sLevel">Level</label><input class="input" id="sLevel" value="${esc(s ? s.level : '')}" placeholder="Optional"></div>
-      <div><label class="label" for="sGrade">Grade</label><input class="input" id="sGrade" value="${esc(s ? s.grade : '')}" placeholder="Optional"></div></div>
-      ${s ? `<div><label class="label" for="sNext">Next sheet</label><input class="input" id="sNext" type="number" min="1" value="${s.next_sheet}"></div><div><label class="label" for="sNotes">Notes</label><textarea class="input" id="sNotes" rows="3">${esc(s.notes || '')}</textarea></div>` : ''}
-    </div></div>
-    <div class="df">${s ? `<button class="btn text danger" style="margin-right:auto" data-act="delStudent">Delete</button>` : ''}<button class="btn text" data-act="closeDlg">Cancel</button><button class="btn filled" data-act="saveStudent">${s ? 'Save' : 'Add'}</button></div>`);
-  setTimeout(() => { const n = $('sName'); n.focus(); n.setSelectionRange(n.value.length, n.value.length); }, 80);
-  $('dialog').querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') A.saveStudent(); }));
+function upload(file, st) {
+  const box = $('nwdz');
+  st.upl = true;
+  box.innerHTML = `<div class="upl"><div class="sun" style="width:44px;height:44px;flex:none"><span style="width:18px;height:18px"></span></div><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(file.name)}</b><div class="bar" style="width:100%;margin-top:8px"><i id="uplbar" style="width:0%"></i></div></div><span class="mu" id="uplpct">0%</span></div>`;
+  $('nwlist').style.pointerEvents = 'none'; $('nwlist').style.opacity = '.5';
+  const xhr = new XMLHttpRequest();
+  S.upl = { xhr, active: true };
+  xhr.open('POST', `/api/submissions?student_id=${st.studentId}&filename=${encodeURIComponent(file.name)}`);
+  xhr.setRequestHeader('Content-Type', 'application/pdf');
+  xhr.upload.onprogress = e => { if (e.lengthComputable && $('uplbar')) { const k = Math.round(e.loaded / e.total * 100); $('uplbar').style.width = k + '%'; $('uplpct').textContent = k < 100 ? k + '%' : 'Reading…'; } };
+  xhr.onload = () => {
+    S.upl = null;
+    let d = {};
+    try { d = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+    if (xhr.status === 401) { signedOut(); return; }
+    if (xhr.status !== 200) {
+      st.upl = false;
+      if ($('nwlist')) { $('nwlist').style.pointerEvents = ''; $('nwlist').style.opacity = ''; }
+      snack(d.error || 'The upload failed. Try again.', true);
+      const dz = $('nwdz');
+      if (dz) { dz.innerHTML = ''; const ev = new Event('input'); $('nwq') && $('nwq').dispatchEvent(ev); }
+      return;
+    }
+    closeDialog();
+    loadMeta().then(() => drawSide('worksheets'));
+    loadStudents();
+    location.hash = '#/w/' + d.id;
+    snack('Marking started');
+  };
+  xhr.onerror = () => { S.upl = null; st.upl = false; snack('Kumark isn’t running. Start it with run.bat.', true); closeDialog(); };
+  xhr.send(file);
 }
-function detailsDlg(sub) {
-  S.dlg = { kind: 'details' };
-  openDialog(`<div class="dh"><h2>Worksheet details</h2></div>
-    <div class="db"><div class="grid g2" style="gap:16px">
-      <div><label class="label" for="dLevel">Level</label><input class="input" id="dLevel" value="${esc(sub.level || '')}"></div>
-      <div><label class="label" for="dMin">Minutes</label><input class="input" id="dMin" type="number" min="1" value="${sub.minutes ?? ''}"></div>
-      <div><label class="label" for="dFirst">First sheet</label><input class="input" id="dFirst" type="number" min="1" value="${sub.first_sheet ?? ''}"></div>
-      <div><label class="label" for="dCount">Sheets</label><input class="input" id="dCount" type="number" min="1" max="50" value="${sub.sheet_count ?? ''}"></div>
-    </div></div>
-    <div class="df"><button class="btn text" data-act="closeDlg">Cancel</button><button class="btn filled" data-act="saveDetails">Save</button></div>`);
-  $('dialog').querySelectorAll('input').forEach(i => i.addEventListener('keydown', e => { if (e.key === 'Enter') A.saveDetails(); }));
+function navFor() { const h = location.hash || '#/'; for (const [rx, , nav] of ROUTES) if (rx.test(h)) return nav; return 'today'; }
+
+function studentDialog(s = null) {
+  const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2><div class="sub">${s ? 'Level and next sheet update automatically after each worksheet. Change them here if you mark by hand.' : 'Use first name and last initial. Level and sheet are read from the first worksheet.'}</div>
+    <form class="form" id="sform">
+      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" placeholder="Maya P." maxlength="80" required></label>
+      <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" placeholder="Optional, e.g. C" maxlength="3"></label>
+        <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" placeholder="Optional" inputmode="numeric"></label></div>
+      <label class="field"><span>Grade</span><input class="inp" name="grade" value="${esc(s ? s.grade : '')}" placeholder="Optional" maxlength="40"></label>
+      <div class="ferr" id="serr"></div>
+      <div class="acts" style="margin-top:4px">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
+    </form>`);
+  const f = d.querySelector('#sform');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f));
+    if (!data.name.trim()) { $('serr').textContent = 'Enter a name'; f.name.focus(); return; }
+    if (data.next_sheet && !/^\d+$/.test(data.next_sheet.trim())) { $('serr').textContent = 'Next sheet must be a whole number'; return; }
+    if (!data.next_sheet) delete data.next_sheet;
+    const btn = f.querySelector('button[type=submit]');
+    btn.classList.add('busy'); btn.disabled = true;
+    try {
+      const r = s ? await post('/api/students/' + s.id, data) : await post('/api/students', data);
+      await loadStudents();
+      closeDialog();
+      snack(s ? 'Saved' : `Added ${r.name}`);
+      if (s) route(); else { drawSide(navFor()); if (location.hash === '#/students') route(); }
+    } catch (ex) { $('serr').textContent = ex.message; btn.classList.remove('busy'); btn.disabled = false; }
+  };
+}
+function confirmDialog(title, text, label, fn) {
+  const d = openDialog(`<h2 id="dlgTitle">${esc(title)}</h2><div class="sub">${esc(text)}</div><div class="acts"><button class="btn g" data-act="close">Cancel</button><button class="btn p" id="cfm">${esc(label)}</button></div>`);
+  const b = d.querySelector('#cfm');
+  b.onclick = withBusy(b, async () => { await fn(); closeDialog(); });
+}
+function detailsDialog() {
+  const s = S.ws;
+  const d = openDialog(`<h2 id="dlgTitle">Worksheet details</h2><div class="sub">Read from the worksheet. Fix anything that’s wrong.</div>
+    <form class="form" id="dform"><div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s.level || '')}" maxlength="3" placeholder="e.g. C"></label>
+      <label class="field"><span>First sheet</span><input class="inp" name="first_sheet" value="${s.first_sheet || ''}" inputmode="numeric"></label></div>
+      <div class="two"><label class="field"><span>Number of sheets</span><input class="inp" name="sheet_count" value="${s.sheet_count || ''}" inputmode="numeric"></label>
+      <label class="field"><span>Student’s minutes</span><input class="inp" name="minutes" value="${s.minutes ?? ''}" inputmode="decimal"></label></div>
+      <div class="ferr" id="derr"></div><div class="acts" style="margin-top:4px"><button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">Save</button></div></form>`);
+  const f = d.querySelector('#dform');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = f.querySelector('button[type=submit]');
+    btn.classList.add('busy'); btn.disabled = true;
+    try {
+      S.ws = await post(`/api/submissions/${s.id}/details`, Object.fromEntries(new FormData(f)));
+      closeDialog();
+      drawWorksheet();
+      loadStudents().then(() => drawSide('worksheets'));
+      snack('Saved');
+    } catch (ex) { $('derr').textContent = ex.message; btn.classList.remove('busy'); btn.disabled = false; }
+  };
+}
+function passwordDialog() {
+  const d = openDialog(`<h2 id="dlgTitle">Change password</h2><div class="sub">Other browsers signed in to your account will be signed out.</div>
+    <form class="form" id="pform"><label class="field"><span>Current password</span><input class="inp" type="password" name="current_password" autocomplete="current-password"></label>
+      <label class="field"><span>New password</span><input class="inp" type="password" name="new_password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <div class="ferr" id="perr"></div><div class="acts" style="margin-top:4px"><button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">Change password</button></div></form>`);
+  const f = d.querySelector('#pform');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f));
+    if (data.new_password.length < 8) { $('perr').textContent = 'Use a password of at least 8 characters'; return; }
+    const btn = f.querySelector('button[type=submit]');
+    btn.classList.add('busy'); btn.disabled = true;
+    try { await post('/api/account', data); closeDialog(); snack('Password changed'); }
+    catch (ex) { $('perr').textContent = ex.message; btn.classList.remove('busy'); btn.disabled = false; }
+  };
 }
 
-/* palette */
-function palItems() {
-  const q = $('palInput').value.toLowerCase().trim();
-  const pages = [['Home', 'home', '#/'], ['Students', 'users', '#/students'], ['Worksheets', 'sheets', '#/worksheets'], ['Review', 'inbox', '#/review'], ['Insights', 'chart', '#/insights'], ['Settings', 'settings', '#/settings']].map(([l, i, h]) => ({ l, i, run: () => go(h) }));
-  const acts = [{ l: 'New worksheet', i: 'plus', run: () => openNew() }, { l: 'Add student', i: 'users', run: () => studentDlg() }];
-  const stu = (S.students || []).map(s => ({ l: s.name, i: 'users', sub: s.level ? 'Level ' + s.level : '', run: () => go(`#/students/${s.id}`) }));
-  const rec = ((S.ov && S.ov.recent) || []).map(r => ({ l: r.student_name + (sheets(r) ? ' · ' + sheets(r) : ''), i: 'sheets', sub: ago(r.created_at), run: () => go(`#/w/${r.id}`) }));
-  const all = [...acts, ...stu, ...rec, ...pages];
-  return (q ? all.filter(x => x.l.toLowerCase().includes(q)) : [...acts, ...pages, ...rec.slice(0, 4)]).slice(0, 12);
-}
-function drawPal() {
-  const it = palItems();
-  S.palIdx = Math.max(0, Math.min(S.palIdx, it.length - 1));
-  $('palList').innerHTML = it.map((x, i) => `<button class="pal-i ${i === S.palIdx ? 'on' : ''}" data-act="palRun" data-arg="${i}">${ic(x.i, 20)}<span>${esc(x.l)}</span>${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</button>`).join('') || '<div class="empty" style="padding:24px">No results</div>';
-}
-async function openPal() {
-  try { await loadStudents(); } catch (e) { }
-  $('palette').classList.add('show'); $('scrim').classList.add('show');
-  $('palInput').value = ''; S.palIdx = 0; drawPal();
-  setTimeout(() => $('palInput').focus(), 40);
-}
-$('palIc').innerHTML = ic('search', 20);
-$('dropIc').innerHTML = ic('upload', 48, 1.8);
-$('palInput').addEventListener('input', () => { S.palIdx = 0; drawPal(); });
-$('palInput').addEventListener('keydown', e => {
-  const it = palItems();
-  if (e.key === 'ArrowDown') { S.palIdx++; drawPal(); e.preventDefault(); }
-  else if (e.key === 'ArrowUp') { S.palIdx--; drawPal(); e.preventDefault(); }
-  else if (e.key === 'Enter' && it[S.palIdx]) { const r = it[S.palIdx].run; closeOverlays(); r(); }
-});
-
-/* ============================================================ actions */
-const A = {
-  theme: () => {
-    const d = document.documentElement; d.dataset.theme = d.dataset.theme === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem('kumark-theme', d.dataset.theme); } catch (e) { }
-    const b = document.querySelector('[data-act=theme]'); if (b) b.innerHTML = ic(d.dataset.theme === 'dark' ? 'sun' : 'moon', 20);
-    $('rail')._html = null;
-  },
-  palette: () => openPal(),
-  palRun: a => { const it = palItems()[+a]; closeOverlays(); if (it) it.run(); },
-  closeDlg: () => closeOverlays(),
-  confirmYes: () => { const f = S.dlg && S.dlg.onYes; closeOverlays(); if (f) f(); },
-  newWs: () => openNew(),
-  newWsFor: a => openNew({ studentId: +a }),
-  pickStu: a => pickStudent(+a),
-  addStuShow: () => { S.dlg.adding = true; drawNew(); },
-  addStuInline: async () => {
-    const n = $('newName'); const name = n ? n.value.trim() : '';
-    if (!name) return snack('Enter a name', true);
-    try { const s = await post('/api/students', { name }); await loadStudents(true); S.dlg.q = ''; pickStudent(s.id); snack(`${s.name} added`); } catch (e) { fail(e); }
-  },
-  clearFile: () => { S.dlg.file = null; drawNew(); },
-  addStudent: () => studentDlg(),
-  stuMenu: (a, el) => toggleMenu(el, 'stu', `<button data-act="editStudent">${ic('edit', 20)}Edit</button><hr><button class="danger" data-act="delStudent">${ic('trash', 20)}Delete</button>`),
-  editStudent: () => { closeMenus(); studentDlg(S.stu); },
-  saveStudent: async () => {
-    const id = S.dlg && S.dlg.id;
-    const body = { name: $('sName').value, level: $('sLevel').value.trim(), grade: $('sGrade').value };
-    if (id) { body.next_sheet = $('sNext').value; body.notes = $('sNotes').value; }
-    if (!body.name.trim()) return snack('Enter a name', true);
-    try { const s = id ? await post(`/api/students/${id}`, body) : await post('/api/students', body); closeOverlays(); S.students = null; snack(id ? 'Saved' : `${s.name} added`); router(); } catch (e) { fail(e); }
-  },
-  delStudent: () => {
-    closeMenus();
-    const s = S.stu || {}, id = (S.dlg && S.dlg.id) || s.id;
-    confirmDlg('Delete student?', 'Their worksheets and marks are deleted too.', 'Delete', async () => { try { await post(`/api/students/${id}/delete`); S.students = null; snack('Deleted'); go('#/students'); } catch (e) { fail(e); } });
-  },
-  pg: a => { const W = S.ws; W.page = Math.max(0, Math.min(W.sub.pages.length - 1, W.page + +a)); W.sel = null; refreshPanels(); },
-  pgTo: a => { S.ws.page = +a; S.ws.sel = null; refreshPanels(); },
-  selQ: a => selectQ(+a),
-  mark: a => { const [id, v] = a.split('|'); setMark(+id, +v); },
-  approve: async (a, el) => {
-    if (el) { el.disabled = true; el.innerHTML = '<span class="spinner" style="width:18px;height:18px;border-width:2px;border-top-color:var(--on-primary)"></span>Approving'; }
-    try { S.ws.sub = await post(`/api/submissions/${S.ws.id}/approve`, { tutor_seconds: (Date.now() - S.ws.t0) / 1000 }); await meta(); snack('Approved'); drawWs(false); }
-    catch (e) { fail(e); drawWs(false); }
-  },
-  wsMenu: (a, el) => toggleMenu(el, 'ws', wsMenu(S.ws.sub).replace(/^<div class="menu" id="wsMenuEl">|<\/div>$/g, '')),
-  exportMenu: (a, el) => toggleMenu(el, 'exp', `<a href="/api/export/submissions.csv">${ic('download', 20)}Worksheets (CSV)</a><a href="/api/export/questions.csv">${ic('download', 20)}Questions (CSV)</a>`),
-  editDetails: () => { closeMenus(); detailsDlg(S.ws.sub); },
-  saveDetails: async () => {
-    const body = { level: $('dLevel').value, minutes: $('dMin').value, first_sheet: $('dFirst').value, sheet_count: $('dCount').value };
-    try { S.ws.sub = await post(`/api/submissions/${S.ws.id}/details`, body); closeOverlays(); snack('Saved'); drawWs(false); } catch (e) { fail(e); }
-  },
-  saveMissing: async () => {
-    const body = {};
-    document.querySelectorAll('[data-miss]').forEach(i => { if (i.value.trim()) body[i.dataset.miss] = i.value.trim(); });
-    if (!Object.keys(body).length) return snack('Fill in at least one field', true);
-    try { S.ws.sub = await post(`/api/submissions/${S.ws.id}/details`, body); snack('Saved'); drawWs(false); } catch (e) { fail(e); }
-  },
-  reopen: async () => { closeMenus(); try { S.ws.sub = await post(`/api/submissions/${S.ws.id}/reopen`); snack('Reopened'); drawWs(false); } catch (e) { fail(e); } },
-  regrade: () => { closeMenus(); confirmDlg('Grade again?', 'Your mark changes on this worksheet will be replaced.', 'Grade again', async () => { try { S.ws.sub = await post(`/api/submissions/${S.ws.id}/regrade`); drawWs(true); } catch (e) { fail(e); } }); },
-  retry: async () => { try { S.ws.sub = await post(`/api/submissions/${S.ws.id}/retry`); drawWs(true); } catch (e) { fail(e); } },
-  delWs: () => { closeMenus(); const id = S.ws.id; confirmDlg('Delete worksheet?', 'The PDF, marks and corrections are removed.', 'Delete', async () => { try { await post(`/api/submissions/${id}/delete`); snack('Deleted'); go('#/worksheets'); } catch (e) { fail(e); } }); },
-  rvMark: a => { const [id, v] = a.split('|'); rvDecide(+id, +v); },
-  toggle: (a, el) => {
-    const on = !el.classList.contains('on');
-    el.classList.toggle('on', on); el.setAttribute('aria-checked', on);
-    if (a === 'demo') { saveSetting('ai_provider', on ? 'demo' : 'gemini').then(() => { const t = $('testOut'); if (t) t.textContent = on ? 'Demo mode is on' : ''; }); }
-    else saveSetting(a, on);
-  },
-  saveKey: async () => {
-    const v = $('keyIn').value.trim();
-    if (!v) return snack('Paste a key first', true);
-    try { await post('/api/settings', { gemini_api_key_new: v, ai_provider: 'gemini' }); snack('Key saved'); await meta(); pSettings(); } catch (e) { fail(e); }
-  },
-  testAI: async (a, el) => {
-    const out = $('testOut'); el.disabled = true; out.innerHTML = '<span class="spinner" style="display:inline-block;width:14px;height:14px;border-width:2px;vertical-align:-2px"></span> Testing…';
-    try { const r = await post('/api/ai/test'); out.innerHTML = `<span style="color:var(--good);font-weight:600">Connected</span> · ${esc(r.model)}${r.switched_from ? ' (switched automatically)' : ''}`; if (r.switched_from) { const sel = $('modelSel'); if (sel) { if (![...sel.options].some(o => o.value === r.model)) sel.add(new Option(r.model)); sel.value = r.model; } } }
-    catch (e) { out.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
-    finally { el.disabled = false; }
-  },
-};
-function closeMenus() { S.menu = null; document.querySelectorAll('.menu').forEach(m => m.remove()); }
-function toggleMenu(btn, key, html) {
-  const open = S.menu === key;
-  closeMenus();
-  if (open) return;
-  S.menu = key;
+/* ============================================================ menus */
+function openMenu(anchor, items) {
+  closeMenu();
   const m = document.createElement('div');
-  m.className = 'menu'; m.innerHTML = html;
-  btn.closest('.menu-wrap').appendChild(m);
+  m.className = 'menu';
+  m.id = 'menu';
+  m.innerHTML = items.map(it => it === '-' ? '<hr>' : `<button class="${it.danger ? 'danger' : ''}" data-mi="${items.indexOf(it)}">${ic(it.icon, 18)}${esc(it.label)}</button>`).join('');
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  let left = r.right - mw, top = r.bottom + 6;
+  if (left < 8) left = 8;
+  if (top + mh > innerHeight - 8) { top = r.top - mh - 6; m.style.transformOrigin = 'bottom right'; }
+  if (top < 8) top = 8;
+  Object.assign(m.style, { left: left + 'px', top: top + 'px' });
+  m.addEventListener('click', e => {
+    const b = e.target.closest('[data-mi]');
+    if (!b) return;
+    const it = items[+b.dataset.mi];
+    closeMenu();
+    it.fn();
+  });
+  S.menu = m;
+}
+function closeMenu() { if (S.menu) { S.menu.remove(); S.menu = null; } }
+function wsMenu(anchor) {
+  const s = S.ws;
+  const items = [];
+  if (!busy(s.status) && s.status !== 'failed') items.push({ icon: 'download', label: 'Download corrections PDF', fn: () => { location.href = `/api/submissions/${s.id}/corrections.pdf?download=1`; } });
+  items.push({ icon: 'open', label: 'Open original PDF', fn: () => window.open(`/api/submissions/${s.id}/original.pdf`, '_blank', 'noopener') });
+  if (!busy(s.status) && s.status !== 'failed') items.push({ icon: 'edit', label: 'Edit details', fn: detailsDialog });
+  if (s.status === 'approved') items.push({ icon: 'undo', label: 'Reopen to change marks', fn: async () => { try { S.ws = await post(`/api/submissions/${s.id}/reopen`); drawWorksheet(); loadMeta().then(() => drawSide('worksheets')); snack('Reopened'); } catch (e) { fail(e); } } });
+  if (!busy(s.status)) items.push({ icon: 'refresh', label: 'Mark again with AI', fn: () => confirmDialog('Mark again?', 'The AI marks every page again. Changes you made to marks on this worksheet will be replaced.', 'Mark again', async () => { S.ws = await post(`/api/submissions/${s.id}/regrade`); drawWorksheet(); pollWs(s.id); }) });
+  items.push('-');
+  items.push({ icon: 'trash', label: 'Delete worksheet', danger: true, fn: () => confirmDialog('Delete this worksheet?', 'The upload, its marks and its corrections are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/submissions/${s.id}/delete`); await loadMeta(); location.hash = '#/worksheets'; snack('Deleted'); }) });
+  openMenu(anchor, items);
 }
 
-/* ============================================================ global events */
-document.addEventListener('click', e => {
-  const a = e.target.closest('[data-act]');
-  const inMenu = e.target.closest('.menu');
-  if (a && !a.disabled && A[a.dataset.act]) {
-    if (a.tagName !== 'LABEL') e.preventDefault();
-    A[a.dataset.act](a.dataset.arg, a, e);
-    if (inMenu) closeMenus();
-    return;
-  }
-  if (inMenu && e.target.closest('a')) { setTimeout(closeMenus, 0); return; }
-  if (!e.target.closest('.menu-wrap')) closeMenus();
-  const q = e.target.closest('[data-q]');
-  if (q && !e.target.closest('button,textarea,a')) selectQ(+q.dataset.q, false);
-});
-$('scrim').addEventListener('click', () => { if (!(S.dlg && S.dlg.uploading)) closeOverlays(); });
-document.addEventListener('focusout', async e => {
-  const t = e.target;
-  if (!t.dataset || !t.dataset.fb || !S.ws) return;
-  const q = S.ws.sub.pages.flatMap(p => p.questions).find(x => x.id === +t.dataset.fb);
-  if (!q || (q.feedback || '') === t.value) return;
-  try { const sub = await post(`/api/questions/${q.id}`, { feedback: t.value }); if (S.ws) S.ws.sub = sub; snack('Feedback saved'); } catch (err) { fail(err); }
-});
-document.addEventListener('keydown', e => {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openPal(); return; }
-  if (e.key === 'Escape') { if (S.menu) return closeMenus(); if (!(S.dlg && S.dlg.uploading)) closeOverlays(); return; }
-  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
-  if (typing || $('dialog').classList.contains('show') || $('palette').classList.contains('show')) return;
-  if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey) { openNew(); return; }
-  const W = S.ws;
-  if (W && W.sub && !busy(W.sub.status) && W.sub.pages.length) {
-    const qs = W.sub.pages[W.page].questions, i = qs.findIndex(q => q.id === W.sel);
-    if (e.key === 'ArrowRight') A.pg(1);
-    else if (e.key === 'ArrowLeft') A.pg(-1);
-    else if (e.key === 'ArrowDown' && qs.length) { e.preventDefault(); selectQ(qs[Math.min(qs.length - 1, i + 1)].id); }
-    else if (e.key === 'ArrowUp' && qs.length) { e.preventDefault(); selectQ(qs[Math.max(0, i - 1)].id); }
-    else if (W.sel && W.sub.status !== 'approved' && ['1', 'h', '0'].includes(e.key.toLowerCase())) setMark(W.sel, e.key === '1' ? 1 : e.key === '0' ? 0 : 0.5);
-  }
-  if (S.route === '#/review' && S.review && S.review.length) {
-    const m = { '1': 1, h: 0.5, '0': 0 }[e.key.toLowerCase()];
-    if (m !== undefined) rvDecide(S.review[0].id, m);
-  }
-});
-let dragDepth = 0;
-const hideDropAll = () => { dragDepth = 0; $('dropall').classList.remove('show'); };
-window.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files') && !$('dialog').classList.contains('show')) { dragDepth++; $('dropall').classList.add('show'); } });
-window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('dropall').classList.remove('show'); });
-window.addEventListener('dragover', e => e.preventDefault());
-window.addEventListener('drop', e => {
-  e.preventDefault(); hideDropAll();
-  const f = e.dataTransfer && e.dataTransfer.files[0];
-  if (!f || !checkPdf(f)) return;
-  if (S.dlg && S.dlg.kind === 'new' && !S.dlg.uploading) { S.dlg.file = f; drawNew(); maybeUpload(); return; }
-  const m = S.route.match(/^#\/students\/(\d+)$/);
-  openNew({ file: f, studentId: m ? +m[1] : null });
-});
-window.addEventListener('error', e => { if (e.message && !/ResizeObserver|Script error/.test(e.message)) snack('Something went wrong. Refresh the page.', true); });
-window.addEventListener('unhandledrejection', e => { fail(e.reason || 'Something went wrong'); });
+/* ============================================================ palette */
+async function openPalette() {
+  if (!S.me) return;
+  const p = $('palette');
+  p.innerHTML = `<div class="ph">${ic('search', 20)}<input id="pq" placeholder="Search students and worksheets" autocomplete="off" aria-label="Search"><kbd class="mu" style="font-size:12px">Esc</kbd></div><div class="plist" id="plist"></div>`;
+  p.classList.add('on');
+  $('scrim').classList.add('on');
+  const st = { i: 0, items: [] };
+  let subs = S.subs || [];
+  api('/api/submissions').then(r => { subs = r.submissions; draw(); }).catch(() => {});
+  const draw = () => {
+    const q = ($('pq') ? $('pq').value : '').trim().toLowerCase();
+    const studs = S.students.filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 6);
+    const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
+    const cmds = [{ label: 'New worksheet', href: null, act: () => newWorksheet(), k: 'N' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
+    st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'Student'}</small></div>` })),
+      ...ws.map(s => ({ href: '#/w/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
+      ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.label === 'New worksheet' ? 'plus' : 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
+    st.i = Math.min(st.i, Math.max(0, st.items.length - 1));
+    let n = 0;
+    const grp = (title, count) => count ? `<div class="pgroup">${title}</div>` + st.items.slice(n, n += count).map((it, j) => `<button class="pi ${n - count + j === st.i ? 'on' : ''}" data-pi="${n - count + j}">${it.html}</button>`).join('') : '';
+    $('plist').innerHTML = (grp('Students', studs.length) + grp('Worksheets', ws.length) + grp('Go to', cmds.length)) || '<div class="empty" style="padding:24px">Nothing matches.</div>';
+  };
+  const go = i => { const it = st.items[i]; if (!it) return; closePalette(); if (it.act) it.act(); else location.hash = it.href; };
+  $('pq').addEventListener('input', () => { st.i = 0; draw(); });
+  $('pq').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); st.i = Math.min(st.items.length - 1, st.i + 1); draw(); $('plist').querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); st.i = Math.max(0, st.i - 1); draw(); $('plist').querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); go(st.i); }
+  });
+  $('plist').addEventListener('click', e => { const b = e.target.closest('[data-pi]'); if (b) go(+b.dataset.pi); });
+  draw();
+  setTimeout(() => $('pq') && $('pq').focus(), 40);
+}
+function closePalette() {
+  const p = $('palette');
+  if (!p.classList.contains('on')) return;
+  p.classList.remove('on');
+  if (!S.dlg) $('scrim').classList.remove('on');
+}
 
-router();
+/* ============================================================ events */
+document.addEventListener('click', async e => {
+  const hrefEl = e.target.closest('[data-href]');
+  const a = e.target.closest('[data-act]');
+  if (a) {
+    const act = a.dataset.act;
+    switch (act) {
+      case 'close': e.preventDefault(); closeDialog(); return;
+      case 'new': e.preventDefault(); newWorksheet(); return;
+      case 'newFor': e.preventDefault(); e.stopPropagation(); newWorksheet({ studentId: +a.dataset.id }); return;
+      case 'menu': $('app').classList.toggle('menu-open'); return;
+      case 'palette': openPalette(); return;
+      case 'addStudent': e.preventDefault(); studentDialog(); return;
+      case 'editStudent': studentDialog(S.student); return;
+      case 'delStudent': {
+        const s = S.student;
+        closeDialog();
+        setTimeout(() => confirmDialog(`Delete ${s.name}?`, 'Their worksheets, marks and corrections are removed too. This can’t be undone.', 'Delete', async () => { await post(`/api/students/${s.id}/delete`); await Promise.all([loadStudents(), loadMeta()]); location.hash = '#/students'; snack('Deleted'); }), 280);
+        return;
+      }
+      case 'acct': openMenu(a, [{ icon: 'settings', label: 'Settings', fn: () => { location.hash = '#/settings'; } }, '-', { icon: 'out', label: 'Sign out', fn: signOut }]); return;
+      case 'signout': signOut(); return;
+      case 'pwchange': passwordDialog(); return;
+      case 'wsmenu': wsMenu(a); return;
+      case 'details': detailsDialog(); return;
+      case 'corr': window.open(`/api/submissions/${S.ws.id}/corrections.pdf`, '_blank', 'noopener'); return;
+      case 'approve': approveWs(a); return;
+      case 'retry': withBusy(a, async () => { S.ws = await post(`/api/submissions/${S.ws.id}/retry`); drawWorksheet(); pollWs(S.ws.id); })(); return;
+      case 'page': {
+        const i = +a.dataset.i;
+        if (i === S.pi) return;
+        S.pi = i; S.sel = null;
+        drawTabs(); drawSheet(true); drawQuestions();
+        return;
+      }
+      case 'qpick': selectQ(+a.dataset.q, { toggle: false }); return;
+      case 'qtoggle': if (e.target.closest('.marks')) return; selectQ(+a.closest('.q').dataset.q, { toggle: true, scroll: false }); return;
+      case 'mark': { e.stopPropagation(); const qid = +a.closest('.q').dataset.q; S.sel = qid; setMark(qid, +a.dataset.v); return; }
+      case 'umark': {
+        const card = a.closest('[data-uq]'), qid = +card.dataset.uq, v = +a.dataset.v;
+        try {
+          await post('/api/questions/' + qid, { mark: v });
+          card.style.transition = 'opacity .25s, transform .25s'; card.style.opacity = '0'; card.style.transform = 'scale(.96)';
+          setTimeout(() => { card.remove(); if ($('unsure') && !$('unsure').children.length) route(); }, 260);
+          loadMeta().then(() => drawSide('review'));
+        } catch (er) { fail(er); }
+        return;
+      }
+      case 'toggle': {
+        const k = a.dataset.k, on = !a.classList.contains('on');
+        a.classList.toggle('on', on); a.setAttribute('aria-checked', on);
+        try {
+          S.settings = await post('/api/settings', k === 'demo' ? { ai_provider: on ? 'demo' : 'gemini' } : { [k]: on });
+          snack(k === 'overlay_correct' ? (on ? 'Correct questions will get a tick' : 'Only wrong and half-right questions will be marked') : 'Saved');
+        } catch (er) { a.classList.toggle('on', !on); fail(er); }
+        return;
+      }
+      case 'savekey': {
+        const v = $('key').value.trim();
+        if (!v) { snack('Paste the key first', true); return; }
+        withBusy(a, async () => { await post('/api/settings', { gemini_api_key_new: v, ai_provider: 'gemini' }); snack('Key saved'); route(); })();
+        return;
+      }
+      case 'test': withBusy(a, async () => {
+        $('testres').textContent = 'Testing…';
+        try {
+          const r = await post('/api/ai/test');
+          $('testres').innerHTML = `<span class="ok-t">Connected to ${esc(r.model)} in ${r.seconds}s</span>${r.switched_from ? ` · switched from ${esc(r.switched_from)}` : ''}`;
+        } catch (er) { $('testres').textContent = er.message; throw er; }
+      })(); return;
+      case 'export': openMenu(a, [{ icon: 'download', label: 'Worksheets (CSV)', fn: () => { location.href = '/api/export/submissions.csv'; } }, { icon: 'download', label: 'Questions (CSV)', fn: () => { location.href = '/api/export/questions.csv'; } }]); return;
+    }
+  }
+  if (hrefEl && !e.target.closest('button,a:not([data-href])')) { location.hash = hrefEl.dataset.href; return; }
+  if (S.menu && !e.target.closest('.menu')) closeMenu();
+});
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'missform') return;
+  e.preventDefault();
+  const data = Object.fromEntries([...new FormData(e.target)].filter(([, v]) => String(v).trim()));
+  if (!Object.keys(data).length) { snack('Fill in at least one box', true); return; }
+  const btn = e.target.querySelector('button');
+  withBusy(btn, async () => { S.ws = await post(`/api/submissions/${S.ws.id}/details`, data); drawWorksheet(); loadStudents().then(() => drawSide('worksheets')); snack('Saved'); })();
+});
+$('scrim').addEventListener('click', () => { closePalette(); closeDialog(); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (S.menu) { closeMenu(); return; }
+    if ($('palette').classList.contains('on')) { closePalette(); return; }
+    if (S.dlg) { closeDialog(); return; }
+    if ($('app') && $('app').classList.contains('menu-open')) { $('app').classList.remove('menu-open'); return; }
+  }
+  if (!S.me) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('palette').classList.contains('on')) closePalette(); else if (!S.dlg) openPalette(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-href],.tray')) { e.preventDefault(); e.target.click(); return; }
+  if (typing(e) || S.dlg || $('palette').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newWorksheet(); return; }
+  if (/^#\/w\/\d+$/.test(location.hash) && S.ws && !busy(S.ws.status) && S.ws.status !== 'failed') {
+    const p = curPage();
+    if (!p) return;
+    const qs = p.questions, i = qs.findIndex(q => q.id === S.sel);
+    if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); const q = qs[Math.min(qs.length - 1, i + 1)]; if (q) selectQ(q.id); }
+    else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); const q = qs[Math.max(0, i - 1)]; if (q) selectQ(q.id); }
+    else if (S.sel && (e.key === '1' || e.key === 'h' || e.key === 'H' || e.key === '0')) { e.preventDefault(); setMark(S.sel, e.key === '1' ? 1 : e.key === '0' ? 0 : 0.5); }
+    else if (e.key === 'a' || e.key === 'A') { const b = document.querySelector('[data-act=approve]'); if (b) { e.preventDefault(); b.click(); } }
+    else if (e.key === 'ArrowRight' && S.pi < S.ws.pages.length - 1) { e.preventDefault(); S.pi++; S.sel = null; drawTabs(); drawSheet(true); drawQuestions(); }
+    else if (e.key === 'ArrowLeft' && S.pi > 0) { e.preventDefault(); S.pi--; S.sel = null; drawTabs(); drawSheet(true); drawQuestions(); }
+  }
+});
+
+/* global drag & drop */
+let dragDepth = 0;
+const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+window.addEventListener('dragenter', e => { if (!S.me || !hasFiles(e) || S.dlg) return; e.preventDefault(); dragDepth++; $('dropall').classList.add('on'); });
+window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('dropall').classList.remove('on'); });
+window.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $('dropall').classList.remove('on');
+  if (!S.me || S.dlg) return;
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  const m = location.hash.match(/^#\/students\/(\d+)$/);
+  newWorksheet({ file: f, studentId: m ? +m[1] : null });
+});
+
+window.addEventListener('error', e => { if (e.message && !/ResizeObserver/.test(e.message)) console.error(e.error || e.message); });
+window.addEventListener('unhandledrejection', e => { if (!(e.reason instanceof SignedOut)) console.error(e.reason); });
+
+boot();

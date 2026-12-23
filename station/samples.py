@@ -44,7 +44,7 @@ def _div_sign(img, x, y, size, color, thick):
     cv2.circle(img, (x + size // 2, y - size // 3 + size // 3), max(3, thick), color, -1, cv2.LINE_AA)
 
 
-def render_page(level: str, number: int, side: str, rng: random.Random, name: str) -> tuple[np.ndarray, dict]:
+def render_page(level: str, number: int, side: str, rng: random.Random, name: str, perfect: bool = False) -> tuple[np.ndarray, dict]:
     img = np.full((H, W), 255, np.uint8)
     label = f"{level} {number} {side}"
     cv2.rectangle(img, (90, 90), (W - 90, H - 90), 205, 2)
@@ -69,12 +69,15 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
     for i, p in enumerate(_problems(level, number, side)):
         col, row = divmod(i, 5)
         x, y = 130 + col * 760, 640 + row * 300
-        cv2.putText(img, f"({i + 1})", (x, y), FONT, 0.9, 120, 2, cv2.LINE_AA)
+        num = f"({i + 1})"
+        cv2.putText(img, num, (x, y), FONT, 0.9, 120, 2, cv2.LINE_AA)
+        (lw, lh), lb = cv2.getTextSize(num, FONT, 0.9, 2)
+        nbox = [round((y - lh - 8) / H * 1000), round((x - 8) / W * 1000), round((y + lb + 6) / H * 1000), round((x + lw + 8) / W * 1000)]
         cv2.putText(img, str(p["n"]), (x + 80, y), FONT, 1.5, 20, 3, cv2.LINE_AA)
         (nw, _), _ = cv2.getTextSize(str(p["n"]), FONT, 1.5, 3)
         _div_sign(img, x + 100 + nw, y, 34, 20, 3)
         cv2.putText(img, f"{p['b']}  =", (x + 160 + nw, y), FONT, 1.5, 20, 3, cv2.LINE_AA)
-        roll = rng.random()
+        roll = 1.0 if perfect else rng.random()
         if roll < 0.05:
             written = ""
         elif roll < 0.17 and p["has_rem"]:
@@ -89,7 +92,8 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
             cv2.putText(img, written, (ax + rng.randint(-10, 20), y + rng.randint(-8, 8)), HAND, rng.uniform(1.9, 2.3), rng.randint(45, 80), rng.randint(4, 6), cv2.LINE_AA)
         box = [round((y - 95) / H * 1000), round((ax - 20) / W * 1000), round((y + 45) / H * 1000), round((ax + 300) / W * 1000)]
         questions.append({"number": str(i + 1), "question": f"{p['n']} ÷ {p['b']} =", "student_answer": written,
-                          "correct_answer": p["answer"], "working": p["working"], "skill": "Division with remainders", "box_2d": box})
+                          "correct_answer": p["answer"], "working": p["working"], "skill": "Division with remainders", "box_2d": box,
+                          "number_box_2d": nbox})
     # a little scanner texture
     noise = np.random.default_rng(rng.randint(0, 9999)).normal(0, 3, img.shape)
     img = np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
@@ -104,7 +108,8 @@ def make_pdf(name: str = "Maya P.", level: str = "C", first: int = 131, count: i
     truth = {"pages": []}
     for n in range(first, first + count):
         for side in ("a", "b"):
-            img, t = render_page(level, n, side, rng, name)
+            # the third page of each sample is fully correct, to show the whole-page tick
+            img, t = render_page(level, n, side, rng, name, perfect=len(truth["pages"]) == 2)
             truth["pages"].append(t)
             pil = Image.fromarray(img)
             jb = io.BytesIO()

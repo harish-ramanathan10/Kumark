@@ -19,9 +19,10 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import ai, config, db, insights, samples, students, submissions
+from . import ai, auth, config, db, insights, samples, students, submissions
 
 ROUTES: list[tuple[str, re.Pattern, callable]] = []
+PUBLIC = {"/api/auth/status", "/api/auth/signin", "/api/auth/signup", "/api/auth/signout"}
 MAX_BODY = 80 * 1024 * 1024
 
 
@@ -43,6 +44,56 @@ class ApiError(Exception):
 class Raw:
     def __init__(self, body: bytes, content_type: str, filename: str | None = None, download: bool = False, cache: bool = False):
         self.body, self.content_type, self.filename, self.download, self.cache = body, content_type, filename, download, cache
+
+
+# ------------------------------------------------------------------ accounts
+@route("GET", "/api/auth/status")
+def api_auth_status(req):
+    acc = auth.account_for(req.cookie(auth.COOKIE))
+    return {"signed_in": bool(acc), "account": auth.public(acc), "has_accounts": auth.has_accounts(),
+            "centre_name": config.get_settings().centre_name, "version": config.VERSION}
+
+
+@route("POST", "/api/auth/signup")
+def api_auth_signup(req):
+    b = req.json()
+    try:
+        acc = auth.create_account(b.get("name", ""), b.get("email", ""), b.get("password", ""))
+    except auth.AuthError as e:
+        raise ApiError(str(e))
+    req.set_session(auth.start_session(acc["id"]))
+    return {"signed_in": True, "account": auth.public(acc)}
+
+
+@route("POST", "/api/auth/signin")
+def api_auth_signin(req):
+    b = req.json()
+    try:
+        acc, token = auth.sign_in(b.get("email", ""), b.get("password", ""))
+    except auth.AuthError as e:
+        raise ApiError(str(e), 400)
+    req.set_session(token)
+    return {"signed_in": True, "account": auth.public(acc)}
+
+
+@route("POST", "/api/auth/signout")
+def api_auth_signout(req):
+    auth.sign_out(req.cookie(auth.COOKIE))
+    req.set_session(None)
+    return {"signed_in": False}
+
+
+@route("GET", "/api/account")
+def api_account(req):
+    return auth.public(req.account)
+
+
+@route("POST", "/api/account")
+def api_account_save(req):
+    try:
+        return auth.public(auth.update_account(req.account, req.json()))
+    except auth.AuthError as e:
+        raise ApiError(str(e))
 
 
 # ------------------------------------------------------------------ overview & settings
@@ -149,7 +200,7 @@ def api_sub_details(req, sid):
 
 @route("POST", "/api/submissions/{sid}/approve")
 def api_sub_approve(req, sid):
-    return submissions.approve(int(sid), req.json().get("tutor_seconds"))
+    return submissions.approve(int(sid), req.json().get("tutor_seconds"), req.account["id"])
 
 
 @route("POST", "/api/submissions/{sid}/reopen")
@@ -171,9 +222,7 @@ def api_sub_delete(req, sid):
 
 @route("GET", "/api/submissions/{sid}/corrections.pdf")
 def api_sub_corr_pdf(req, sid):
-    p = config.dirs()["corrections"] / f"corrections_{int(sid)}.pdf"
-    if not p.exists():
-        submissions.rebuild_corrections(int(sid))
+    p = submissions.rebuild_corrections(int(sid))  # always current: marks or settings may have changed
     sub = submissions.get(int(sid))
     name = safe_name(f"Corrections {sub['student_name']} {sub['level'] or ''} {sub['first_sheet'] or ''}.pdf")
     return Raw(p.read_bytes(), "application/pdf", name, download=req.query.get("download") == "1")
@@ -263,6 +312,22 @@ def api_export_qs(req):
 class Request:
     def __init__(self, handler: "Handler", query: dict):
         self.h, self.query, self._raw = handler, query, None
+        self.account: dict | None = None
+        self.out_headers: list[tuple[str, str]] = []
+
+    def cookie(self, name: str) -> str | None:
+        from http.cookies import CookieError, SimpleCookie
+        try:
+            c = SimpleCookie(self.h.headers.get("Cookie") or "")
+        except CookieError:
+            return None
+        return c[name].value if name in c else None
+
+    def set_session(self, token: str | None) -> None:
+        if token:
+            self.out_headers.append(("Set-Cookie", f"{auth.COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={auth.SESSION_DAYS * 86400}"))
+        else:
+            self.out_headers.append(("Set-Cookie", f"{auth.COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"))
 
     def raw(self) -> bytes:
         if self._raw is None:
@@ -294,6 +359,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str):
         url = urlparse(self.path)
+        if not self._host_ok():
+            return self._json(403, {"error": "Open Kumark at http://127.0.0.1"})
         if method == "GET" and not url.path.startswith("/api/"):
             return self._static(url.path)
         query = {k: v[-1] for k, v in parse_qs(url.query).items()}
@@ -301,8 +368,14 @@ class Handler(BaseHTTPRequestHandler):
             match = rx.match(url.path) if m == method else None
             if not match:
                 continue
+            req = Request(self, query)
+            self._extra = req.out_headers
             try:
-                result = fn(Request(self, query), **match.groupdict())
+                if url.path not in PUBLIC:
+                    req.account = auth.account_for(req.cookie(auth.COOKIE))
+                    if not req.account:
+                        return self._json(401, {"error": "Please sign in", "signed_out": True})
+                result = fn(req, **match.groupdict())
                 if isinstance(result, Raw):
                     return self._send(200, result.body, result.content_type, result.filename, result.download, result.cache)
                 return self._json(200, result)
@@ -316,6 +389,11 @@ class Handler(BaseHTTPRequestHandler):
             finally:
                 db.close()
         self._json(404, {"error": "Not found"})
+
+    def _host_ok(self) -> bool:
+        """Only answer requests addressed to this laptop (blocks DNS-rebinding tricks)."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        return host in ("127.0.0.1", "localhost", "::1", "")
 
     def _static(self, path: str):
         rel = "index.html" if path in ("", "/") else path.lstrip("/")
@@ -333,6 +411,11 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/json", "application/javascript")) else ""))
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "private, max-age=86400" if cache else "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            for k, v in getattr(self, "_extra", None) or []:
+                self.send_header(k, v)
+            self._extra = []
             if filename:
                 self.send_header("Content-Disposition", f'{"attachment" if download else "inline"}; filename="{filename}"')
             self.end_headers()

@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS submission (
   tutor_seconds REAL,
   minutes REAL,
   minutes_source TEXT DEFAULT '',
+  approved_by INTEGER,
   created_at REAL NOT NULL,
   graded_at REAL,
   approved_at REAL
@@ -54,6 +55,8 @@ CREATE TABLE IF NOT EXISTS page (
   image_path TEXT NOT NULL,
   width INTEGER,
   height INTEGER,
+  width_pt REAL,
+  height_pt REAL,
   sheet_label TEXT DEFAULT '',
   level TEXT DEFAULT '',
   sheet_number INTEGER,
@@ -83,6 +86,7 @@ CREATE TABLE IF NOT EXISTS question (
   skill TEXT DEFAULT '',
   confidence REAL DEFAULT 1,
   box TEXT DEFAULT '',
+  number_box TEXT DEFAULT '',
   needs_review INTEGER NOT NULL DEFAULT 0,
   reviewed_at REAL
 );
@@ -92,6 +96,20 @@ CREATE TABLE IF NOT EXISTS event (
   type TEXT NOT NULL,
   at REAL NOT NULL,
   meta TEXT DEFAULT '{}'
+);
+CREATE TABLE IF NOT EXISTS account (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name TEXT NOT NULL,
+  pw_hash TEXT NOT NULL,
+  created_at REAL NOT NULL,
+  last_login REAL
+);
+CREATE TABLE IF NOT EXISTS session (
+  token_hash TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES account(id) ON DELETE CASCADE,
+  created_at REAL NOT NULL,
+  expires_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS ix_sub_student ON submission(student_id);
 CREATE INDEX IF NOT EXISTS ix_q_sub ON question(submission_id);
@@ -119,9 +137,11 @@ def connect() -> sqlite3.Connection:
 
 
 MIGRATIONS = {
-    "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''"},
+    "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER"},
     "page": {"level": "TEXT DEFAULT ''", "sheet_number": "INTEGER", "side": "TEXT DEFAULT ''",
-             "time_start": "TEXT DEFAULT ''", "time_end": "TEXT DEFAULT ''", "minutes": "REAL"},
+             "time_start": "TEXT DEFAULT ''", "time_end": "TEXT DEFAULT ''", "minutes": "REAL",
+             "width_pt": "REAL", "height_pt": "REAL"},
+    "question": {"number_box": "TEXT DEFAULT ''"},
 }
 
 

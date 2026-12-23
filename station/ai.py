@@ -39,10 +39,11 @@ For each question:
     1   = the final answer is fully correct.
     0.5 = partly correct: the right method with one small slip, an incomplete answer (for example a missing remainder or unit), a correct value in the wrong form, or a multi-part answer with only some parts right.
     0   = wrong, blank, or unreadable.
-- feedback: if the mark is below 1, one short, kind sentence telling the student what went wrong and how to fix it. "" if the mark is 1.
+- feedback: if the mark is below 1, exactly two short, kind sentences (at most 30 words in total): the first says what went wrong, the second says how to fix it. "" if the mark is 1.
 - skill: a 2 to 5 word skill tag, for example "Division with remainders".
 - confidence: 0 to 1, how sure you are of this mark (consider handwriting clarity and your certainty in the solution).
 - box_2d: the box around the student's answer (or the empty answer space) as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page.
+- number_box_2d: a tight box around the printed question number itself (for example "(3)" or "3."), as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page. The instructor's mark is printed exactly on top of it, so be precise.
 Check every calculation twice before you award a mark. Never give marks for something the student did not write.
 """
 
@@ -59,9 +60,10 @@ SCHEMA_QUESTION = {
         "skill": {"type": "STRING"},
         "confidence": {"type": "NUMBER"},
         "box_2d": {"type": "ARRAY", "items": {"type": "INTEGER"}},
+        "number_box_2d": {"type": "ARRAY", "items": {"type": "INTEGER"}},
     },
-    "required": ["number", "question", "student_answer", "working", "correct_answer", "mark", "feedback", "skill", "confidence", "box_2d"],
-    "propertyOrdering": ["number", "question", "student_answer", "working", "correct_answer", "mark", "feedback", "skill", "confidence", "box_2d"],
+    "required": ["number", "question", "student_answer", "working", "correct_answer", "mark", "feedback", "skill", "confidence", "box_2d", "number_box_2d"],
+    "propertyOrdering": ["number", "question", "student_answer", "working", "correct_answer", "mark", "feedback", "skill", "confidence", "box_2d", "number_box_2d"],
 }
 SCHEMA_PAGE = {
     "type": "OBJECT",
@@ -79,10 +81,10 @@ SCHEMA_PAGE = {
     "propertyOrdering": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "topic", "questions"],
 }
 
-SUMMARY_PROMPT = """You are a warm, precise Kumon instructor. Below are the graded results of one student's worksheets as JSON.
-Write a short summary for the corrections document that the student and their parent will read.
-- headline: one short sentence about how it went.
-- overall_comment: 2 or 3 sentences, specific and encouraging.
+SUMMARY_PROMPT = """You are a warm, precise Kumon instructor. Below are the graded results of every page in one student's worksheet booklet as JSON.
+Write a summary of the whole booklet for the instructor.
+- headline: one short sentence (at most 8 words) about how it went.
+- overall_comment: 3 or 4 sentences about the whole booklet: how it went overall, the pattern behind the marks lost, and what to practise next. Specific and encouraging.
 - strengths: up to 3 short points.
 - focus_areas: up to 3 short points naming the skills to practise, based on the questions that lost marks.
 - next_steps: up to 3 short, concrete practice suggestions.
@@ -117,14 +119,19 @@ def snap_mark(v) -> float:
     return min((0.0, 0.5, 1.0), key=lambda m: abs(m - v))
 
 
+def clean_box(box) -> list[int]:
+    """A [ymin, xmin, ymax, xmax] box on the 0-1000 scale, or [] if unusable."""
+    if not (isinstance(box, list) and len(box) == 4 and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in box)):
+        return []
+    box = [max(0, min(1000, int(x))) for x in box]
+    if box[2] <= box[0] or box[3] <= box[1]:
+        return []
+    return box
+
+
 def _clean_question(q: dict, i: int) -> dict:
-    box = q.get("box_2d") or []
-    if not (isinstance(box, list) and len(box) == 4 and all(isinstance(x, (int, float)) for x in box)):
-        box = []
-    else:
-        box = [max(0, min(1000, int(x))) for x in box]
-        if box[2] <= box[0] or box[3] <= box[1]:
-            box = []
+    box = clean_box(q.get("box_2d"))
+    nbox = clean_box(q.get("number_box_2d"))
     mark = snap_mark(q.get("mark", 0))
     return {
         "number": str(q.get("number") or i + 1).strip(),
@@ -137,6 +144,7 @@ def _clean_question(q: dict, i: int) -> dict:
         "skill": str(q.get("skill", "")).strip()[:60],
         "confidence": max(0.0, min(1.0, float(q.get("confidence", 0.5) or 0))),
         "box": box,
+        "number_box": nbox,
     }
 
 
@@ -359,11 +367,11 @@ def _demo_page(page_index: int, sample_truth: str) -> dict:
         if sa == ca:
             mark, fb = 1.0, ""
         elif sa == "":
-            mark, fb = 0.0, "This one was left blank. Have a go at every question."
+            mark, fb = 0.0, "This question was left blank. Try every question, even if you are not sure."
         elif "R" in ca and sa == ca.split(" R")[0]:
-            mark, fb = 0.5, "Great division! Don't forget to write the remainder too."
+            mark, fb = 0.5, "The quotient is right but the remainder is missing. Always finish with R and what is left over."
         else:
-            mark, fb = 0.0, f"Check this one again: {q['question']} {ca}."
+            mark, fb = 0.0, f"{q['question'].rstrip(' =')} is not {sa}. Multiply your answer back to check it, then try again."
         conf = round(rng.uniform(0.86, 0.99) if rng.random() > 0.08 else rng.uniform(0.55, 0.78), 2)
         qs.append({**q, "mark": mark, "feedback": fb, "confidence": conf})
     return clean_page({**p, "questions": qs})
@@ -376,8 +384,10 @@ def _demo_summary(pages: list[dict]) -> dict:
     pct = sum(q["mark"] for q in allq) / max(1, len(allq))
     return {
         "headline": "Excellent work!" if pct >= 0.9 else "Good effort, with a few things to fix." if pct >= 0.7 else "Let's practise this level a little more.",
-        "overall_comment": f"You answered {len(allq) - len(lost)} of {len(allq)} questions fully correctly. "
-                           + ("Most mistakes were missing remainders, so slow down at the last step." if halves else "Keep checking each answer before moving on."),
+        "overall_comment": f"{len(allq) - len(lost)} of {len(allq)} questions in this booklet are fully correct. "
+                           + ("Most of the marks lost were missing remainders rather than wrong division. " if halves else "The few mistakes were small slips rather than gaps in method. " if lost else "Every answer was right, with tidy working throughout. ")
+                           + "Multiplying each answer back to check it would catch most of these. "
+                           + ("Ready to move on once the corrections are done." if pct >= 0.9 else "A little more practice at this level will make it automatic."),
         "strengths": ["Neat, clear working", "Strong times-table recall"],
         "focus_areas": ["Writing the remainder in every answer"] if halves else ["Checking answers carefully"],
         "next_steps": ["Redo the questions marked on this sheet", "Say the remainder out loud before writing it"],
