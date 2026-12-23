@@ -80,3 +80,35 @@ def test_no_key(kumark, monkeypatch):
 
 def test_snap():
     assert [ai.snap_mark(x) for x in (0, 0.2, 0.3, 0.5, 0.74, 0.8, 1, 2, "x")] == [0, 0, 0.5, 0.5, 0.5, 1, 1, 1, 0]
+
+
+def test_switches_to_available_model(kumark, monkeypatch):
+    """A retired model (404) is replaced by the best model the key can use, and remembered."""
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    config.update_settings({"ai_provider": "gemini", "gemini_model": "gemini-2.5-flash"})
+    used = []
+
+    def fake_post(url, headers, json, timeout):
+        model = url.split("/models/")[1].split(":")[0]
+        used.append(model)
+        if model == "gemini-2.5-flash":
+            return Resp({"error": {"message": "This model models/gemini-2.5-flash is no longer available."}}, 404)
+        if model == "gemini-3.8-flash":
+            return Resp({"error": {"message": "Quota exceeded ... limit: 0, model: gemini-3.8-flash"}}, 429)
+        return gemini_reply({"ok": True, "answer": 51})
+
+    def fake_get(url, headers, params, timeout):
+        return Resp({"models": [
+            {"name": "models/gemini-2.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.8-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.5-flash", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-3.8-flash-tts", "supportedGenerationMethods": ["generateContent"]},
+            {"name": "models/gemini-embedding-2", "supportedGenerationMethods": ["embedContent"]},
+        ]})
+
+    monkeypatch.setattr(ai.requests, "post", fake_post)
+    monkeypatch.setattr(ai.requests, "get", fake_get)
+    r = ai.test_connection()
+    assert r["model"] == "gemini-3.5-flash" and r["switched_from"] == "gemini-2.5-flash"
+    assert used == ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash"]
+    assert config.get_settings().gemini_model == "gemini-3.5-flash"

@@ -72,6 +72,13 @@ def api_ai_test(req):
     return ai.test_connection()
 
 
+@route("GET", "/api/ai/models")
+def api_ai_models(req):
+    if config.get_settings().ai_provider == "demo" or not config.get_settings().gemini_api_key:
+        return {"models": []}
+    return {"models": ai.list_models()}
+
+
 # ------------------------------------------------------------------ students
 @route("GET", "/api/students")
 def api_students(req):

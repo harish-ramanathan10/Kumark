@@ -50,8 +50,9 @@ adviser or the centre manager) should create the key with their Google account.
 3. Click **Test connection**.
 
 Notes:
-- The default model is **gemini-2.5-flash** (free tier). **gemini-2.5-pro** reasons
-  more carefully but has tighter free limits. You can change the model in Settings.
+- The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
+  your key can use and switches automatically if a model is retired or not on your tier.
+  You can pick a model in Settings.
 - On the free tier, Google may use what you send to improve its products. Kumark sends
   only page images, but they include the student's handwriting and possibly their name.
   Get the centre manager's OK. Linking a billing account makes it a paid service, which

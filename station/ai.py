@@ -94,6 +94,10 @@ class AIError(RuntimeError):
     pass
 
 
+class ModelUnavailable(AIError):
+    """The chosen model isn't available to this API key (retired, or not on its tier)."""
+
+
 def snap_mark(v) -> float:
     try:
         v = float(v)
@@ -143,6 +147,8 @@ def _call(parts: list[dict], schema: dict, s: config.Settings, timeout: int = 18
             time.sleep(delay)
             delay = min(delay * 2, 60)
             continue
+        if r.status_code == 429 and "limit: 0" in _error_message(r):
+            raise ModelUnavailable(f"'{s.gemini_model}' is not included in this key's free tier.")
         if r.status_code in (429, 500, 502, 503, 504):
             last = f"HTTP {r.status_code}"
             time.sleep(delay)
@@ -154,7 +160,7 @@ def _call(parts: list[dict], schema: dict, s: config.Settings, timeout: int = 18
                 raise AIError(f"Gemini rejected the API key: {msg}")
             raise AIError(f"Gemini error: {msg}")
         if r.status_code == 404:
-            raise AIError(f"Model '{s.gemini_model}' was not found. Pick another model in Settings.")
+            raise ModelUnavailable(f"Model '{s.gemini_model}' is not available to this API key.")
         if r.status_code != 200:
             raise AIError(f"Gemini error {r.status_code}: {_error_message(r)}")
         data = r.json()
@@ -177,6 +183,68 @@ def _error_message(r: requests.Response) -> str:
         return r.text[:300]
 
 
+MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
+_SKIP = ("tts", "image", "live", "embedding", "audio", "robotics", "omni", "transcribe", "veo", "imagen", "lyria", "aqa", "learnlm", "gemma")
+
+
+def list_models() -> list[str]:
+    """Models this API key can use for generateContent, best first."""
+    s = config.get_settings()
+    if not s.gemini_api_key:
+        raise AIError("No Gemini API key yet. Add it on the Settings screen.")
+    try:
+        r = requests.get(MODELS_URL, headers={"x-goog-api-key": s.gemini_api_key}, params={"pageSize": 1000}, timeout=30)
+    except requests.RequestException as e:
+        raise AIError(f"Could not reach Gemini ({e.__class__.__name__}). Check the internet connection.") from e
+    if r.status_code != 200:
+        raise AIError(f"Gemini rejected the API key: {_error_message(r)}")
+    ids = []
+    for m in r.json().get("models", []):
+        name = m.get("name", "").split("/")[-1]
+        if not name.startswith("gemini-") or "generateContent" not in m.get("supportedGenerationMethods", []):
+            continue
+        if any(k in name for k in _SKIP):
+            continue
+        ids.append(name)
+    return rank_models(ids)
+
+
+def rank_models(ids: list[str]) -> list[str]:
+    import re as _re
+
+    def key(name: str):
+        m = _re.match(r"gemini-(\d+(?:\.\d+)?)-?(.*)", name)
+        ver = float(m.group(1)) if m else 0.0
+        rest = m.group(2) if m else name
+        unstable = any(t in rest for t in ("preview", "exp", "latest")) or _re.search(r"-\d{2,}", rest) is not None
+        kind = 0 if rest.startswith("flash") and "lite" not in rest else 1 if "lite" in rest else 2 if rest.startswith("pro") else 3
+        return (unstable, kind, -ver, name)
+
+    return sorted(dict.fromkeys(ids), key=key)
+
+
+def _call_auto(parts: list[dict], schema: dict, timeout: int = 180) -> dict:
+    """Call Gemini; if the chosen model isn't available to this key, switch to the
+    best model the key can use, remember it in Settings, and try again."""
+    s = config.get_settings()
+    try:
+        return _call(parts, schema, s, timeout)
+    except ModelUnavailable as first:
+        tried = {s.gemini_model}
+        for name in list_models():
+            if name in tried:
+                continue
+            tried.add(name)
+            config.update_settings({"gemini_model": name})
+            try:
+                return _call(parts, schema, config.get_settings(), timeout)
+            except ModelUnavailable:
+                continue
+            if len(tried) > 5:
+                break
+        raise AIError(f"{first} No other usable Gemini model was found for this key. Check the key in Google AI Studio.") from first
+
+
 def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = "") -> dict:
     s = config.get_settings()
     if s.ai_provider == "demo":
@@ -187,7 +255,7 @@ def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = ""
     if s.extra_instructions.strip():
         prompt += f"\nCentre marking rules (follow these):\n{s.extra_instructions.strip()}\n"
     parts = [{"text": prompt}, {"inline_data": {"mime_type": "image/png", "data": base64.b64encode(png).decode()}}]
-    data = _call(parts, SCHEMA_PAGE, s)
+    data = _call_auto(parts, SCHEMA_PAGE)
     qs = [_clean_question(q, i) for i, q in enumerate(data.get("questions") or [])]
     return {"sheet_label": str(data.get("sheet_label", "")).strip(), "topic": str(data.get("topic", "")).strip(), "questions": qs}
 
@@ -200,16 +268,18 @@ def summarize(student_name: str, pages: list[dict]) -> dict:
     if s.ai_provider == "demo":
         return _demo_summary(compact)
     parts = [{"text": SUMMARY_PROMPT + f"\n\nStudent first name: {student_name.split(' ')[0]}\n\nResults:\n" + json.dumps(compact)}]
-    data = _call(parts, SCHEMA_SUMMARY, s, timeout=120)
+    data = _call_auto(parts, SCHEMA_SUMMARY, timeout=120)
     return {k: data.get(k) for k in ("headline", "overall_comment", "strengths", "focus_areas", "next_steps")}
 
 
 def test_connection() -> dict:
-    s = config.get_settings()
+    before = config.get_settings().gemini_model
     parts = [{"text": 'Reply with JSON {"ok": true, "answer": <the value of 17 * 3>}.'}]
     t0 = time.time()
-    data = _call(parts, {"type": "OBJECT", "properties": {"ok": {"type": "BOOLEAN"}, "answer": {"type": "INTEGER"}}, "required": ["ok", "answer"]}, s, timeout=60)
-    return {"ok": bool(data.get("ok")), "answer": data.get("answer"), "model": s.gemini_model, "seconds": round(time.time() - t0, 1)}
+    data = _call_auto(parts, {"type": "OBJECT", "properties": {"ok": {"type": "BOOLEAN"}, "answer": {"type": "INTEGER"}}, "required": ["ok", "answer"]}, timeout=60)
+    model = config.get_settings().gemini_model
+    return {"ok": bool(data.get("ok")), "answer": data.get("answer"), "model": model, "switched_from": before if model != before else None,
+            "seconds": round(time.time() - t0, 1)}
 
 
 # ------------------------------------------------------------------ demo

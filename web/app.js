@@ -651,7 +651,7 @@ function goal(label, val, target, unit, note) {
 }
 
 /* ================================================================ settings */
-const MODELS = ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-3.5-flash', 'gemini-2.5-flash-lite', 'gemini-3.1-flash-lite'];
+const MODELS = ['gemini-3.5-flash', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash'];
 async function pSettings() {
   shell('settings', `Settings`);
   const s = await api('/api/settings');
@@ -667,7 +667,7 @@ async function pSettings() {
         <div class="set-row" style="align-items:flex-start"><div style="max-width:300px"><b>Gemini API key</b><small>Create one at aistudio.google.com (the account holder must be 18+). Stored only in the .env file on this computer.</small></div>
           <div style="flex:1;max-width:420px"><div class="key-wrap"><input class="input mono" id="keyIn" type="password" placeholder="${s.gemini_key_set ? 'Saved. Paste a new key to replace it' : 'AIza…'}" autocomplete="off"><button class="btn btn-dark" data-act="saveKey">Save</button></div>
           <div class="row" style="margin-top:8px"><button class="btn btn-line btn-sm" data-act="testAI">${ic('bolt', 14)} Test connection</button><span id="testOut" class="faint" style="font-size:12.5px"></span></div></div></div>
-        <div class="set-row"><div><b>Model</b><small>Flash is fast and on the free tier. Pro reasons more carefully but has tighter free limits.</small></div><select class="select" style="width:240px" data-set="gemini_model">${[...new Set([s.gemini_model, ...MODELS])].map(m => `<option ${m === s.gemini_model ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
+        <div class="set-row"><div><b>Model</b><small>Kumark lists the models your key can use and switches automatically if one is unavailable. Flash models are fast and have a free tier.</small></div><select class="select" style="width:240px" data-set="gemini_model" id="modelSel">${[...new Set([s.gemini_model, ...MODELS])].map(m => `<option ${m === s.gemini_model ? 'selected' : ''}>${m}</option>`).join('')}</select></div>
         <div class="set-row"><div><b>Review threshold</b><small>Answers the AI is less sure about than this go to Review.</small></div><div class="row"><input type="range" min="50" max="99" value="${Math.round(s.review_threshold * 100)}" id="thr"><b class="num" id="thrV" style="width:40px">${Math.round(s.review_threshold * 100)}%</b></div></div>
         <div class="set-row" style="align-items:flex-start"><div style="max-width:300px"><b>Centre marking rules</b><small>Added to every grading request, e.g. "Accept 4r2 for 4 R2" or "Fractions must be simplified".</small></div><textarea class="textarea" style="max-width:420px" rows="3" data-set="extra_instructions" placeholder="Optional">${esc(s.extra_instructions)}</textarea></div>
       </div></div>
@@ -692,6 +692,14 @@ async function pSettings() {
       </div></div>
     </div>
   </div>`));
+  if (s.ai_provider === 'gemini' && s.gemini_key_set) {
+    api('/api/ai/models').then(r => {
+      const sel = $('modelSel');
+      if (!sel || !r.models.length) return;
+      const list = [...new Set([s.gemini_model, ...r.models])];
+      sel.innerHTML = list.map(m => `<option ${m === s.gemini_model ? 'selected' : ''}>${esc(m)}</option>`).join('');
+    }).catch(() => {});
+  }
   const thr = $('thr');
   thr.addEventListener('input', () => { $('thrV').textContent = thr.value + '%'; });
   thr.addEventListener('change', () => saveSetting('review_threshold', +thr.value / 100));
@@ -806,7 +814,7 @@ const A = {
   },
   testAI: async () => {
     const out = $('testOut'); out.innerHTML = '<span class="spin" style="vertical-align:middle"></span> Asking Gemini…';
-    try { const r = await post('/api/ai/test'); out.innerHTML = `<span style="color:var(--good);font-weight:600">${ic('check', 13, 2.6).replace('class="ic"', 'class="ic" style="display:inline;vertical-align:-2px"')} Connected</span> · ${esc(r.model)} answered 17×3 = ${esc(r.answer)} in ${r.seconds}s`; }
+    try { const r = await post('/api/ai/test'); out.innerHTML = `<span style="color:var(--good);font-weight:600">${ic('check', 13, 2.6).replace('class="ic"', 'class="ic" style="display:inline;vertical-align:-2px"')} Connected</span> · ${esc(r.model)} answered 17×3 = ${esc(r.answer)} in ${r.seconds}s${r.switched_from ? ` · switched from ${esc(r.switched_from)}, which this key can't use` : ''}`; if (r.switched_from) { await refreshMeta(); setTimeout(pSettings, 2500); } }
     catch (e) { out.innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`; }
   },
 };

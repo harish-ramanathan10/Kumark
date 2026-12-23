@@ -48,7 +48,7 @@ class Settings:
     # "gemini" grades with Google Gemini. "demo" only grades Kumark's own
     # sample worksheets (so the app can be tried without a key).
     ai_provider: str = "gemini"
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash"
     review_threshold: float = 0.8  # questions the AI is less sure about go to Review
     page_dpi: int = 150
     extra_instructions: str = ""  # added to the grading prompt (centre rules)
