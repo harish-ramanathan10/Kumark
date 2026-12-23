@@ -11,24 +11,22 @@ history at commit `52d00f3` on `main`.
 
 Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
-## What it does
+## How it works
 
-- **Grade:** pick a student, enter the level and sheet numbers (optional), and drop in a PDF.
-- **AI grading:** each page goes to Gemini, which finds every question, reads the student's
-  answer, works out the correct answer itself, and gives 1 (correct), ½ (right idea, small
-  slip or incomplete) or 0. Each mark comes with a confidence score, a skill tag and the
-  position of the answer on the page. There are no answer keys or templates to set up.
-- **Workspace:** see each page with the marks drawn on it, change any mark with one
-  click (or the 1 / H / 0 keys), edit feedback, then approve.
-- **Review queue:** answers below your confidence threshold, across all worksheets,
-  in one place.
-- **Corrections PDF:** the score, an AI-written summary (strengths, what to practise,
-  next steps), every question to fix with the correct answer and a worked solution,
-  and each page with its marks drawn on it.
-- **Students:** profiles with score trends, skill breakdowns and recent mistakes.
-- **Insights:** AI agreement (how often tutors keep the AI's mark), time saved against
-  your time study, score distribution, averages by level, the skills losing the most
-  marks, and CSV export.
+1. Click **+** (or press **N**), pick the student, and drop in the PDF. That's it.
+2. Kumark reads everything else from the pages: the **level**, **sheet numbers**, and
+   the student's **start and finish times** (or a written total), so it knows how many
+   minutes each worksheet took.
+3. Gemini grades every question: it reads the student's answer, works out the correct
+   answer itself, and gives **1, ½ or 0** with a short correction.
+4. If something can't be read (for example no time was written), the worksheet asks
+   you for just that field.
+5. Check anything flagged, change marks with one click (or 1 / H / 0), then **Approve**.
+   You get a **corrections PDF** with the score, feedback, worked solutions and every
+   page with its marks drawn on it. Approving also moves the student to their next sheet.
+
+Also included: student profiles with score and time trends, a review queue, insights
+(AI agreement, time saved, minutes per sheet, where marks are lost) and CSV export.
 
 ## Set up on Windows
 
@@ -63,14 +61,13 @@ Notes:
 
 ## Try it without a key
 
-In **Settings > AI grading**, choose **Demo**. Then on **Grade**, click **Use a sample
-worksheet**. Kumark makes a sample PDF of its own division sheets (not Kumon
-material), and the demo grader marks it. Demo mode can't grade real worksheets.
+Turn on **Settings > Demo mode**, then grade a sample PDF from
+http://127.0.0.1:8000/api/sample.pdf (Kumark's own division sheets, not Kumon
+material). Demo mode can't grade real worksheets.
 
 ## Tips for good results
 
 - Scan or photograph pages flat, upright and well lit. One PDF per student per session.
-- Enter the level and sheet numbers: they help the AI read the sheets.
 - Use **Centre marking rules** in Settings for house rules, such as
   "Fractions must be simplified" or "Accept 4r2 for 4 R2".
 - Keep approving: the **AI agreement** number on Insights is your accuracy evidence for
@@ -79,8 +76,9 @@ material), and the demo grader marks it. Demo mode can't grade real worksheets.
 ## Running the tests
 
 Double-click `test.bat`, or run `.venv\Scripts\python -m pytest -q tests`. The tests grade
-sample PDFs end to end with the demo AI, check the corrections PDF, and check the Gemini
-requests and error handling with a fake network.
+sample PDFs end to end, call every API endpoint with good and bad input, check the
+corrections PDF, the time maths, upgrading an older database, and the Gemini requests
+and error handling with a fake network.
 
 ## Project layout
 

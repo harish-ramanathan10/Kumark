@@ -180,6 +180,8 @@ def build(sub: dict) -> Path:
         if sub.get("first_sheet"):
             last = sub["first_sheet"] + (sub.get("sheet_count") or 1) - 1
             sheets += f"  |  Sheets {sub['first_sheet']}" + (f"-{last}" if last != sub["first_sheet"] else "")
+    if sub.get("minutes"):
+        sheets += f"  |  {fmt(sub['minutes'])} min"
     date = time.strftime("%d %b %Y", time.localtime(sub.get("graded_at") or time.time()))
     story += [Paragraph(clean(f"KUMARK  |  {s.centre_name.upper()}"), st["brand"]), Spacer(1, 6),
               Paragraph(clean(f"{sub['student_name']}"), st["h1"]),

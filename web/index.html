@@ -1,29 +1,29 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kumark</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%235146E5'/%3E%3Cstop offset='1' stop-color='%23C05CFF'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='9' fill='url(%23g)'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%234355B9'/%3E%3Cpath d='M9 16.5l4.5 4.5L23 11' fill='none' stroke='white' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;650;700&family=JetBrains+Mono:wght@500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
-<script>try{const t=localStorage.getItem('kumark-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
+<script>try{var t=localStorage.getItem('kumark-theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}</script>
 </head>
 <body>
 <div class="app">
-  <aside class="side" id="side"></aside>
+  <nav class="rail" id="rail" aria-label="Main"></nav>
   <div class="main">
-    <header class="top" id="top"></header>
-    <main class="content" id="view"></main>
+    <header class="bar" id="bar"></header>
+    <main class="view" id="view"></main>
   </div>
 </div>
 <div class="scrim" id="scrim"></div>
-<div class="modal" id="modal"></div>
-<div class="palette" id="palette"><span class="pi" id="palIcon"></span><input id="palInput" placeholder="Search students, worksheets, or jump to…" autocomplete="off"><div class="pal-list" id="palList"></div></div>
-<div class="dropall" id="dropall"><div><span id="dropIcon"></span><b>Drop the PDF to grade it</b><span class="faint">Worksheets as one PDF</span></div></div>
-<div id="toasts"></div>
+<div class="dialog" id="dialog" role="dialog" aria-modal="true"></div>
+<div class="palette" id="palette" role="dialog" aria-modal="true"><div class="search"><span id="palIc"></span><input id="palInput" placeholder="Search students or worksheets" autocomplete="off" aria-label="Search"></div><div class="pal-list" id="palList"></div></div>
+<div class="dropall" id="dropall"><div><span id="dropIc"></span><b>Drop to grade</b></div></div>
+<div id="snack" aria-live="polite"></div>
 <script src="/app.js"></script>
 </body>
 </html>

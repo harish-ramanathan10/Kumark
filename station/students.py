@@ -6,6 +6,11 @@ import time
 from . import db
 
 
+def _avg(vals):
+    vals = [v for v in vals if v is not None]
+    return round(sum(vals) / len(vals), 1) if vals else None
+
+
 def _pct(score, total):
     return round(100 * score / total, 1) if total else None
 
@@ -27,13 +32,16 @@ def get(student_id: int) -> dict | None:
     s = db.one("SELECT * FROM student WHERE id=?", (student_id,))
     if not s:
         return None
-    subs = db.q("""SELECT id, level, first_sheet, sheet_count, page_count, status, score, max_score, created_at, filename
+    subs = db.q("""SELECT id, student_id, level, first_sheet, sheet_count, page_count, status, score, max_score, minutes, created_at,
+                          filename, (SELECT COUNT(*) FROM question q WHERE q.submission_id=submission.id AND q.needs_review=1
+                          AND q.reviewed_at IS NULL) pending_review
                    FROM submission WHERE student_id=? ORDER BY id DESC""", (student_id,))
     for x in subs:
         x["pct"] = _pct(x["score"], x["max_score"])
     s["submissions"] = subs
     done = [x for x in subs if x["status"] in ("graded", "needs_review", "approved")]
-    s["trend"] = [{"id": x["id"], "pct": x["pct"], "at": x["created_at"], "label": f"{x['level']} {x['first_sheet'] or ''}".strip()} for x in reversed(done[:20])]
+    s["trend"] = [{"id": x["id"], "pct": x["pct"], "at": x["created_at"], "label": f"{x['level'] or ''} {x['first_sheet'] or ''}".strip(),
+                   "per_sheet": round(x["minutes"] / (x["sheet_count"] or 1), 1) if x["minutes"] else None} for x in reversed(done[:20])]
     s["skills"] = db.q(
         """SELECT COALESCE(NULLIF(q.skill,''),'Other') skill, COUNT(*) n, SUM(q.mark) marks
            FROM question q JOIN submission sb ON sb.id=q.submission_id
@@ -47,8 +55,16 @@ def get(student_id: int) -> dict | None:
     tot = db.one("""SELECT COUNT(*) n, COALESCE(SUM(page_count),0) pages FROM submission WHERE student_id=?""", (student_id,))
     s["stats"] = {"worksheets": tot["n"], "pages": tot["pages"],
                   "avg": round(sum(x["pct"] for x in done if x["pct"] is not None) / len(done), 1) if done else None,
-                  "best": max((x["pct"] for x in done if x["pct"] is not None), default=None)}
+                  "best": max((x["pct"] for x in done if x["pct"] is not None), default=None),
+                  "min_per_sheet": _avg([x["minutes"] / (x["sheet_count"] or 1) for x in done if x["minutes"]])}
     return s
+
+
+def _int(v, default):
+    try:
+        return max(1, int(float(v)))
+    except (TypeError, ValueError):
+        return default
 
 
 def create(data: dict) -> dict:
@@ -57,7 +73,7 @@ def create(data: dict) -> dict:
         raise ValueError("Name is required")
     sid = db.insert("student", {
         "name": name[:80], "grade": str(data.get("grade", "")).strip()[:40], "subject": "Math",
-        "level": str(data.get("level", "A")).strip().upper()[:6] or "A", "next_sheet": int(data.get("next_sheet") or 1),
+        "level": str(data.get("level") or "").strip().upper()[:6], "next_sheet": _int(data.get("next_sheet"), 1),
         "notes": str(data.get("notes", ""))[:2000], "active": 1, "created_at": time.time(),
     })
     return get(sid)
@@ -70,13 +86,17 @@ def update(student_id: int, data: dict) -> dict | None:
             v = data[k]
             if k == "level":
                 v = str(v).upper()[:6]
-            elif k in ("next_sheet", "active"):
-                v = int(v)
+            elif k == "next_sheet":
+                v = _int(v, 1)
+            elif k == "active":
+                v = 1 if v in (1, True, "1", "true") else 0
             else:
                 v = str(v)
             allowed[k] = v
-    if "name" in allowed and not allowed["name"].strip():
-        raise ValueError("Name is required")
+    if "name" in allowed:
+        allowed["name"] = allowed["name"].strip()[:80]
+        if not allowed["name"]:
+            raise ValueError("Name is required")
     db.update("student", student_id, allowed)
     return get(student_id)
 

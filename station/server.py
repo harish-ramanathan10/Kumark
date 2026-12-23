@@ -41,8 +41,8 @@ class ApiError(Exception):
 
 
 class Raw:
-    def __init__(self, body: bytes, content_type: str, filename: str | None = None, download: bool = False):
-        self.body, self.content_type, self.filename, self.download = body, content_type, filename, download
+    def __init__(self, body: bytes, content_type: str, filename: str | None = None, download: bool = False, cache: bool = False):
+        self.body, self.content_type, self.filename, self.download, self.cache = body, content_type, filename, download, cache
 
 
 # ------------------------------------------------------------------ overview & settings
@@ -113,18 +113,15 @@ def api_student_delete(req, sid):
 @route("GET", "/api/submissions")
 def api_subs(req):
     sid = req.query.get("student_id")
-    return {"submissions": submissions.list_all(req.query.get("status", ""), int(sid) if sid else None, req.query.get("q", ""))}
+    return {"submissions": submissions.list_all(int(sid) if sid and sid.isdigit() else None, req.query.get("q", ""))}
 
 
 @route("POST", "/api/submissions")
 def api_sub_create(req):
-    qy = req.query
-    if "student_id" not in qy:
+    sid = req.query.get("student_id", "")
+    if not sid.isdigit():
         raise ApiError("Choose a student first")
-    pdf = req.raw()
-    num = lambda k: int(qy[k]) if qy.get(k, "").strip().isdigit() else None
-    return submissions.create(int(qy["student_id"]), pdf, unquote(qy.get("filename", "worksheets.pdf")),
-                              qy.get("level", ""), num("first_sheet"), num("sheet_count"))
+    return submissions.create(int(sid), req.raw(), unquote(req.query.get("filename", "worksheet.pdf")))
 
 
 @route("GET", "/api/submissions/{sid}")
@@ -134,14 +131,20 @@ def api_sub(req, sid):
 
 @route("POST", "/api/submissions/{sid}/retry")
 def api_sub_retry(req, sid):
-    submissions.start_grading(int(sid), only_failed=req.json().get("only_failed", True))
+    submissions.enqueue(int(sid), only_failed=True)
     return submissions.get(int(sid))
 
 
 @route("POST", "/api/submissions/{sid}/regrade")
 def api_sub_regrade(req, sid):
-    submissions.start_grading(int(sid), only_failed=False)
+    db.run("UPDATE submission SET level='', first_sheet=NULL, sheet_count=NULL WHERE id=? AND status NOT IN ('queued','grading')", (int(sid),))
+    submissions.enqueue(int(sid), only_failed=False)
     return submissions.get(int(sid))
+
+
+@route("POST", "/api/submissions/{sid}/details")
+def api_sub_details(req, sid):
+    return submissions.update_details(int(sid), req.json())
 
 
 @route("POST", "/api/submissions/{sid}/approve")
@@ -172,16 +175,24 @@ def api_sub_corr_pdf(req, sid):
     if not p.exists():
         submissions.rebuild_corrections(int(sid))
     sub = submissions.get(int(sid))
-    name = re.sub(r"[^A-Za-z0-9 _.-]", "", f"Corrections {sub['student_name']} {sub['level']} {sub['first_sheet'] or ''}").strip().replace(" ", "_")
-    return Raw(p.read_bytes(), "application/pdf", f"{name}.pdf", download=req.query.get("download") == "1")
+    name = safe_name(f"Corrections {sub['student_name']} {sub['level'] or ''} {sub['first_sheet'] or ''}.pdf")
+    return Raw(p.read_bytes(), "application/pdf", name, download=req.query.get("download") == "1")
+
+
+def safe_name(name: str) -> str:
+    """File names in HTTP headers must be plain ASCII."""
+    import unicodedata
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    n = re.sub(r"[^A-Za-z0-9 _.-]", "", n).strip().replace(" ", "_")
+    return re.sub(r"_+", "_", n) or "file.pdf"
 
 
 @route("GET", "/api/submissions/{sid}/original.pdf")
 def api_sub_orig(req, sid):
     sub = db.one("SELECT pdf_path, filename FROM submission WHERE id=?", (int(sid),))
-    if not sub or not Path(sub["pdf_path"]).exists():
+    if not sub or not sub["pdf_path"] or not Path(sub["pdf_path"]).exists():
         raise ApiError("Original PDF not found", 404)
-    return Raw(Path(sub["pdf_path"]).read_bytes(), "application/pdf", sub["filename"] or "worksheets.pdf")
+    return Raw(Path(sub["pdf_path"]).read_bytes(), "application/pdf", safe_name(sub["filename"] or "worksheet.pdf"))
 
 
 @route("GET", "/api/pages/{pid}/image.png")
@@ -190,14 +201,14 @@ def api_page_image(req, pid):
     if not p or not Path(p["image_path"]).exists():
         raise ApiError("Page not found", 404)
     w = req.query.get("w")
-    if w:
+    if w and w.isdigit() and 16 <= int(w) <= 4000:
         from PIL import Image
         with Image.open(p["image_path"]) as im:
             im.thumbnail((int(w), int(w) * 2))
             buf = io.BytesIO()
             im.save(buf, format="PNG", optimize=False)
-            return Raw(buf.getvalue(), "image/png")
-    return Raw(Path(p["image_path"]).read_bytes(), "image/png")
+            return Raw(buf.getvalue(), "image/png", cache=True)
+    return Raw(Path(p["image_path"]).read_bytes(), "image/png", cache=True)
 
 
 @route("POST", "/api/questions/{qid}")
@@ -214,9 +225,11 @@ def api_review(req):
 @route("GET", "/api/sample.pdf")
 def api_sample(req):
     qy = req.query
-    pdf = samples.make_pdf(qy.get("name", "Maya P."), qy.get("level", "C").upper(), int(qy.get("first", 131)), int(qy.get("count", 2)),
-                           seed=int(time.time()))
-    return Raw(pdf, "application/pdf", f"kumark_sample_{qy.get('level', 'C')}{qy.get('first', 131)}.pdf", download=True)
+    level = ai.clean_level(qy.get("level", "C")) or "C"
+    first = int(qy["first"]) if qy.get("first", "").isdigit() else 131
+    count = max(1, min(4, int(qy["count"]) if qy.get("count", "").isdigit() else 1))
+    pdf = samples.make_pdf(qy.get("name", "Maya P.")[:40], level, first, count, seed=int(time.time()))
+    return Raw(pdf, "application/pdf", f"kumark_sample_{level}{first}.pdf", download=True)
 
 
 def _csv(rows: list[dict], name: str) -> Raw:
@@ -232,7 +245,7 @@ def _csv(rows: list[dict], name: str) -> Raw:
 def api_export_subs(req):
     rows = db.q("""SELECT s.id, st.name student, s.level, s.first_sheet, s.sheet_count, s.page_count, s.status, s.score, s.max_score,
                           ROUND(100.0*s.score/NULLIF(s.max_score,0),1) percent, datetime(s.created_at,'unixepoch','localtime') uploaded,
-                          datetime(s.approved_at,'unixepoch','localtime') approved, s.grading_seconds, s.tutor_seconds, s.model
+                          datetime(s.approved_at,'unixepoch','localtime') approved, s.minutes student_minutes, s.grading_seconds, s.tutor_seconds, s.model
                    FROM submission s JOIN student st ON st.id=s.student_id ORDER BY s.id""")
     return _csv(rows, "kumark_worksheets.csv")
 
@@ -291,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 result = fn(Request(self, query), **match.groupdict())
                 if isinstance(result, Raw):
-                    return self._send(200, result.body, result.content_type, result.filename, result.download)
+                    return self._send(200, result.body, result.content_type, result.filename, result.download, result.cache)
                 return self._json(200, result)
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
@@ -314,12 +327,12 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status: int, data):
         self._send(status, json.dumps(data, default=str).encode("utf-8"), "application/json")
 
-    def _send(self, status, body: bytes, ctype: str, filename: str | None = None, download: bool = False):
+    def _send(self, status, body: bytes, ctype: str, filename: str | None = None, download: bool = False, cache: bool = False):
         try:
             self.send_response(status)
             self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/json", "application/javascript")) else ""))
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", "private, max-age=86400" if cache else "no-store")
             if filename:
                 self.send_header("Content-Disposition", f'{"attachment" if download else "inline"}; filename="{filename}"')
             self.end_headers()
@@ -335,7 +348,7 @@ mimetypes.add_type("text/css", ".css")
 def serve(port: int = 8000, open_browser: bool = True) -> None:
     config.ensure_dirs()
     db.connect()
-    submissions.recover_interrupted()
+    submissions.resume_interrupted()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     url = f"http://127.0.0.1:{port}"
     s = config.get_settings()

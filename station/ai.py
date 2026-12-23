@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import json
 import random
+import re
 import time
 
 import requests
@@ -21,23 +22,28 @@ API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateC
 
 GRADE_PROMPT = """You are an experienced Kumon math instructor grading one scanned page of a student's completed worksheet.
 
-Work through the page like this:
-1. Read the printed worksheet: its level and sheet label if printed (for example "C 131 a") and its topic.
-2. Find EVERY question on the page in reading order, using the printed question numbers. Include questions the student left blank.
-3. For each question:
-   - question: the printed question, transcribed exactly.
-   - student_answer: exactly what the student wrote as their final answer, including mistakes. "" if blank. Do not correct it.
-   - working: solve the question yourself, carefully, in a few short steps.
-   - correct_answer: the correct final answer, in the form the worksheet expects.
-   - mark: 1, 0.5 or 0.
-       1   = the final answer is fully correct.
-       0.5 = partly correct: the right method with one small slip, an incomplete answer (for example a missing remainder or unit), a correct value in the wrong form, or a multi-part answer with only some parts right.
-       0   = wrong, blank, or unreadable.
-   - feedback: if the mark is below 1, one short, kind sentence telling the student what went wrong and how to fix it. "" if the mark is 1.
-   - skill: a 2 to 5 word skill tag, for example "Division with remainders".
-   - confidence: 0 to 1, how sure you are of this mark (consider handwriting clarity and your certainty in the solution).
-   - box_2d: the box around the student's answer (or the empty answer space) as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page.
-4. Check every calculation twice before you award a mark. Never give marks for something the student did not write.
+First read the page header:
+- level: the printed Kumon level, for example "C" or "2A". "" if not printed.
+- sheet_number: the printed sheet number, for example 131. 0 if not printed.
+- side: "a" or "b" if printed next to the sheet number, else "".
+- time_start and time_end: the start and finish times the student wrote in the time boxes, as "H:MM". "" if not written.
+- total_minutes: if the student or instructor wrote a total time in minutes, that number. 0 if not written.
+
+Then grade every question on the page, in reading order, using the printed question numbers. Include questions left blank.
+For each question:
+- question: the printed question, transcribed exactly.
+- student_answer: exactly what the student wrote as their final answer, including mistakes. "" if blank. Do not correct it.
+- working: solve the question yourself, carefully, in a few short steps.
+- correct_answer: the correct final answer, in the form the worksheet expects.
+- mark: 1, 0.5 or 0.
+    1   = the final answer is fully correct.
+    0.5 = partly correct: the right method with one small slip, an incomplete answer (for example a missing remainder or unit), a correct value in the wrong form, or a multi-part answer with only some parts right.
+    0   = wrong, blank, or unreadable.
+- feedback: if the mark is below 1, one short, kind sentence telling the student what went wrong and how to fix it. "" if the mark is 1.
+- skill: a 2 to 5 word skill tag, for example "Division with remainders".
+- confidence: 0 to 1, how sure you are of this mark (consider handwriting clarity and your certainty in the solution).
+- box_2d: the box around the student's answer (or the empty answer space) as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page.
+Check every calculation twice before you award a mark. Never give marks for something the student did not write.
 """
 
 SCHEMA_QUESTION = {
@@ -60,12 +66,17 @@ SCHEMA_QUESTION = {
 SCHEMA_PAGE = {
     "type": "OBJECT",
     "properties": {
-        "sheet_label": {"type": "STRING"},
+        "level": {"type": "STRING"},
+        "sheet_number": {"type": "INTEGER"},
+        "side": {"type": "STRING"},
+        "time_start": {"type": "STRING"},
+        "time_end": {"type": "STRING"},
+        "total_minutes": {"type": "NUMBER"},
         "topic": {"type": "STRING"},
         "questions": {"type": "ARRAY", "items": SCHEMA_QUESTION},
     },
-    "required": ["sheet_label", "topic", "questions"],
-    "propertyOrdering": ["sheet_label", "topic", "questions"],
+    "required": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "topic", "questions"],
+    "propertyOrdering": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "topic", "questions"],
 }
 
 SUMMARY_PROMPT = """You are a warm, precise Kumon instructor. Below are the graded results of one student's worksheets as JSON.
@@ -126,6 +137,57 @@ def _clean_question(q: dict, i: int) -> dict:
         "skill": str(q.get("skill", "")).strip()[:60],
         "confidence": max(0.0, min(1.0, float(q.get("confidence", 0.5) or 0))),
         "box": box,
+    }
+
+
+_LEVEL = re.compile(r"^(?:[2-7]?A|[B-O]|X[A-Z]{1,2})$", re.I)
+_TIME = re.compile(r"^\s*(\d{1,2})\s*[:.h]\s*(\d{2})\s*$")
+
+
+def clean_level(v) -> str:
+    v = str(v or "").strip().upper().replace("LEVEL", "").strip()
+    return v if _LEVEL.match(v) else ""
+
+
+def clean_time(v) -> str:
+    m = _TIME.match(str(v or ""))
+    if not m:
+        return ""
+    h, mi = int(m.group(1)), int(m.group(2))
+    return f"{h}:{mi:02d}" if 0 <= h <= 23 and 0 <= mi <= 59 else ""
+
+
+def minutes_between(start: str, end: str) -> float | None:
+    """Minutes from start to end ("H:MM"), allowing a 12-hour clock."""
+    if not start or not end:
+        return None
+    sh, sm = map(int, start.split(":"))
+    eh, em = map(int, end.split(":"))
+    d = (eh * 60 + em) - (sh * 60 + sm)
+    if d <= 0:
+        d += 12 * 60
+    return float(d) if 0 < d <= 180 else None
+
+
+def clean_page(data: dict) -> dict:
+    try:
+        sheet = int(float(data.get("sheet_number") or 0))
+    except (TypeError, ValueError):
+        sheet = 0
+    side = str(data.get("side") or "").strip().lower()[:1]
+    start, end = clean_time(data.get("time_start")), clean_time(data.get("time_end"))
+    try:
+        total = float(data.get("total_minutes") or 0)
+    except (TypeError, ValueError):
+        total = 0.0
+    minutes = total if 0 < total <= 180 else minutes_between(start, end)
+    level = clean_level(data.get("level"))
+    label = " ".join(x for x in (level, str(sheet) if sheet > 0 else "", side if side in ("a", "b") else "") if x)
+    return {
+        "level": level, "sheet_number": sheet if 0 < sheet < 10000 else None, "side": side if side in ("a", "b") else "",
+        "time_start": start, "time_end": end, "minutes": minutes, "sheet_label": label,
+        "topic": str(data.get("topic") or "").strip()[:80],
+        "questions": [_clean_question(q, i) for i, q in enumerate(data.get("questions") or []) if isinstance(q, dict)],
     }
 
 
@@ -251,13 +313,11 @@ def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = ""
         return _demo_page(page_index, sample_truth)
     prompt = GRADE_PROMPT
     if context:
-        prompt += f"\nContext from the instructor: {context}\n"
+        prompt += f"\nContext: {context}\n"
     if s.extra_instructions.strip():
         prompt += f"\nCentre marking rules (follow these):\n{s.extra_instructions.strip()}\n"
     parts = [{"text": prompt}, {"inline_data": {"mime_type": "image/png", "data": base64.b64encode(png).decode()}}]
-    data = _call_auto(parts, SCHEMA_PAGE)
-    qs = [_clean_question(q, i) for i, q in enumerate(data.get("questions") or [])]
-    return {"sheet_label": str(data.get("sheet_label", "")).strip(), "topic": str(data.get("topic", "")).strip(), "questions": qs}
+    return clean_page(_call_auto(parts, SCHEMA_PAGE))
 
 
 def summarize(student_name: str, pages: list[dict]) -> dict:
@@ -285,29 +345,28 @@ def test_connection() -> dict:
 # ------------------------------------------------------------------ demo
 def _demo_page(page_index: int, sample_truth: str) -> dict:
     if not sample_truth:
-        raise AIError("Demo mode can only grade Kumark's sample worksheets. Add a Gemini API key in Settings to grade real worksheets.")
+        raise AIError("Demo mode only grades Kumark's sample worksheets. Add a Gemini key in Settings to grade real ones.")
     truth = json.loads(sample_truth)
     pages = truth.get("pages", [])
     if page_index >= len(pages):
         raise AIError("Sample worksheet page not recognised.")
     p = pages[page_index]
-    rng = random.Random(f"{p['sheet_label']}-{page_index}")
-    time.sleep(0.6)
+    rng = random.Random(f"{p.get('sheet_number')}{p.get('side')}-{page_index}")
+    time.sleep(0.5)
     qs = []
-    for i, q in enumerate(p["questions"]):
+    for q in p["questions"]:
         sa, ca = q["student_answer"], q["correct_answer"]
         if sa == ca:
             mark, fb = 1.0, ""
         elif sa == "":
-            mark, fb = 0.0, "This one was left blank. Have a go at every question, even if you are unsure."
+            mark, fb = 0.0, "This one was left blank. Have a go at every question."
         elif "R" in ca and sa == ca.split(" R")[0]:
             mark, fb = 0.5, "Great division! Don't forget to write the remainder too."
         else:
             mark, fb = 0.0, f"Check this one again: {q['question']} {ca}."
         conf = round(rng.uniform(0.86, 0.99) if rng.random() > 0.08 else rng.uniform(0.55, 0.78), 2)
-        qs.append(_clean_question({**q, "mark": mark, "feedback": fb, "confidence": conf, "box_2d": q["box_2d"],
-                                   "working": q.get("working", ""), "skill": q.get("skill", "Division")}, i))
-    return {"sheet_label": p["sheet_label"], "topic": p.get("topic", "Division"), "questions": qs}
+        qs.append({**q, "mark": mark, "feedback": fb, "confidence": conf})
+    return clean_page({**p, "questions": qs})
 
 
 def _demo_summary(pages: list[dict]) -> dict:

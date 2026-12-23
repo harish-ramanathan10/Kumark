@@ -49,13 +49,19 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
     label = f"{level} {number} {side}"
     cv2.rectangle(img, (90, 90), (W - 90, H - 90), 205, 2)
     cv2.putText(img, "Name", (130, 220), FONT, 1.0, 120, 2, cv2.LINE_AA)
-    cv2.line(img, (240, 228), (820, 228), 170, 2)
+    cv2.line(img, (240, 228), (760, 228), 170, 2)
     cv2.putText(img, name, (270, 214), HAND, 1.5, 60, 3, cv2.LINE_AA)
-    cv2.putText(img, "Time", (900, 220), FONT, 1.0, 120, 2, cv2.LINE_AA)
-    cv2.line(img, (1000, 228), (1200, 228), 170, 2)
-    cv2.putText(img, f"{rng.randint(4, 12)} min", (1020, 214), HAND, 1.3, 60, 3, cv2.LINE_AA)
-    (tw, _), _ = cv2.getTextSize(label, FONT, 1.7, 4)
-    cv2.putText(img, label, (W - 130 - tw, 225), FONT, 1.7, 20, 4, cv2.LINE_AA)
+    sh, sm = 4, rng.randint(0, 40)
+    dur = rng.randint(5, 14)
+    start, end = f"{sh}:{sm:02d}", f"{sh + (sm + dur) // 60}:{(sm + dur) % 60:02d}"
+    cv2.putText(img, "Start", (860, 220), FONT, 0.9, 120, 2, cv2.LINE_AA)
+    cv2.rectangle(img, (950, 165), (1090, 240), 170, 2)
+    cv2.putText(img, start, (965, 222), HAND, 1.4, 60, 3, cv2.LINE_AA)
+    cv2.putText(img, "Finish", (1110, 220), FONT, 0.9, 120, 2, cv2.LINE_AA)
+    cv2.rectangle(img, (1210, 165), (1350, 240), 170, 2)
+    cv2.putText(img, end, (1225, 222), HAND, 1.4, 60, 3, cv2.LINE_AA)
+    (tw, _), _ = cv2.getTextSize(label, FONT, 1.5, 4)
+    cv2.putText(img, label, (W - 130 - tw, 225), FONT, 1.5, 20, 4, cv2.LINE_AA)
     cv2.line(img, (130, 290), (W - 130, 290), 20, 4)
     cv2.putText(img, "Division with remainders", (130, 390), FONT, 1.3, 20, 3, cv2.LINE_AA)
     cv2.putText(img, "Divide. Write the remainder with R.  Example: 14 / 4 = 3 R2", (130, 450), FONT, 0.85, 110, 2, cv2.LINE_AA)
@@ -87,7 +93,8 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
     # a little scanner texture
     noise = np.random.default_rng(rng.randint(0, 9999)).normal(0, 3, img.shape)
     img = np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
-    return img, {"sheet_label": label, "topic": "Division with remainders", "questions": questions}
+    return img, {"level": level, "sheet_number": number, "side": side, "time_start": start, "time_end": end, "total_minutes": 0,
+                 "topic": "Division with remainders", "questions": questions}
 
 
 def make_pdf(name: str = "Maya P.", level: str = "C", first: int = 131, count: int = 2, seed: int | None = None) -> bytes:

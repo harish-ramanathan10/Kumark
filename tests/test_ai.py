@@ -20,7 +20,8 @@ def test_grade_page_request_and_parse(kumark, monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "k-123")
     config.update_settings({"ai_provider": "gemini", "gemini_model": "gemini-2.5-flash", "extra_instructions": "Accept 4r2 for 4 R2."})
     seen = {}
-    page = {"sheet_label": "C 131 a", "topic": "Division", "questions": [
+    page = {"level": "C", "sheet_number": 131, "side": "a", "time_start": "4:05", "time_end": "4:19", "total_minutes": 0,
+            "topic": "Division", "questions": [
         {"number": "1", "question": "23 ÷ 4 =", "student_answer": "5 R3", "working": "4x5=20, 3 left", "correct_answer": "5 R3",
          "mark": 1, "feedback": "", "skill": "Division with remainders", "confidence": 0.97, "box_2d": [100, 300, 160, 500]},
         {"number": "2", "question": "17 ÷ 3 =", "student_answer": "5", "working": "3x5=15, 2 left", "correct_answer": "5 R2",
@@ -39,8 +40,8 @@ def test_grade_page_request_and_parse(kumark, monkeypatch):
     assert "Accept 4r2" in parts[0]["text"] and "page 1 of 2" in parts[0]["text"]
     assert parts[1]["inline_data"]["mime_type"] == "image/png"
     gc = seen["body"]["generationConfig"]
-    assert gc["responseMimeType"] == "application/json" and gc["responseSchema"]["required"] == ["sheet_label", "topic", "questions"]
-    assert res["sheet_label"] == "C 131 a"
+    assert gc["responseMimeType"] == "application/json" and "sheet_number" in gc["responseSchema"]["required"]
+    assert res["sheet_label"] == "C 131 a" and res["minutes"] == 14
     q1, q2 = res["questions"]
     assert q1["mark"] == 1 and q1["box"] == [100, 300, 160, 500] and q1["feedback"] == ""
     assert q2["mark"] == 0.5  # snapped to a half mark

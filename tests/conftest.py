@@ -1,4 +1,5 @@
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -18,12 +19,11 @@ def kumark(tmp_path):
 
 
 def wait_for(sid, timeout=120):
-    import time
     from station import submissions
     t0 = time.time()
     while time.time() - t0 < timeout:
         s = submissions.get(sid)
-        if not s["running"] and s["status"] not in ("uploaded", "grading"):
+        if s["status"] not in ("queued", "grading") and not submissions.busy(sid):
             return s
-        time.sleep(0.2)
+        time.sleep(0.15)
     raise AssertionError("grading timed out")

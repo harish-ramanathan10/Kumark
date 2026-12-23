@@ -41,6 +41,8 @@ CREATE TABLE IF NOT EXISTS submission (
   sample_truth TEXT DEFAULT '',
   grading_seconds REAL,
   tutor_seconds REAL,
+  minutes REAL,
+  minutes_source TEXT DEFAULT '',
   created_at REAL NOT NULL,
   graded_at REAL,
   approved_at REAL
@@ -53,6 +55,12 @@ CREATE TABLE IF NOT EXISTS page (
   width INTEGER,
   height INTEGER,
   sheet_label TEXT DEFAULT '',
+  level TEXT DEFAULT '',
+  sheet_number INTEGER,
+  side TEXT DEFAULT '',
+  time_start TEXT DEFAULT '',
+  time_end TEXT DEFAULT '',
+  minutes REAL,
   topic TEXT DEFAULT '',
   status TEXT DEFAULT 'pending',
   score REAL,
@@ -105,8 +113,27 @@ def connect() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     conn.executescript(SCHEMA)
+    _migrate(conn)
     _local.conn, _local.path = conn, path
     return conn
+
+
+MIGRATIONS = {
+    "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''"},
+    "page": {"level": "TEXT DEFAULT ''", "sheet_number": "INTEGER", "side": "TEXT DEFAULT ''",
+             "time_start": "TEXT DEFAULT ''", "time_end": "TEXT DEFAULT ''", "minutes": "REAL"},
+}
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns that newer versions need to a database made by an older one."""
+    with _write_lock:
+        for table, cols in MIGRATIONS.items():
+            have = {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
+            for col, decl in cols.items():
+                if col not in have:
+                    conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+        conn.commit()
 
 
 def q(sql: str, args: tuple | list = ()) -> list[dict[str, Any]]:
