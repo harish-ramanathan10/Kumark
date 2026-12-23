@@ -42,12 +42,17 @@ def get(student_id: int) -> dict | None:
     s = db.one("SELECT * FROM student WHERE id=?", (student_id,))
     if not s:
         return None
-    subs = db.q("""SELECT id, student_id, level, first_sheet, sheet_count, page_count, status, score, max_score, minutes, created_at,
+    subs = db.q("""SELECT id, student_id, level, first_sheet, sheet_count, page_count, status, score, max_score, minutes, created_at, grades,
                           filename, (SELECT COUNT(*) FROM question q WHERE q.submission_id=submission.id AND q.needs_review=1
                           AND q.reviewed_at IS NULL) pending_review
                    FROM submission WHERE student_id=? ORDER BY id DESC""", (student_id,))
+    import json
     for x in subs:
         x["pct"] = _pct(x["score"], x["max_score"])
+        try:
+            x["grades"] = json.loads(x["grades"] or "[]")
+        except (ValueError, TypeError):
+            x["grades"] = []
     s["submissions"] = subs
     done = [x for x in subs if x["status"] in ("graded", "needs_review", "approved")]
     s["trend"] = [{"id": x["id"], "pct": x["pct"], "at": x["created_at"], "label": f"{x['level'] or ''} {x['first_sheet'] or ''}".strip(),

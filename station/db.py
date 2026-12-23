@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS submission (
   minutes REAL,
   minutes_source TEXT DEFAULT '',
   approved_by INTEGER,
+  grades TEXT DEFAULT '',
   created_at REAL NOT NULL,
   graded_at REAL,
   approved_at REAL
@@ -65,6 +66,7 @@ CREATE TABLE IF NOT EXISTS page (
   time_end TEXT DEFAULT '',
   minutes REAL,
   topic TEXT DEFAULT '',
+  grade_table TEXT DEFAULT '',
   status TEXT DEFAULT 'pending',
   score REAL,
   max_score REAL,
@@ -137,10 +139,10 @@ def connect() -> sqlite3.Connection:
 
 
 MIGRATIONS = {
-    "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER"},
+    "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER", "grades": "TEXT DEFAULT ''"},
     "page": {"level": "TEXT DEFAULT ''", "sheet_number": "INTEGER", "side": "TEXT DEFAULT ''",
              "time_start": "TEXT DEFAULT ''", "time_end": "TEXT DEFAULT ''", "minutes": "REAL",
-             "width_pt": "REAL", "height_pt": "REAL"},
+             "width_pt": "REAL", "height_pt": "REAL", "grade_table": "TEXT DEFAULT ''"},
     "question": {"number_box": "TEXT DEFAULT ''"},
 }
 

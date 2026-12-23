@@ -64,6 +64,22 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
     cv2.putText(img, label, (W - 130 - tw, 225), FONT, 1.5, 20, 4, cv2.LINE_AA)
     cv2.line(img, (130, 290), (W - 130, 290), 20, 4)
     cv2.putText(img, "Division with remainders", (130, 390), FONT, 1.3, 20, 3, cv2.LINE_AA)
+    grade_table = []
+    if side == "a":  # the grade box is printed on the front of each sheet
+        bands = [("100%", "0", 0, 0, 100), ("~90%", "1~2", 1, 2, 90), ("~80%", "3~4", 3, 4, 80), ("~70%", "5~6", 5, 6, 70), ("69%~", "7~", 7, -1, 69)]
+        gx, gy, cw, rh = 990, 305, 116, 48
+        cv2.rectangle(img, (gx, gy), (gx + cw * len(bands), gy + 2 * rh), 90, 2)
+        cv2.line(img, (gx, gy + rh), (gx + cw * len(bands), gy + rh), 140, 1)
+        for i, (lab, mis, lo, hi, pc) in enumerate(bands):
+            x0 = gx + i * cw
+            if i:
+                cv2.line(img, (x0, gy), (x0, gy + 2 * rh), 90, 2)
+            (tw, _), _ = cv2.getTextSize(lab, FONT, 0.85, 2)
+            cv2.putText(img, lab, (x0 + (cw - tw) // 2, gy + 34), FONT, 0.85, 20, 2, cv2.LINE_AA)
+            (tw, _), _ = cv2.getTextSize(mis, FONT, 0.65, 1)
+            cv2.putText(img, mis, (x0 + (cw - tw) // 2, gy + rh + 32), FONT, 0.65, 90, 1, cv2.LINE_AA)
+            grade_table.append({"label": lab, "points": 0, "mistakes_min": lo, "mistakes_max": hi, "percent_min": pc,
+                                "box_2d": [round(gy / H * 1000), round(x0 / W * 1000), round((gy + 2 * rh) / H * 1000), round((x0 + cw) / W * 1000)]})
     cv2.putText(img, "Divide. Write the remainder with R.  Example: 14 / 4 = 3 R2", (130, 450), FONT, 0.85, 110, 2, cv2.LINE_AA)
     questions = []
     for i, p in enumerate(_problems(level, number, side)):
@@ -98,7 +114,7 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
     noise = np.random.default_rng(rng.randint(0, 9999)).normal(0, 3, img.shape)
     img = np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
     return img, {"level": level, "sheet_number": number, "side": side, "time_start": start, "time_end": end, "total_minutes": 0,
-                 "topic": "Division with remainders", "questions": questions}
+                 "topic": "Division with remainders", "grade_table": grade_table, "questions": questions}
 
 
 def make_pdf(name: str = "Maya P.", level: str = "C", first: int = 131, count: int = 2, seed: int | None = None) -> bytes:

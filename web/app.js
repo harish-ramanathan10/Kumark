@@ -62,7 +62,10 @@ const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
 const busy = st => st === 'queued' || st === 'grading';
 const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Approved', ''], failed: ['Failed', 'red'] };
 const stateHtml = st => { const [t, c] = STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
-const scoreHtml = s => s.status === 'approved' && s.max_score ? `<span class="stamp" title="Approved">${fm(s.score)}</span>`
+const gradeText = g => g ? `${String(g.grade).replace(/^~\s*/, '')}${g.points ? ` (${g.points})` : ''}` : '';
+const gradeCls = g => g && g.points === 10 ? 'top' : g && g.points != null && g.points <= 6 ? 'low' : '';
+const gradePills = (gs, max = 3) => `<span class="gpills">${gs.slice(0, max).map(g => `<span class="gp ${gradeCls(g)}" title="${esc(g.label)}: ${g.mistakes} mistake${g.mistakes === 1 ? '' : 's'}">${esc(String(g.grade).replace(/^~\s*/, ''))}</span>`).join('')}${gs.length > max ? `<span class="gp more">+${gs.length - max}</span>` : ''}</span>`;
+const scoreHtml = s => (s.grades || []).length ? gradePills(s.grades)
   : s.max_score ? `<span class="sc ${s.status === 'needs_review' || s.status === 'graded' ? 'red' : ''}">${fm(s.score)}/${fm(s.max_score)}</span>` : '<span class="sc mu">—</span>';
 const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
 const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
@@ -128,7 +131,7 @@ function renderAuth(mode, firstRun, note = '') {
   root.innerHTML = `<div class="auth">
     <div class="art"><div class="ring2"></div><div class="bigsun"></div>
       <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
-      <h1>Marking, stamped and done.</h1><p>Drop in a scanned worksheet. Kumark marks it, you check it, and the corrections print right onto the page.</p></div>
+      <h1>Marking, streamlined.</h1><p>Drop in a scanned worksheet, check the marks in seconds, and print the corrections straight onto the page.</p></div>
     <div class="formside"><div class="box" id="authbox"></div></div></div>`;
   drawAuthForm(mode, firstRun, note);
 }
@@ -296,7 +299,7 @@ function drawToday() {
   const todo = subs.filter(s => s.status === 'needs_review' || s.status === 'graded');
   const tor = $('tor');
   if (tor) tor.innerHTML = `<h2>To review ${todo.length ? `<span>${todo.length}</span>` : ''}</h2>` + (todo.length
-    ? todo.slice(0, 5).map(s => `<div class="rv" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="av">${esc(ini(s.student_name))}</span><div style="min-width:0"><b>${esc(s.student_name)}${s.pending_review ? `<span class="flag">${s.pending_review} unsure</span>` : ''}</b><small>${esc(sheetsOf(s) || s.page_count + ' pages')} · ${esc(ago(s.graded_at || s.created_at))}</small></div><span class="sc red">${fm(s.score)}/${fm(s.max_score)}</span></div>`).join('')
+    ? todo.slice(0, 5).map(s => `<div class="rv" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="av">${esc(ini(s.student_name))}</span><div style="min-width:0"><b>${esc(s.student_name)}${s.pending_review ? `<span class="flag">${s.pending_review} unsure</span>` : ''}</b><small>${esc(sheetsOf(s) || s.page_count + ' pages')} · ${esc(ago(s.graded_at || s.created_at))}</small></div>${scoreHtml(s)}</div>`).join('')
       + (todo.length > 5 ? `<a class="link" href="#/review" style="display:block;text-align:center;padding:6px">See all ${todo.length}</a>` : '')
     : `<div class="empty" style="padding:20px 10px 24px"><span class="seal">✓</span><b>All caught up</b>Nothing is waiting for you.</div>`);
 }
@@ -400,7 +403,7 @@ function wsActions(s) {
   if (s.status === 'failed') return more;
   const corr = `<button class="btn s" data-act="corr">${ic('print', 18)}Corrections PDF</button>`;
   if (s.status === 'approved') return `${corr}<span class="mc" style="height:46px;padding:0 16px;border-radius:999px;background:var(--red-t);color:var(--red-d);font-weight:700">${ic('check', 16, 2.6)}Approved${s.approved_by_name ? ' by ' + esc(first(s.approved_by_name)) : ''}</span>${more}`;
-  return `${corr}<button class="btn p" data-act="approve"><span class="seal">K</span>Stamp &amp; approve</button>${more}`;
+  return `${corr}<button class="btn p" data-act="approve">${ic('check', 18, 2.6)}Approve marking</button>${more}`;
 }
 
 function drawWorksheet() {
@@ -419,7 +422,7 @@ function drawWorksheet() {
   render(wsHeader(s) + (miss.length ? missingBanner(miss) : '') + `
     <div class="wg">
       <div class="desk"><div class="tabs" id="tabs"></div><div class="sheet" id="sheet"></div>
-        <div class="legend"><span>${ic('cross', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Wrong</span><span>${ic('tri', 15, 2.4).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Half</span><span>${ic('tick', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}${S.settings.overlay_correct ? 'Correct' : 'Whole page correct'}</span><span class="mu">What you see is what prints</span></div></div>
+        <div class="legend"><span>${ic('cross', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Wrong</span><span>${ic('tri', 15, 2.4).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Half</span><span>${ic('tick', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}${S.settings.overlay_correct ? 'Correct' : 'Whole page correct'}</span><span><svg class="ic" width="18" height="13" viewBox="0 0 18 13" aria-hidden="true"><ellipse cx="9" cy="6.5" rx="7.6" ry="5.2" fill="none" stroke="var(--red)" stroke-width="2"/></svg>Sheet grade</span><span class="mu">What you see is what prints</span></div></div>
       <div class="panel"><div class="card scorecard" id="scorecard"></div><div class="card qcard" id="qcard"></div></div>
     </div>`);
   drawTabs(); drawSheet(true); drawScore(false); drawQuestions();
@@ -447,15 +450,27 @@ function drawGradingProgress() {
   g.querySelectorAll('.thumb').forEach((t, i) => { const n = tmp.querySelectorAll('.thumb')[i]; if (n && t.className !== n.className) t.className = n.className; });
 }
 const curPage = () => (S.ws && S.ws.pages[S.pi]) || null;
+function sheetOf(pageId) { return (S.ws.sheets || []).find(sh => sh.page_ids.includes(pageId)) || null; }
 function drawTabs() {
   const el = $('tabs');
   if (!el) return;
-  el.innerHTML = S.ws.pages.map((p, i) => {
-    const perfect = p.max_score && p.score === p.max_score;
-    return `<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(p.sheet_label || 'Page ' + p.page_no)} <em class="${perfect ? 'ok' : ''}">${p.max_score ? fm(p.score) : ''}</em></button>`;
-  }).join('');
+  const pages = S.ws.pages, sheets = S.ws.sheets || [];
+  const done = new Set();
+  const parts = [];
+  for (const sh of sheets) {
+    const idx = sh.page_ids.map(id => pages.findIndex(p => p.id === id)).filter(i => i >= 0);
+    idx.forEach(i => done.add(i));
+    const on = idx.includes(S.pi);
+    parts.push(`<div class="tgroup ${on ? 'on' : ''}"><span class="tg">${esc(sh.label)} <em class="${gradeCls(sh)}">${esc(gradeText(sh))}</em></span>${idx.map(i => `<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(pages[i].side || 'p' + pages[i].page_no)}</button>`).join('')}</div>`);
+  }
+  pages.forEach((p, i) => { if (!done.has(i)) parts.push(`<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(p.sheet_label || 'Page ' + p.page_no)}</button>`); });
+  el.innerHTML = parts.join('');
 }
 function markPath(m, W, H) {
+  if (m.kind === 'circle') {
+    const cx = m.x * W, cy = m.y * H, rx = m.w * W / 2, ry = m.h * H / 2;
+    return { d: `M${(cx - rx).toFixed(2)} ${cy.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 1 ${(cx + rx).toFixed(2)} ${cy.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 1 ${(cx - rx).toFixed(2)} ${cy.toFixed(2)}`, w: Math.max(Math.min(rx, ry) * 0.12, 2.2) };
+  }
   const cx = m.x * W, cy = m.y * H, s = m.size * W, pt = ([a, b]) => `${(cx + a * s).toFixed(2)} ${(cy + b * s).toFixed(2)}`;
   if (m.kind === 'tick' || m.kind === 'page_tick') return { d: `M${pt([-0.42, 0.02])} L${pt([-0.12, 0.34])} L${pt([0.46, -0.40])}`, w: Math.max(s * (m.kind === 'page_tick' ? 0.045 : 0.11), 2.2) };
   if (m.kind === 'cross') return { d: `M${pt([-0.34, -0.34])} L${pt([0.34, 0.34])} M${pt([0.34, -0.34])} L${pt([-0.34, 0.34])}`, w: Math.max(s * 0.11, 2.2) };
@@ -484,7 +499,7 @@ function drawSheet(newPage, animateQ = null) {
   }
   ov.innerHTML = hl.join('') + marks.map((m, i) => {
     const { d, w } = markPath(m, W, H);
-    const anim = newPage || (animateQ != null && (m.question_id === animateQ || m.kind === 'page_tick'));
+    const anim = newPage || (animateQ != null && (m.question_id === animateQ || m.kind === 'page_tick' || m.kind === 'circle'));
     return `<path class="mk ${anim ? 'draw' : ''}" d="${d}" stroke-width="${w.toFixed(2)}" style="--i:${newPage ? i : 0}"/>`;
   }).join('');
   ov.querySelectorAll('.mk.draw').forEach(pth => { try { pth.style.setProperty('--len', Math.ceil(pth.getTotalLength() + 2)); } catch (e) { pth.classList.remove('draw'); } });
@@ -496,18 +511,20 @@ function drawSheet(newPage, animateQ = null) {
     return `<span class="hit" data-act="qpick" data-q="${q.id}" title="Question ${esc(q.number)}" style="left:${x0 / 10}%;top:${y0 / 10}%;width:${(x1 - x0) / 10}%;height:${(y1 - y0) / 10}%"></span>`;
   }).join('');
 }
-function drawScore(stampAnim) {
+function drawScore(justApproved) {
   const s = S.ws, el = $('scorecard');
   if (!el) return;
   const sm = s.summary || {};
-  el.innerHTML = `<div class="bigseal ${s.status === 'approved' ? 'done' : ''} ${stampAnim ? 'stamped' : ''}" id="seal"><div><b>${fm(s.score)}</b><small>OF ${fm(s.max_score)}</small></div></div>
-    <div style="min-width:0"><h2>${esc(sm.headline || (pct(s.score, s.max_score) >= 90 ? 'Strong work' : 'Marked'))}</h2><p>${esc(sm.overall_comment || (sm.error ? 'The AI summary isn’t available right now. The marks are still correct.' : ''))}</p></div>`;
+  el.innerHTML = `<div class="bigseal ${s.status === 'approved' ? 'done' : ''} ${justApproved ? 'stamped' : ''}" id="seal"><div><b>${fm(s.score)}</b><small>OF ${fm(s.max_score)}</small></div></div>
+    <div style="min-width:0"><h2>${esc(sm.headline || (pct(s.score, s.max_score) >= 90 ? 'Strong work' : 'Marked'))}</h2><p>${esc(sm.overall_comment || (sm.error ? 'The AI summary isn’t available right now. The marks are still correct.' : ''))}</p>
+      ${(s.sheets || []).length ? `<div class="sgrades">${s.sheets.map(sh => `<div class="sg ${gradeCls(sh)}"><small>${esc(sh.label)}</small><b>${esc(gradeText(sh))}</b><span>${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}${sh.grade_from_box ? '' : ' · grade box not found'}</span></div>`).join('')}</div>` : ''}</div>`;
 }
 function drawQuestions() {
   const p = curPage(), el = $('qcard');
   if (!p || !el) return;
   const locked = S.ws.status === 'approved';
-  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)}${p.minutes ? ' · ' + num1(p.minutes) + ' min' : ''}</small></div>
+  const sh = sheetOf(p.id);
+  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)} of ${fm(p.max_score)} on this page${sh ? ` · sheet ${esc(gradeText(sh))}` : ''}</small></div>
     ${p.questions.length ? p.questions.map(q => qrow(q, locked)).join('') : '<div class="empty" style="padding:20px">No questions were found on this page.</div>'}`;
 }
 function qrow(q, locked) {
@@ -563,7 +580,7 @@ async function approveWs(btn) {
     S.ws = r;
     $('wsacts').innerHTML = wsActions(r);
     refreshMeta();
-    drawScore(true);
+    drawScore(true); // approve animation
     drawQuestions();
     snack(r.student_level ? `Approved. ${first(r.student_name)} is on to ${r.student_level} ${r.student_next}.` : 'Approved');
     await Promise.all([loadMeta(), loadStudents()]);
@@ -581,7 +598,7 @@ function refreshMeta() {
 /* ============================================================ REVIEW */
 async function pReview() {
   document.title = 'Review · Kumark';
-  render(`<div class="phead"><div class="t"><div class="eyebrow">Check, then stamp</div><h1>To review</h1></div></div><div id="rvbody"><div class="card empty">Loading…</div></div>`);
+  render(`<div class="phead"><div class="t"><div class="eyebrow">Check, then approve</div><h1>To review</h1></div></div><div id="rvbody"><div class="card empty">Loading…</div></div>`);
   let subs, unsure;
   try { [subs, unsure] = await Promise.all([api('/api/submissions'), api('/api/review')]); } catch (e) { fail(e); return; }
   if (location.hash !== '#/review') return;

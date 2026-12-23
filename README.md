@@ -2,8 +2,8 @@
 
 AI grading for Kumon math worksheets. Upload a student's completed worksheets as a
 PDF, and Gemini reads every question, solves it, and awards **1, ½ or 0 marks** with a
-two-line explanation. You check anything the AI was unsure about, stamp it approved,
-and print the **corrections PDF** straight onto the student's own worksheets.
+two-line explanation and a grade for every sheet. You check anything the AI was unsure
+about, approve the marking, and print the **corrections PDF** straight onto the student's own worksheets.
 
 This is the **PDF upload edition**. The next version adds scanning and printing on the
 Brother DCP-L2550DW. Version 1 (scanner and printer, answer keys) is in the git
@@ -25,10 +25,20 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    you for just that field.
 5. Check anything flagged, change marks with one click (or 1 / H / 0). Every wrong or
    half-right question opens to a two-line explanation, and the worksheet has a 3 to 4
-   sentence summary of the whole booklet. Then **Stamp & approve**.
+   sentence summary of the whole booklet. Then **Approve marking**.
 6. As soon as a worksheet is marked, the student's **level and next sheet** move to just
    past it (sheet 200 rolls over to the next level). Students never move backwards, and
    you can change it on their profile if you mark something by hand.
+
+### Sheet grades
+
+Each sheet is two pages (front **a** and back **b**). The front prints a grade box such
+as `100% | ~90% | ~80% | ~70% | 69%~` with the allowed number of mistakes under each
+grade (or `A ~90% | B ~70% | ...` on older sheets). Kumark reads that box, counts the
+sheet's mistakes across both pages (any question that isn't fully correct), and gives
+the sheet the matching grade, for example **80% (8)**. That grade is shown for the sheet
+and circled in the grade box on the corrections PDF. If the box can't be read, Kumark
+falls back to 100 / 90 / 80 / 70 / 69%~ by percentage and says so.
 
 ### The corrections PDF
 
@@ -41,6 +51,7 @@ worksheets back in the printer and print it on top.
   for 0 and a **triangle** for half marks.
 - Correct questions get a **tick** over the number only if **Settings > Mark correct
   questions** is on. It is off by default.
+- The sheet's grade is **circled** in the grade box on its front page.
 - The worksheet screen shows exactly what will print.
 
 Also included: student profiles, a review queue, insights (AI grading accuracy, time
@@ -110,6 +121,7 @@ station/
   ai.py            Gemini grading and summaries, plus the demo grader
   submissions.py   upload -> grading -> review -> approve
   corrections.py   the print-on-top corrections PDF and its marking rules
+  grades.py        sheet grades from the printed grade box
   pdfio.py         PDF pages -> images (pypdfium2)
   students.py      students and progress
   insights.py      overview and insights numbers

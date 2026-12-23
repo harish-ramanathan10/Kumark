@@ -17,7 +17,7 @@ import traceback
 from collections import Counter
 from pathlib import Path
 
-from . import ai, config, corrections, db, pdfio
+from . import ai, config, corrections, db, grades, pdfio
 
 ACTIVE = ("queued", "grading")
 DONE = ("needs_review", "graded", "approved")
@@ -67,7 +67,7 @@ def get(sid: int) -> dict:
     s.pop("sample_truth", None)
     s["approved_by_name"] = (db.one("SELECT name FROM account WHERE id=?", (s["approved_by"],)) or {}).get("name") if s.get("approved_by") else None
     pages = db.q("""SELECT id, page_no, width, height, width_pt, height_pt, sheet_label, level, sheet_number, side, time_start, time_end, minutes,
-                           topic, status, score, max_score FROM page WHERE submission_id=? ORDER BY page_no""", (sid,))
+                           topic, grade_table, status, score, max_score FROM page WHERE submission_id=? ORDER BY page_no""", (sid,))
     qs = db.q("SELECT * FROM question WHERE submission_id=? ORDER BY page_id, position", (sid,))
     by_page: dict[int, list] = {}
     for q in qs:
@@ -76,6 +76,14 @@ def get(sid: int) -> dict:
     overlay_correct = config.get_settings().overlay_correct
     for p in pages:
         p["questions"] = by_page.get(p["id"], [])
+        try:
+            p["grade_table"] = json.loads(p["grade_table"] or "[]")
+        except (json.JSONDecodeError, TypeError):
+            p["grade_table"] = []
+    s["sheets"] = grades.sheets(pages) if s["status"] in DONE else []
+    circles = {sh["front_page_id"]: sh["grade_box"] for sh in s["sheets"] if sh["grade_box"]}
+    for p in pages:
+        p["grade_circle"] = circles.get(p["id"]) or []
         p["marks"] = corrections.page_marks(p, overlay_correct) if p["status"] == "graded" else []
     s["pages"] = pages
     s["pending_review"] = sum(1 for q in qs if q["needs_review"] and q["reviewed_at"] is None)
@@ -87,7 +95,7 @@ def get(sid: int) -> dict:
 
 
 def list_all(student_id: int | None = None, query: str = "", limit: int = 300) -> list[dict]:
-    sql = """SELECT s.id, s.student_id, s.level, s.first_sheet, s.sheet_count, s.filename, s.page_count, s.status, s.progress,
+    sql = """SELECT s.id, s.student_id, s.level, s.first_sheet, s.sheet_count, s.filename, s.page_count, s.status, s.progress, s.grades,
                     s.score, s.max_score, s.minutes, s.created_at, s.graded_at, s.approved_at, st.name student_name,
                     (SELECT COUNT(*) FROM question q WHERE q.submission_id=s.id AND q.needs_review=1 AND q.reviewed_at IS NULL) pending_review
              FROM submission s JOIN student st ON st.id=s.student_id WHERE 1=1"""
@@ -100,7 +108,13 @@ def list_all(student_id: int | None = None, query: str = "", limit: int = 300) -
         args += [f"%{query}%"] * 3
     sql += " ORDER BY s.id DESC LIMIT ?"
     args.append(limit)
-    return db.q(sql, args)
+    rows = db.q(sql, args)
+    for r in rows:
+        try:
+            r["grades"] = json.loads(r["grades"] or "[]")
+        except (json.JSONDecodeError, TypeError):
+            r["grades"] = []
+    return rows
 
 
 def review_queue() -> list[dict]:
@@ -239,6 +253,7 @@ def _grade(sid: int, only_failed: bool) -> None:
         db.update("page", p["id"], {"sheet_label": res["sheet_label"], "level": res["level"], "sheet_number": res["sheet_number"],
                                      "side": res["side"], "time_start": res["time_start"], "time_end": res["time_end"],
                                      "minutes": res["minutes"], "topic": res["topic"], "status": "graded",
+                                     "grade_table": json.dumps(res.get("grade_table") or []),
                                      "raw": json.dumps(res)[:200000]})
         _rescore_page(p["id"])
     db.update("submission", sid, {"message": "Writing feedback…", "progress": 0.96})
@@ -353,6 +368,12 @@ def _rescore(sid: int) -> None:
         _rescore_page(p["id"])
     r = db.one("SELECT COALESCE(SUM(mark),0) s, COUNT(*) n FROM question WHERE submission_id=?", (sid,))
     db.update("submission", sid, {"score": r["s"], "max_score": r["n"]})
+    try:  # keep each sheet's grade with the worksheet, for lists
+        sub = get(sid)
+        summary = [{"label": sh["label"], "grade": sh["grade"], "points": sh["points"], "mistakes": sh["mistakes"]} for sh in grades.sheets(sub["pages"])]
+        db.update("submission", sid, {"grades": json.dumps(summary)})
+    except Exception:
+        traceback.print_exc()
 
 
 # ------------------------------------------------------------------ editing

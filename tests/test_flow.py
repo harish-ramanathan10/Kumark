@@ -32,6 +32,14 @@ def test_full_flow(kumark, tmp_path):
     # explanations for every lost mark, and a booklet summary of 3-4 sentences
     assert all(q["feedback"] for q in qs if q["mark"] < 1)
     assert 3 <= sub["summary"]["overall_comment"].count(". ") + 1 <= 4
+    # each two-page sheet gets the grade circled in its grade box
+    assert [sh["label"] for sh in sub["sheets"]] == ["C 131", "C 132"]
+    for sh in sub["sheets"]:
+        assert sh["grade_from_box"] and len(sh["grade_box"]) == 4 and sh["questions"] == 20
+        assert sh["mistakes"] == sum(1 for p in sub["pages"] if p["id"] in sh["page_ids"] for q in p["questions"] if q["mark"] < 1)
+    front = next(p for p in sub["pages"] if p["id"] == sub["sheets"][0]["front_page_id"])
+    assert front["marks"][0]["kind"] == "circle"
+    assert submissions.list_all()[0]["grades"][0]["grade"] == sub["sheets"][0]["grade"]
     q = next(q for q in qs if q["mark"] < 1)
     sub = submissions.update_question(q["id"], {"mark": 1})
     assert sub["changed"] == 1
@@ -219,3 +227,45 @@ def test_old_database_is_upgraded(tmp_path):
     assert {"level", "sheet_number", "minutes", "time_start", "width_pt", "height_pt"} <= cols
     assert "number_box" in {r["name"] for r in db.q("PRAGMA table_info(question)")}
     db.close()
+
+
+def band(label, lo, hi, pct=-1, box=None):
+    return {"label": label, "points": None, "mistakes_min": lo, "mistakes_max": hi, "percent_min": pct, "box": box or []}
+
+
+def test_grade_bands():
+    from station import grades
+    # newer short sheet: 100% 0 | ~90% — | ~80% 1 | ~70% 2 | 69%~ 3~
+    new = grades.clean_table([{"label": "100%", "points": 0, "mistakes_min": 0, "mistakes_max": 0, "percent_min": 100, "box_2d": [100, 100, 150, 200]},
+                              {"label": "~90%", "points": 0, "mistakes_min": -1, "mistakes_max": -1, "percent_min": 90, "box_2d": [100, 200, 150, 300]},
+                              {"label": "~80%", "points": 0, "mistakes_min": 1, "mistakes_max": 1, "percent_min": 80, "box_2d": [100, 300, 150, 400]},
+                              {"label": "~70%", "points": 0, "mistakes_min": 2, "mistakes_max": 2, "percent_min": 70, "box_2d": [100, 400, 150, 500]},
+                              {"label": "69%~", "points": 0, "mistakes_min": 3, "mistakes_max": -1, "percent_min": 69, "box_2d": [100, 500, 150, 600]},
+                              {"label": "(mistakes)", "points": 0, "mistakes_min": -1, "mistakes_max": -1, "percent_min": -1, "box_2d": []}])
+    assert [b["label"] for b in new] == ["100%", "~90%", "~80%", "~70%", "69%~"]  # row header dropped
+    assert [b["points"] for b in new] == [10, 9, 8, 7, 6]
+    pick = lambda bands, m, t=10: grades.choose(bands, m, t)[0]["label"]
+    assert [pick(new, m) for m in (0, 1, 2, 3, 9)] == ["100%", "~80%", "~70%", "69%~", "69%~"]  # "—" is skipped
+    # older sheet: A ~90% 1~3 | B 4~9 | C 10~16 | D 17~32
+    old = [band("A", 1, 3), band("B", 4, 9), band("C", 10, 16), band("D", 17, 32)]
+    assert [pick(old, m, 32) for m in (0, 2, 4, 16, 17, 40)] == ["A", "A", "B", "C", "D", "D"]
+    # only percentages printed
+    pc = [band("100%", -1, -1, 100), band("90%", -1, -1, 90), band("80%", -1, -1, 80), band("69%~", -1, -1, 0)]
+    assert [pick(pc, m, 20) for m in (0, 2, 3, 10)] == ["100%", "90%", "80%", "69%~"]
+    assert grades.choose([], 1, 10) == (None, None)
+
+
+def test_sheets_and_grade_circle(kumark):
+    from station import corrections, grades
+    q = lambda i, m: {"id": i, "mark": m, "box": [], "number_box": [100, 100, 130, 150]}
+    table = [band("100%", 0, 0, 100, [100, 100, 150, 200]), band("~90%", 1, 2, 90, [100, 200, 150, 300]), band("69%~", 3, -1, 69, [100, 300, 150, 400])]
+    pages = [{"id": 1, "page_no": 1, "level": "C", "sheet_number": 131, "side": "a", "status": "graded", "grade_table": table, "questions": [q(1, 1), q(2, 0)]},
+             {"id": 2, "page_no": 2, "level": "C", "sheet_number": 131, "side": "b", "status": "graded", "grade_table": [], "questions": [q(3, 0.5), q(4, 1)]},
+             {"id": 3, "page_no": 3, "level": "", "sheet_number": None, "side": "", "status": "graded", "grade_table": [], "questions": [q(5, 1)]}]
+    sh = grades.sheets(pages)
+    assert [(s["label"], s["mistakes"], s["grade"], s["front_page_id"]) for s in sh] == [("C 131", 2, "~90%", 1), ("Page 3", 0, "100%", 3)]
+    assert sh[0]["grade_box"] == [100, 200, 150, 300] and sh[0]["grade_from_box"]
+    assert not sh[1]["grade_from_box"] and sh[1]["grade_box"] == []  # fell back to the usual bands
+    marks = corrections.page_marks({**pages[0], "grade_circle": sh[0]["grade_box"], "width_pt": 612, "height_pt": 792}, False)
+    circle = marks[0]
+    assert circle["kind"] == "circle" and abs(circle["x"] - 0.25) < 1e-9 and abs(circle["y"] - 0.125) < 1e-9

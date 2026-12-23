@@ -16,7 +16,7 @@ import time
 
 import requests
 
-from . import config
+from . import config, grades
 
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
@@ -28,6 +28,13 @@ First read the page header:
 - side: "a" or "b" if printed next to the sheet number, else "".
 - time_start and time_end: the start and finish times the student wrote in the time boxes, as "H:MM". "" if not written.
 - total_minutes: if the student or instructor wrote a total time in minutes, that number. 0 if not written.
+- grade_table: the printed grade box near the top of the front side of a sheet (for example "100% | ~90% | ~80% | ~70% | 69%~" with a "(mistakes)" row "0 | — | 1 | 2 | 3~", or "A ~90% | B ~70% | C ~50% | D 49%~" with "1~3 | 4~9 | 10~16 | 17~32"). One entry per grade column, left to right, leaving out row headers such as "(mistakes)" or "Grade":
+    label: the grade exactly as printed, for example "100%", "~90%", "69%~" or "A".
+    points: a points number printed for that grade, else 0.
+    mistakes_min and mistakes_max: the mistakes range printed under that grade ("0" is 0 to 0, "2~3" is 2 to 3, "3~" is 3 to -1). Use -1 for both when it shows "—" or nothing.
+    percent_min: the percentage in the label as a number (90 for "~90%", 100 for "100%"), -1 if none.
+    box_2d: the box around that whole grade column (grade and mistakes cells together) as [ymin, xmin, ymax, xmax], 0 to 1000 relative to the page. It gets circled, so be precise.
+  An empty list if this page has no grade box (back sides usually don't). The page may be photographed sideways or upside down: still read it and give boxes relative to the image as you see it.
 
 Then grade every question on the page, in reading order, using the printed question numbers. Include questions left blank.
 For each question:
@@ -65,6 +72,19 @@ SCHEMA_QUESTION = {
     "required": ["number", "question", "student_answer", "working", "correct_answer", "mark", "feedback", "skill", "confidence", "box_2d", "number_box_2d"],
     "propertyOrdering": ["number", "question", "student_answer", "working", "correct_answer", "mark", "feedback", "skill", "confidence", "box_2d", "number_box_2d"],
 }
+SCHEMA_GRADE = {
+    "type": "OBJECT",
+    "properties": {
+        "label": {"type": "STRING"},
+        "points": {"type": "INTEGER"},
+        "mistakes_min": {"type": "INTEGER"},
+        "mistakes_max": {"type": "INTEGER"},
+        "percent_min": {"type": "INTEGER"},
+        "box_2d": {"type": "ARRAY", "items": {"type": "INTEGER"}},
+    },
+    "required": ["label", "points", "mistakes_min", "mistakes_max", "percent_min", "box_2d"],
+    "propertyOrdering": ["label", "points", "mistakes_min", "mistakes_max", "percent_min", "box_2d"],
+}
 SCHEMA_PAGE = {
     "type": "OBJECT",
     "properties": {
@@ -74,11 +94,12 @@ SCHEMA_PAGE = {
         "time_start": {"type": "STRING"},
         "time_end": {"type": "STRING"},
         "total_minutes": {"type": "NUMBER"},
+        "grade_table": {"type": "ARRAY", "items": SCHEMA_GRADE},
         "topic": {"type": "STRING"},
         "questions": {"type": "ARRAY", "items": SCHEMA_QUESTION},
     },
-    "required": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "topic", "questions"],
-    "propertyOrdering": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "topic", "questions"],
+    "required": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "grade_table", "topic", "questions"],
+    "propertyOrdering": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "grade_table", "topic", "questions"],
 }
 
 SUMMARY_PROMPT = """You are a warm, precise Kumon instructor. Below are the graded results of every page in one student's worksheet booklet as JSON.
@@ -195,6 +216,7 @@ def clean_page(data: dict) -> dict:
         "level": level, "sheet_number": sheet if 0 < sheet < 10000 else None, "side": side if side in ("a", "b") else "",
         "time_start": start, "time_end": end, "minutes": minutes, "sheet_label": label,
         "topic": str(data.get("topic") or "").strip()[:80],
+        "grade_table": grades.clean_table(data.get("grade_table")),
         "questions": [_clean_question(q, i) for i, q in enumerate(data.get("questions") or []) if isinstance(q, dict)],
     }
 

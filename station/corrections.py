@@ -10,6 +10,8 @@ Rules (the same rules draw the preview in the app):
 - Otherwise each question gets a symbol directly over its printed number:
   a cross for 0, a triangle for half marks, and a tick for full marks only
   when "Mark correct questions" is on in Settings (off by default).
+- On the front page of each sheet, the grade that matches the sheet's number
+  of mistakes is circled in the printed grade box.
 """
 from __future__ import annotations
 
@@ -28,18 +30,24 @@ def page_marks(page: dict, overlay_correct: bool | None = None) -> list[dict]:
 
     Each mark is {"kind": "tick"|"cross"|"triangle"|"page_tick", "x": centre 0-1,
     "y": centre 0-1, "size": width of the symbol as a fraction of page width,
-    "question_id": id or None}.
+    "question_id": id or None}, or {"kind": "circle", "x", "y", "w", "h"} (all
+    page fractions) around the sheet's grade.
     """
     if overlay_correct is None:
         overlay_correct = config.get_settings().overlay_correct
+    out = []
+    gb = page.get("grade_circle") or []
+    if len(gb) == 4:
+        y0, x0, y1, x1 = (v / 1000 for v in gb)
+        out.append({"kind": "circle", "x": (x0 + x1) / 2, "y": (y0 + y1) / 2, "w": (x1 - x0) * 1.12, "h": (y1 - y0) * 1.22,
+                    "question_id": None})
     qs = page.get("questions") or []
     if not qs:
-        return []
+        return out
     w = float(page.get("width_pt") or page.get("width") or 612)
     h = float(page.get("height_pt") or page.get("height") or 792)
     if all(q["mark"] >= 1 for q in qs):
-        return [{"kind": "page_tick", "x": 0.5, "y": 0.5, "size": 0.5, "question_id": None}]
-    out = []
+        return out + [{"kind": "page_tick", "x": 0.5, "y": 0.5, "size": 0.5, "question_id": None}]
     for q in qs:
         kind = "tick" if q["mark"] >= 1 else "triangle" if q["mark"] > 0 else "cross"
         if kind == "tick" and not overlay_correct:
@@ -101,6 +109,12 @@ def build(sub: dict) -> Path:
 
 def _draw(c, m: dict, w: float, h: float) -> None:
     cx, cy = m["x"] * w, (1 - m["y"]) * h  # PDF origin is bottom-left
+    if m["kind"] == "circle":
+        rw, rh = m["w"] * w / 2, m["h"] * h / 2
+        c.setStrokeColorRGB(*RED)
+        c.setLineWidth(max(min(rw, rh) * 0.12, 2.2))
+        c.ellipse(cx - rw, cy - rh, cx + rw, cy + rh, stroke=1, fill=0)
+        return
     s = m["size"] * w
     c.setStrokeColorRGB(*RED)
     c.setLineCap(1)
