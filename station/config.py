@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
-VERSION = "2.8.0"
+VERSION = "2.9.0"
 
 
 def dirs() -> dict[str, Path]:
@@ -49,6 +49,7 @@ class Settings:
     # sample worksheets (so the app can be tried without a key).
     ai_provider: str = "gemini"
     gemini_model: str = "gemini-3.5-flash"
+    ai_parallel: int = 8  # pages read at the same time; Kumark slows down by itself if Google asks it to
     review_threshold: float = 0.8  # questions the AI is less sure about go to Review
     page_dpi: int = 150
     extra_instructions: str = ""  # added to the grading prompt (centre rules)

@@ -163,6 +163,12 @@ adviser or the centre manager) should create the key with their Google account.
 Notes:
 - The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
   your key can use and switches automatically if a model is retired or not on your tier.
+- **Speed:** Kumark reads up to 8 pages at the same time, so a 20-sheet stack takes
+  seconds, not minutes. The limit is how many requests per minute Google allows your key
+  (see **Rate limit** in Google AI Studio). If Google says to slow down, Kumark waits the time
+  Google asks for and reads fewer pages at once, so nothing fails. A free-tier key with a low
+  per-minute limit reads big stacks more slowly; linking billing raises the limit, and a
+  stack costs a fraction of a cent on Flash-Lite.
 - On the free tier, Google may use what you send to improve its products. Kumark sends
   only page images, but they include the student's handwriting and possibly their name.
   Get the centre manager's OK. Linking a billing account makes it a paid service, which

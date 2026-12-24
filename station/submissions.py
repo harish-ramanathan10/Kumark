@@ -261,17 +261,22 @@ def _grade(sid: int, only_failed: bool) -> None:
     student = db.one("SELECT * FROM student WHERE id=?", (sub["student_id"],)) or {}
     pages = db.q("SELECT * FROM page WHERE submission_id=? ORDER BY page_no", (sid,))
     todo = [p for p in pages if not only_failed or p["status"] != "graded"]
-    db.update("submission", sid, {"status": "grading", "message": "Starting…", "progress": 0})
-    for n, p in enumerate(todo):
+    db.update("submission", sid, {"status": "grading", "message": f"Reading {len(todo)} pages", "progress": 0})
+
+    def read(p):
+        return ai.grade_page(Path(p["image_path"]).read_bytes(), _context(student, p["page_no"], len(pages)), p["page_no"] - 1,
+                             sub["sample_truth"] or "", p.get("truth") or "")
+    done, failed = 0, None
+    for i, res in ai.parallel(read, todo):  # all pages at once
+        p = todo[i]
         if not db.one("SELECT id FROM submission WHERE id=?", (sid,)):
             return  # deleted meanwhile
-        db.update("submission", sid, {"message": f"Page {p['page_no']} of {len(pages)}", "progress": n / max(1, len(todo))})
-        png = Path(p["image_path"]).read_bytes()
-        try:
-            res = ai.grade_page(png, _context(student, p["page_no"], len(pages)), p["page_no"] - 1, sub["sample_truth"] or "", p.get("truth") or "")
-        except ai.AIError:
+        if isinstance(res, Exception):
             db.update("page", p["id"], {"status": "failed"})
-            raise
+            failed = failed or res
+            continue
+        done += 1
+        db.update("submission", sid, {"message": f"Read {done} of {len(todo)} pages", "progress": done / max(1, len(todo))})
         db.run("DELETE FROM question WHERE page_id=?", (p["id"],))
         for i, q in enumerate(res["questions"]):
             db.insert("question", {
@@ -288,6 +293,8 @@ def _grade(sid: int, only_failed: bool) -> None:
                                      "grade_table": json.dumps(res.get("grade_table") or []),
                                      "raw": json.dumps(res)[:200000]})
         _rescore_page(p["id"])
+    if failed:
+        raise failed if isinstance(failed, ai.AIError) else ai.AIError(f"Reading stopped: {failed}")
     db.update("submission", sid, {"message": "Writing feedback…", "progress": 0.96})
     _derive_details(sid)
     _rescore(sid)

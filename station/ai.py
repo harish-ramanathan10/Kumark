@@ -9,10 +9,13 @@ corrections document.
 from __future__ import annotations
 
 import base64
+import io
 import json
 import random
 import re
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
@@ -46,7 +49,7 @@ Then grade every question on the page, in reading order, using the printed quest
 For each question:
 - question: the printed question, transcribed exactly.
 - student_answer: exactly what the student wrote as their final answer, including mistakes. "" if blank. Do not correct it.
-- working: solve the question yourself, carefully, in a few short steps.
+- working: solve the question yourself, carefully: one short line with the key step and the answer.
 - correct_answer: the correct final answer, in the form the worksheet expects.
 - mark: 1, 0.5 or 0.
     1   = the final answer is fully correct.
@@ -252,16 +255,106 @@ def clean_page(data: dict) -> dict:
 
 
 # ------------------------------------------------------------------ Gemini
+class _Gate:
+    """How many Gemini calls run at once. After a rate-limit reply everyone waits
+    the time Google asks for and fewer calls run at once; it opens up again as
+    calls go through."""
+
+    def __init__(self) -> None:
+        self.cond = threading.Condition()
+        self.active = 0
+        self.until = 0.0
+        self.limit: int | None = None
+        self.ok = 0
+
+    def acquire(self, cap: int) -> None:
+        with self.cond:
+            while True:
+                lim = min(cap, self.limit or cap)
+                wait = self.until - time.time()
+                if self.active < lim and wait <= 0:
+                    self.active += 1
+                    return
+                self.cond.wait(timeout=wait if wait > 0 else 0.5)
+
+    def release(self) -> None:
+        with self.cond:
+            self.active -= 1
+            self.cond.notify_all()
+
+    def throttle(self, delay: float) -> None:
+        with self.cond:
+            self.until = max(self.until, time.time() + delay)
+            self.limit = max(1, (self.limit or max(self.active, 1)) - 1)
+            self.ok = 0
+
+    def success(self, cap: int) -> None:
+        with self.cond:
+            if self.limit:
+                self.ok += 1
+                if self.ok >= 4:
+                    self.limit, self.ok = self.limit + 1, 0
+                    if self.limit >= cap:
+                        self.limit = None
+                self.cond.notify_all()
+
+
+_GATE = _Gate()
+_SWITCH = threading.Lock()
+
+
+def parallel(fn, items: list, workers: int | None = None):
+    """Run fn over items at the same time; yields (index, result or exception) as each finishes."""
+    if not items:
+        return
+    n = max(1, min(workers or config.get_settings().ai_parallel, len(items), 16))
+    pool = ThreadPoolExecutor(max_workers=n)
+    try:
+        futs = {pool.submit(fn, it): i for i, it in enumerate(items)}
+        for f in as_completed(futs):
+            try:
+                yield futs[f], f.result()
+            except Exception as e:  # noqa: BLE001  (the caller decides what a failure means)
+                yield futs[f], e
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+
+
+def _generation_config(model: str, schema: dict) -> dict:
+    cfg: dict = {"responseMimeType": "application/json", "responseSchema": schema}
+    m = model.lower()
+    if m.startswith("gemini-3") or m.startswith("gemini-4"):
+        # Google's advice for Gemini 3: keep the default temperature. Lite models think minimally by
+        # default; the others get a low thinking level, plenty for checking worksheet arithmetic.
+        cfg["thinkingConfig"] = {"thinkingLevel": "minimal" if "lite" in m else "low"}
+    else:
+        cfg["temperature"] = 0
+    return cfg
+
+
+def _retry_after(r: requests.Response) -> float | None:
+    """The wait Google asks for in a rate-limit reply, in seconds."""
+    try:
+        for d in r.json()["error"].get("details", []):
+            if str(d.get("@type", "")).endswith("RetryInfo") and d.get("retryDelay"):
+                return float(str(d["retryDelay"]).rstrip("s"))
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        return float((getattr(r, "headers", None) or {}).get("Retry-After", ""))
+    except (TypeError, ValueError):
+        return None
+
+
 def _call(parts: list[dict], schema: dict, s: config.Settings, timeout: int = 180) -> dict:
     key = s.gemini_api_key
     if not key:
         raise AIError("No Gemini API key yet. Add it on the Settings screen.")
-    body = {
-        "contents": [{"role": "user", "parts": parts}],
-        "generationConfig": {"temperature": 0, "responseMimeType": "application/json", "responseSchema": schema},
-    }
-    delay, last = 5.0, ""
-    for _ in range(6):
+    body = {"contents": [{"role": "user", "parts": parts}], "generationConfig": _generation_config(s.gemini_model, schema)}
+    cap = max(1, min(int(s.ai_parallel or 1), 16))
+    delay, last = 3.0, ""
+    for _ in range(7):
+        _GATE.acquire(cap)
         try:
             r = requests.post(API.format(model=s.gemini_model), headers={"x-goog-api-key": key, "Content-Type": "application/json"}, json=body, timeout=timeout)
         except requests.RequestException as e:
@@ -269,12 +362,22 @@ def _call(parts: list[dict], schema: dict, s: config.Settings, timeout: int = 18
             time.sleep(delay)
             delay = min(delay * 2, 60)
             continue
+        finally:
+            _GATE.release()
         if r.status_code == 429 and "limit: 0" in _error_message(r):
             raise ModelUnavailable(f"'{s.gemini_model}' is not included in this key's free tier.")
-        if r.status_code in (429, 500, 502, 503, 504):
+        if r.status_code == 429:
+            last = "HTTP 429"
+            _GATE.throttle(min(_retry_after(r) or delay, 60))  # every call waits, not just this one
+            delay = min(delay * 2, 60)
+            continue
+        if r.status_code in (500, 502, 503, 504):
             last = f"HTTP {r.status_code}"
             time.sleep(delay)
             delay = min(delay * 2, 60)
+            continue
+        if r.status_code == 400 and "thinking" in _error_message(r).lower() and "thinkingConfig" in body["generationConfig"]:
+            body["generationConfig"].pop("thinkingConfig")  # a model that doesn't take a thinking level
             continue
         if r.status_code in (400, 401, 403):
             msg = _error_message(r)
@@ -289,7 +392,9 @@ def _call(parts: list[dict], schema: dict, s: config.Settings, timeout: int = 18
         try:
             cand = data["candidates"][0]
             text = "".join(p.get("text", "") for p in cand["content"]["parts"] if not p.get("thought"))
-            return json.loads(text)
+            out = json.loads(text)
+            _GATE.success(cap)
+            return out
         except (KeyError, IndexError, json.JSONDecodeError):
             reason = (data.get("candidates") or [{}])[0].get("finishReason", "")
             last = f"unreadable reply {reason}".strip()
@@ -357,7 +462,9 @@ def _call_auto(parts: list[dict], schema: dict, timeout: int = 180) -> dict:
             if name in tried:
                 continue
             tried.add(name)
-            config.update_settings({"gemini_model": name})
+            with _SWITCH:  # pages read at the same time switch model only once
+                if config.get_settings().gemini_model in tried:
+                    config.update_settings({"gemini_model": name})
             try:
                 return _call(parts, schema, config.get_settings(), timeout)
             except ModelUnavailable:
@@ -378,8 +485,22 @@ def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = ""
         prompt += f"\nContext: {context}\n"
     if s.extra_instructions.strip():
         prompt += f"\nCentre marking rules (follow these):\n{s.extra_instructions.strip()}\n"
-    parts = [{"text": prompt}, {"inline_data": {"mime_type": "image/png", "data": base64.b64encode(png).decode()}}]
+    img, mime = _jpeg(png)
+    parts = [{"text": prompt}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(img).decode()}}]
     return clean_page(_call_auto(parts, SCHEMA_PAGE))
+
+
+def _jpeg(png: bytes) -> tuple[bytes, str]:
+    """A page as a compact JPEG: a fraction of the PNG's size, the same detail for reading handwriting."""
+    try:
+        from PIL import Image
+        im = Image.open(io.BytesIO(png))
+        im = im.convert("L") if im.mode in ("L", "LA", "1", "P") else im.convert("RGB")
+        buf = io.BytesIO()
+        im.save(buf, "JPEG", quality=90, optimize=False)
+        return buf.getvalue(), "image/jpeg"
+    except Exception:  # noqa: BLE001
+        return png, "image/png"
 
 
 def summarize(student_name: str, pages: list[dict]) -> dict:

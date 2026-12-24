@@ -167,17 +167,22 @@ def process(stack_id: int) -> None:
     pages = db.q("SELECT * FROM page WHERE stack_id=? ORDER BY part, pass_no, pass_pos", (stack_id,))
     todo = [p for p in pages if p["status"] != "graded"]
     s = config.get_settings()
-    db.update("stack", stack_id, {"status": "reading", "message": "Starting…"})
-    for n, p in enumerate(todo):
+    db.update("stack", stack_id, {"status": "reading", "message": f"Reading {len(todo)} pages", "progress": 0})
+    ctx = "This page comes from a stack of several students' worksheets scanned together."
+
+    def read(p):
+        return ai.grade_page(Path(p["image_path"]).read_bytes(), ctx, 0, "", p["truth"] or "")
+    done, failed = 0, None
+    for i, res in ai.parallel(read, todo):  # all pages at once; results are saved as they come back
+        p = todo[i]
         if not db.one("SELECT id FROM stack WHERE id=?", (stack_id,)):
-            return
-        db.update("stack", stack_id, {"message": f"Reading page {pages.index(p) + 1} of {len(pages)}", "progress": n / max(1, len(todo)) * 0.94})
-        try:
-            res = ai.grade_page(Path(p["image_path"]).read_bytes(), "This page comes from a stack of several students' worksheets scanned together.",
-                                0, "", p["truth"] or "")
-        except ai.AIError:
+            return  # deleted meanwhile
+        if isinstance(res, Exception):
             db.update("page", p["id"], {"status": "failed"})
-            raise
+            failed = failed or res
+            continue
+        done += 1
+        db.update("stack", stack_id, {"message": f"Read {done} of {len(todo)} pages", "progress": done / max(1, len(todo)) * 0.94})
         db.run("DELETE FROM question WHERE page_id=?", (p["id"],))
         for i, q in enumerate(res["questions"]):
             db.insert("question", {
@@ -196,6 +201,8 @@ def process(stack_id: int) -> None:
                                      "sheet_confidence": res["sheet_confidence"], "raw": json.dumps(res)[:200000]})
         r = db.one("SELECT COALESCE(SUM(mark),0) s, COUNT(*) n FROM question WHERE page_id=?", (p["id"],))
         db.update("page", p["id"], {"score": r["s"], "max_score": r["n"]})
+    if failed:
+        raise failed if isinstance(failed, ai.AIError) else ai.AIError(f"Reading stopped: {failed}")
     db.update("stack", stack_id, {"status": "sorting", "message": "Sorting…", "progress": 0.96})
     sort(stack_id)
     summarize(stack_id)
@@ -531,10 +538,13 @@ def update_status(stack_id: int) -> None:
 
 
 def summarize(stack_id: int) -> None:
+    """Write every package's summary, all at the same time."""
     from . import submissions
-    for s in db.q("SELECT id, summary FROM submission WHERE stack_id=? AND status<>'approved'", (stack_id,)):
-        if not _j(s["summary"], {}).get("headline"):
-            submissions._refresh_summary(s["id"])
+    subs = [submissions.get(s["id"]) for s in db.q("SELECT id, summary FROM submission WHERE stack_id=? AND status<>'approved'", (stack_id,))
+            if not _j(s["summary"], {}).get("headline")]
+    for i, res in ai.parallel(lambda sub: ai.summarize(sub["student_name"], sub["pages"]), subs):
+        if not isinstance(res, Exception):
+            db.update("submission", subs[i]["id"], {"summary": json.dumps(res)})
 
 
 # ------------------------------------------------------------------ staff actions
