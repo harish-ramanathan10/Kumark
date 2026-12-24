@@ -817,3 +817,13 @@ html[data-theme=office] {
 .scard .row small { display: block; margin-bottom: 2px; }
 .scard .row b { line-height: 1.1; }
 .btn.addr { font-variant-numeric: tabular-nums; }
+.inp.sel.sm2 { max-width: 190px; }
+.keyrow .inp.sel { min-width: 0; }
+.scanbox { display: flex; align-items: center; gap: 20px; padding: 28px; }
+.scanbox h2 { font-size: 20px; }
+.scanbox .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.scanbox .sun.live span { animation: scanPulse 1.4s ease-in-out infinite; }
+.scanbox .sun.flip span { animation: scanFlip 2.4s var(--ease) infinite; }
+@keyframes scanPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(.88); } }
+@keyframes scanFlip { 0%, 60% { transform: rotate(0); } 100% { transform: rotate(180deg); } }
+@media (max-width: 560px) { .scanbox { flex-direction: column; align-items: flex-start; padding: 22px; } }

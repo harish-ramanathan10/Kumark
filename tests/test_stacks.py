@@ -75,21 +75,16 @@ def test_stack_from_scan_to_print(http, mode, monkeypatch):
     assert [p["sheet_label"] for p in w["pages"]] == ["C 66 a", "C 66 b", "C 67 a", "C 67 b"]
     assert all(m["rot"] == 180 for p in w["pages"] if p["upside_down"] for m in p["marks"]) and any(p["upside_down"] for p in w["pages"])
     assert w["summary"].get("headline")
-    # printing waits for approval, then gives one double-sided file in stack order
-    http(f"/api/stacks/{sid}/print", {"top": "first", "face": "down"}, expect=400)
-    for p in s["packages"]:
-        http(f"/api/submissions/{p['id']}/approve", {})
-    s = http(f"/api/stacks/{sid}")
-    assert s["status"] == "ready" and s["can_print"]
+    # Print marking approves the whole stack and gives one double-sided file in stack order
+    assert s["can_print"]
+    r = http(f"/api/stacks/{sid}/print-marking", {"top": "first", "face": "down"})
+    assert len(r["files"]) == 1 and r["sheets"] == 8 and r["stack"]["status"] == "printed"
+    assert all(p["status"] == "approved" for p in r["stack"]["packages"])
     st = http(f"/api/students/{ids['Maya Patel']}")
     assert (st["level"], st["next_sheet"]) == ("C", 134)
-    r = http(f"/api/stacks/{sid}/print", {"top": "first", "face": "down"})
-    assert len(r["files"]) == 1 and r["sheets"] == 8
     pdf, _ = http(r["files"][0]["url"])
     reader = PdfReader(__import__("io").BytesIO(pdf))
     assert len(reader.pages) == 16  # two pages for every sheet, the blank sheet included
-    s = http(f"/api/stacks/{sid}/printed", {})
-    assert s["status"] == "printed"
     # one side at a time: two files of eight pages each
     http("/api/settings", {"print_mode": "simplex"})
     r = http(f"/api/stacks/{sid}/print", {"top": "last", "face": "up"})
@@ -214,8 +209,6 @@ def test_duplicates_part_sets_and_approve_all(http):
     assert [(p["first_sheet"], p["sheet_count"]) for p in maya] == [(131, 2), (133, 1)]
     s = http(f"/api/stacks/{sid}/merge", {"package_id": maya[1]["id"]})
     assert [(p["first_sheet"], p["sheet_count"]) for p in s["packages"]] == [(131, 3)]
-    s = http(f"/api/stacks/{sid}/approve-clean", {})
-    assert s["approved_now"] == 0  # a merged package still asks for a look
     sheets = stacks.print_sheets(sid)
     assert [x["idx"] for x in sheets] == [0, 2, 3]  # the second scan of the same sheet isn't printed
 
@@ -333,3 +326,56 @@ def test_generated_pages_fit_each_level():
         assert all(0 <= v <= 1000 for q in t["questions"] for v in q["box_2d"])
         _, b = samples.render_page(lv, n, "b", random.Random(1), "Maya Patel")
         assert b["grade_table"] == [] and b["questions"]
+
+
+@pytest.mark.parametrize("mode", ["one_side", "both_sides"])
+def test_scan_stack_then_print_marking(http, mode, monkeypatch):
+    """Scan stack drives the (demo) scanner, reading starts by itself, and Print marking approves and prints."""
+    monkeypatch.setenv("KUMARK_DEMO_SCAN_DELAY", "0")
+    monkeypatch.setenv("KUMARK_DEMO_FLIP", "0.2")
+    signin(http)
+    http("/api/stacks/scan", {}, expect=400)  # no scanner chosen yet
+    http("/api/settings", {"scanner_device": "demo", "printer_name": "Demo printer", "scanner_mode": mode})
+    s = http("/api/settings")
+    assert s["scanner_ready"] and s["printer_ready"]
+    http("/api/stacks/scan", {}, expect=400)  # no students yet
+    students(http)
+    st = http("/api/stacks/scan", {})
+    assert st["scan"]["step"] == "scanning"
+    seen = set()
+    for _ in range(400):
+        st = http(f"/api/stacks/{st['id']}")
+        if st["scan"]:
+            seen.add(st["scan"]["step"])
+            assert st["scan"]["step"] != "error", st["scan"]
+        elif st["status"] not in ("uploading", "reading", "sorting"):
+            break
+        time.sleep(0.05)
+    if mode == "one_side":
+        assert "flip" in seen
+    assert st["status"] in ("review", "sort"), st["status"]
+    for _ in range(5):  # settle any piles the scrambled demo stack left open
+        it = next((i for i in st["items"] if i.get("blocking")), None)
+        if not it:
+            break
+        if it["kind"] == "run":
+            st = http(f"/api/stacks/{st['id']}/assign", {"run_id": it["run_id"], "student_id": it["suggestions"][0]["id"] if it.get("suggestions") else 1})
+        else:
+            st = http(f"/api/stacks/{st['id']}/decide", {"sheet": it["sheet"], "kind": it["kind"], "choice": it["choices"][-1][0]})
+    st = http(f"/api/stacks/{st['id']}")
+    assert not any(i.get("blocking") for i in st["items"]), st["items"]
+    r = http(f"/api/stacks/{st['id']}/print-marking", {"top": "first", "face": "down"})
+    assert r["printed"] is True and r["stack"]["status"] == "printed"
+    assert all(p["status"] == "approved" for p in r["stack"]["packages"])
+    assert list((config.dirs()["corrections"] / "demo_printer").glob(f"stack_{st['id']}*.pdf"))
+
+
+def test_print_marking_waits_for_sort_out(http):
+    signin(http)
+    students(http)
+    sid = upload(http, samples.stack_pdfs(PILES, "one_side", second_reversed=True, seed=3))
+    http(f"/api/stacks/{sid}/start", {})
+    s = wait(http, sid)
+    r = http(f"/api/stacks/{sid}/print-marking", {"top": "first", "face": "down"})
+    assert r["printed"] is False and r["files"] and r["stack"]["status"] == "printed"  # no printer: a print file to open
+    assert all(p["status"] == "approved" for p in r["stack"]["packages"])

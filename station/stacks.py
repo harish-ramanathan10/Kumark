@@ -648,20 +648,45 @@ def merge_package(stack_id: int, package_id: int) -> dict:
     return _with_rollback(stack_id, change)
 
 
-def approve_clean(stack_id: int, account_id: int | None) -> dict:
-    """Approve every package with no unsure answers and no tags that need a look."""
-    from . import submissions
-    st = _guard(stack_id)
-    n = 0
-    for s in db.q("SELECT id, tags FROM submission WHERE stack_id=? AND status='graded'", (stack_id,)):
-        tags = _j(s["tags"], [])
-        if any(t in FLAG_TAGS or t.startswith("missing:") for t in tags):
-            continue
-        submissions.approve(s["id"], None, account_id)
-        n += 1
-    out = get(stack_id)
-    out["approved_now"] = n
+def print_marking(stack_id: int, account_id: int | None, top: str, face: str) -> dict:
+    """The stack has been checked: approve every package and build (and send) the print file."""
+    from . import devices, submissions
+    _guard(stack_id)
+    info = get(stack_id)
+    if info["status"] in ("uploading", "reading", "sorting"):
+        raise StackError("The stack is still being read.")
+    if info["problem"] or any(i.get("blocking") for i in info["items"]):
+        raise StackError("Settle the Sort out list first.")
+    if not info["packages"]:
+        raise StackError("There are no packages to print.")
+    if any(p["status"] in ("failed", "queued", "grading", "uploaded") for p in info["packages"]):
+        raise StackError("Some packages couldn't be marked. Mark them again first.")
+    for p in info["packages"]:
+        if p["status"] in ("graded", "needs_review"):
+            submissions.approve(p["id"], None, account_id)
+    res = print_files(stack_id, top, face)
+    out = {"sheets": res["sheets"], "files": res["files"], "printed": False}
+    s = config.get_settings()
+    if devices.printer_ready():
+        if s.print_mode == "duplex":
+            devices.print_pdfs([path for _, path in res["files"]], duplex=True)
+            out["printed"] = True
+        else:  # one side at a time: the first side now, the second after the stack is turned over
+            devices.print_pdfs([res["files"][0][1]], duplex=False)
+            out["printed"] = "first"
+    if out["printed"] is True or not devices.printer_ready():
+        db.update("stack", stack_id, {"printed_at": time.time()})
+        update_status(stack_id)
     return out
+
+
+def print_second_side(stack_id: int, top: str, face: str) -> dict:
+    from . import devices
+    res = print_files(stack_id, top, face)
+    devices.print_pdfs([res["files"][-1][1]], duplex=False)
+    db.update("stack", stack_id, {"printed_at": time.time()})
+    update_status(stack_id)
+    return {"sheets": res["sheets"], "printed": True}
 
 
 FLAG_TAGS = {"corrected", "part_set", "missing", "name_later", "no_name", "same_name", "reordered", "gap", "name_unclear", "numbers_differ"}
@@ -801,8 +826,8 @@ def _printable(s: dict) -> tuple[bool, str]:
         return False, "Settle the Sort out list first."
     if not s["packages"]:
         return False, "There are no packages to print."
-    if s["counts"]["approved"] < s["counts"]["packages"]:
-        return False, "Approve every package first, or print the finished students."
+    if any(p["status"] in ("failed", "queued", "grading", "uploaded") for p in s["packages"]):
+        return False, "Some packages couldn't be marked. Mark them again first."
     return True, ""
 
 

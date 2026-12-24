@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import ai, auth, awake, config, db, insights, samples, setup, stacks, students, submissions
+from . import ai, auth, awake, config, db, devices, insights, samples, scanflow, setup, stacks, students, submissions
 
 ROUTES: list[tuple[str, re.Pattern, callable]] = []
 PORT = 8000
@@ -164,12 +164,14 @@ def api_account_save(req):
 # ------------------------------------------------------------------ overview & settings
 @route("GET", "/api/overview")
 def api_overview(req):
-    return {**insights.overview(), "recent": submissions.list_all(limit=8), "stacks": stacks.list_all(5), "settings": config.public_settings()}
+    return {**insights.overview(), "recent": submissions.list_all(limit=8), "stacks": stacks.list_all(5), "settings": _settings_out(req)}
 
 
 def _settings_out(req) -> dict:
     out = config.public_settings()
     out["is_main"] = req.local
+    out["scanner_ready"] = devices.scanner_ready()
+    out["printer_ready"] = devices.printer_ready()
     ip = lan_address()
     out["lan_url"] = f"http://{ip}:{PORT}" if ip else ""
     return out
@@ -302,6 +304,26 @@ def api_sub_delete(req, sid):
     return {"ok": True}
 
 
+@route("POST", "/api/submissions/{sid}/print-marking")
+def api_submission_print_marking(req, sid):
+    """Approve one uploaded worksheet and print its marking."""
+    sid = int(sid)
+    sub = submissions.get(sid)
+    if sub.get("stack_id"):
+        raise ApiError("Print this worksheet's marking from its stack")
+    if sub["status"] in ("needs_review", "graded"):
+        b = req.json()
+        submissions.approve(sid, b.get("tutor_seconds"), req.account["id"])
+    elif sub["status"] != "approved":
+        raise ApiError("This worksheet hasn't been marked yet")
+    path = submissions.rebuild_corrections(sid)
+    printed = False
+    if devices.printer_ready():
+        devices.print_pdfs([path], duplex=config.get_settings().print_mode == "duplex")
+        printed = True
+    return {"printed": printed, "url": f"/api/submissions/{sid}/corrections.pdf", "submission": submissions.get(sid)}
+
+
 @route("GET", "/api/submissions/{sid}/corrections.pdf")
 def api_sub_corr_pdf(req, sid):
     p = submissions.rebuild_corrections(int(sid))  # always current: marks or settings may have changed
@@ -372,7 +394,47 @@ def api_stack_create(req):
 
 @route("GET", "/api/stacks/{sid}")
 def api_stack(req, sid):
-    return stacks.get(int(sid))
+    return scanflow.with_state(stacks.get(int(sid)))
+
+
+@route("POST", "/api/stacks/scan")
+def api_stack_scan(req):
+    """Scan stack: the scanner scans the feeder and reading starts by itself."""
+    return scanflow.start(req.account["id"])
+
+
+@route("POST", "/api/stacks/{sid}/scan-now")
+def api_stack_scan_now(req, sid):
+    return scanflow.scan_now(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/scan-retry")
+def api_stack_scan_retry(req, sid):
+    return scanflow.retry(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/print-marking")
+def api_stack_print_marking(req, sid):
+    """Approve the whole stack and print its marking."""
+    s = config.get_settings()
+    b = req.json()
+    res = stacks.print_marking(int(sid), req.account["id"], str(b.get("top") or s.load_top), str(b.get("face") or s.load_face))
+    files = [{"part": part, "url": f"/api/stacks/{sid}/print/{path.name}"} for part, path in res["files"]]
+    return {"printed": res["printed"], "sheets": res["sheets"], "files": files, "stack": stacks.get(int(sid))}
+
+
+@route("POST", "/api/stacks/{sid}/print-second")
+def api_stack_print_second(req, sid):
+    s = config.get_settings()
+    b = req.json()
+    res = stacks.print_second_side(int(sid), str(b.get("top") or s.load_top), str(b.get("face") or s.load_face))
+    return {**res, "stack": stacks.get(int(sid))}
+
+
+@route("GET", "/api/devices")
+def api_devices(req):
+    return {"scanners": devices.scanners(), "printers": devices.printers(), "default_printer": devices.default_printer(),
+            "windows": devices.windows()}
 
 
 @route("POST", "/api/stacks/{sid}/files")
@@ -420,11 +482,6 @@ def api_stack_decide(req, sid):
 @route("POST", "/api/stacks/{sid}/merge")
 def api_stack_merge(req, sid):
     return stacks.merge_package(int(sid), _int(req.json().get("package_id"), "package"))
-
-
-@route("POST", "/api/stacks/{sid}/approve-clean")
-def api_stack_approve_clean(req, sid):
-    return stacks.approve_clean(int(sid), req.account["id"])
 
 
 @route("POST", "/api/stacks/{sid}/printed")
@@ -674,7 +731,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(200, result)
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
-            except (submissions.SubmissionError, stacks.StackError, setup.SetupError, ai.AIError, ValueError, KeyError) as e:
+            except (submissions.SubmissionError, stacks.StackError, setup.SetupError, ai.AIError, devices.DeviceError, ValueError, KeyError) as e:
                 return self._json(400, {"error": str(e)})
             except Exception as e:
                 traceback.print_exc()

@@ -25,24 +25,32 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    or a small misspelling such as "Mya P.". Kumark files the pile under the student whose
    first name and initial match best, and checks it against the sheet numbers. Only the
    first sheet needs a name.
-3. **Scan a stack** (or press **N**). Put the piles in the scanner as one stack. With a
-   one-sided scanner, scan it, turn the stack over side to side and scan it again; with
-   a two-sided scanner, scan once. Up to 50 sheets at a time; bigger stacks go in parts.
-4. **Kumark reads and sorts.** One AI call per page marks the answers and reads the
-   level, sheet number, side and any handwritten name. Then Kumark pairs the two scanner
-   passes by position, turns upright any pass that came out upside down, splits the
-   stack into piles, matches each pile to a student and cuts it into packages by workload.
-   A pile is filed only when the name and the sheet numbers agree; anything doubtful goes
-   to the stack's **Sort out** list, usually one click to settle.
-5. **Review.** Packages appear on the Review page (grouped by stack) and on each
-   student's page, marked and graded. Check anything flagged, change marks with one click
-   (or 1 / H / 0), then **Approve marking**, or **Approve all with no flags**.
-6. **Print the stack.** When every package is approved, **Print stack** makes one
-   double-sided corrections file in the order the stack was scanned. Say which sheet is on
-   top and which way it faces, put the stack in the printer, and print. Each student's level
-   and next sheet move forward as their packages are approved, and only ever forward.
+3. **Scan stack.** Put the stack in the printer-scanner's feeder and press **Scan stack**
+   (or **N**). Kumark scans everything in the feeder by itself. With a one-sided scanner it
+   then says **Turn the stack over and put it back in the feeder**, and scans the other side
+   as soon as the paper is back (press **Scan now** if your scanner can't tell). Up to 50
+   sheets at a time.
+4. **Kumark reads and sorts by itself.** One AI call per page marks the answers and reads the
+   level, sheet number, side and any handwritten name. Kumark pairs the two passes, turns
+   upright anything upside down, splits the stack into piles, matches each pile to a student
+   and cuts it into packages by workload. A pile is filed only when the name and the sheet
+   numbers agree; anything doubtful goes to the stack's **Sort out** list, usually one click.
+   **While it reads, put the stack in the paper tray just as it came out of the scanner**
+   (take the blank paper out first).
+5. **Check the stack.** All its packages are on the stack page, marked and graded. Settle the
+   Sort out list, open any package to check flagged answers and change marks with one click
+   (or 1 / H / 0).
+6. **Print marking.** One button approves the whole stack and prints the marks straight onto
+   the sheets in the tray, two-sided and at actual size. Each student's level and next sheet
+   move forward, and only ever forward. With **One side at a time** printing, Kumark prints
+   the first side, then asks you to put the stack back turned over.
 
-**Upload** (on the Worksheets page or a student's page) handles a single worksheet.
+No scanner set up? **Scan stack** opens the upload window instead, and **Stacks > Upload
+PDFs** always works: scan with the printer's own software and drop the PDFs in. Without a
+printer chosen, Print marking gives you a print file to open and print.
+
+**Upload** (on the Worksheets page or a student's page) handles a single worksheet; its
+**Print marking** button approves and prints it the same way.
 
 ### Mix-ups Kumark handles
 
@@ -103,6 +111,20 @@ saved, where marks are lost) and CSV export.
 3. Double-click **`setup.bat`**. If Windows warns you, click **More info > Run anyway**.
 4. Double-click **`run.bat`**. Kumark opens at http://127.0.0.1:8000. Keep the black
    window open while you use it.
+
+## Connect the printer-scanner
+
+1. Plug the printer-scanner into the main laptop with its USB cable, or connect it to the
+   same Wi-Fi, and install its driver from the maker's website (Brother: "Full Driver &
+   Software Package"). If **Windows Fax and Scan** can scan from its feeder, Kumark can too.
+2. Run **`setup.bat`** again once, so Kumark gets its scanner and printer support.
+3. In **Settings > Scanner and printer**, pick the **Scanner** (and whether it scans one side
+   or both sides per pass) and the **Printer** (two-sided or one side at a time).
+4. Run **Printer setup** once so the marks line up.
+
+Most printer-scanners work this way, because Kumark uses Windows' own scanning (WIA) and
+printing. In **Demo mode** there is also a **Demo scanner** and **Demo printer**, which scan a
+generated test stack from your students and save what would be printed.
 
 ## Use it from other computers at the centre
 
@@ -176,7 +198,7 @@ scans. Demo mode can't grade real worksheets.
   "Maya Pa.". The student form warns you when names clash.
 - Use **Centre marking rules** in Settings for house rules, such as
   "Fractions must be simplified" or "Accept 4r2 for 4 R2".
-- Keep approving: **AI grading accuracy** (how often your final mark matches the AI's)
+- Keep checking before you print: **AI grading accuracy** (how often your final mark matches the AI's)
   is your evidence for the 95% objective.
 - The Brother DCP-L2550DW prints in black, so the red marks print black. That's fine:
   the marks are thick enough to read either way.
@@ -200,9 +222,11 @@ time maths, upgrading an older database, and the Gemini requests with a fake net
 station/
   server.py        web server + JSON API on port 8000 (Python standard library)
   awake.py         keeps the laptop and screen on while Kumark runs
+  devices.py       the scanner (Windows WIA) and printer (Windows printing), plus demo ones
+  scanflow.py      Scan stack: both passes, then reading starts by itself
   auth.py          instructor accounts, hashed passwords, 30-day sign-in
   ai.py            Gemini grading and summaries, plus the demo grader
-  submissions.py   worksheets and packages: grading -> review -> approve, and the job queue
+  submissions.py   worksheets and packages: grading -> review -> print marking, and the job queue
   stacks.py        stacks: upload, reading, pass pairing, packages, Sort out, printing
   sorting.py       sorting rules: runs, name matching, sheet numbers (no database, fully tested)
   workloads.py     workloads and where each package starts and ends

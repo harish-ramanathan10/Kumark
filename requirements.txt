@@ -6,5 +6,7 @@ Pillow>=10.0
 reportlab>=4.0
 numpy>=1.26
 opencv-python-headless>=4.8
+# scanner and printer control (Windows)
+pywin32>=306; sys_platform == "win32"
 # for running the tests (optional)
 pytest>=8

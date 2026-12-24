@@ -68,7 +68,7 @@ const sheetsOf = s => {
 };
 const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
 const busy = st => st === 'queued' || st === 'grading';
-const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Approved', 'ok'], failed: ['Failed', 'red'] };
+const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Printed', 'ok'], failed: ['Failed', 'red'] };
 const stateHtml = st => { const [t, c] = STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
 const KSTATE = { uploading: ['Not started', ''], reading: ['Reading', 'live'], sorting: ['Sorting', 'live'], sort: ['Sort out', 'red'], blocked: ['Rescan needed', 'red'], review: ['To review', 'red'], ready: ['Ready to print', 'ok'], printed: ['Printed', 'ok'], failed: ['Failed', 'red'] };
 const kstateHtml = st => { const [t, c] = KSTATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
@@ -445,10 +445,12 @@ function wsActions(s) {
   const more = `<button class="icb" data-act="wsmenu" aria-label="More">${ic('more', 20)}</button>`;
   if (busy(s.status)) return more;
   if (s.status === 'failed') return more;
-  const corr = s.stack_id ? `<button class="btn s" data-act="printPkg">${ic('print', 18)}Print this package</button>`
-    : `<button class="btn s" data-act="corr">${ic('print', 18)}Corrections PDF</button>`;
-  if (s.status === 'approved') return `${corr}<span class="mc approved-chip">${ic('check', 16, 2.6)}Approved${s.approved_by_name ? ' by ' + esc(first(s.approved_by_name)) : ''}</span>${more}`;
-  return `${corr}<button class="btn p" data-act="approve">${ic('check', 18, 2.6)}Approve marking</button>${more}`;
+  if (s.stack_id) {
+    if (s.status === 'approved') return `<button class="btn s" data-act="printPkg">${ic('print', 18)}Print this package</button><span class="mc approved-chip">${ic('check', 16, 2.6)}Printed</span>${more}`;
+    return `<a class="btn s" href="#/stacks/${s.stack_id}">${ic('stack', 18)}Open stack</a>${more}`;
+  }
+  if (s.status === 'approved') return `<button class="btn s" data-act="printWs">${ic('print', 18)}Print again</button><span class="mc approved-chip">${ic('check', 16, 2.6)}Printed</span>${more}`;
+  return `<button class="btn p" data-act="printWs">${ic('print', 18)}Print marking</button>${more}`;
 }
 
 function drawWorksheet() {
@@ -624,17 +626,20 @@ async function setMark(qid, v) {
     fail(e);
   }
 }
-async function approveWs(btn) {
-  const s = S.ws;
+async function printWs(btn) {
+  const s = S.ws, direct = S.settings && S.settings.printer_ready;
+  const tab = direct ? null : window.open('', '_blank');  // opened now, so the browser doesn't block it
   return withBusy(btn, async () => {
-    const r = await post(`/api/submissions/${s.id}/approve`, { tutor_seconds: Math.round((Date.now() - (S.wsOpened || Date.now())) / 1000) });
-    if (!S.ws || S.ws.id !== r.id) return;
-    S.ws = r;
-    $('wsacts').innerHTML = wsActions(r);
+    let r;
+    try { r = await post(`/api/submissions/${s.id}/print-marking`, { tutor_seconds: Math.round((Date.now() - (S.wsOpened || Date.now())) / 1000) }); } catch (er) { if (tab) tab.close(); throw er; }
+    if (tab) tab.location = r.url;
+    if (!S.ws || S.ws.id !== r.submission.id) return;
+    const was = S.ws.status;
+    S.ws = r.submission;
+    $('wsacts').innerHTML = wsActions(r.submission);
     refreshMeta();
-    drawScore(true); // approve animation
-    drawQuestions();
-    snack(r.student_level ? `Approved. ${first(r.student_name)} is on to ${r.student_level} ${r.student_next}.` : 'Approved');
+    if (was !== 'approved') { drawScore(true); drawQuestions(); }
+    snack(r.printed ? 'Printing' : 'Marking ready to print');
     await Promise.all([loadMeta(), loadStudents()]);
     drawSide('worksheets');
   })();
@@ -664,9 +669,8 @@ async function pReview() {
   if (location.hash !== '#/review') return;
   const blocks = [...groups.entries()].sort((a, b) => (b[0] || 0) - (a[0] || 0)).map(([k, ws]) => {
     const info = kinfo.get(k);
-    const clean = ws.filter(w => w.status === 'graded' && !(w.tags || []).some(t => FLAG.has(t) || String(t).startsWith('missing:'))).length;
     return `<div class="card rvgroup"><div class="lh"><h2>${k ? esc(info ? stackName(info) : 'Stack') : 'Uploads'}</h2><span class="mu">${ws.length} to review</span>
-      ${k ? `<span class="grow"></span>${clean ? `<button class="btn s sm" data-act="approveClean" data-id="${k}">${ic('check', 16, 2.6)}Approve all with no flags (${clean})</button>` : ''}<a class="link" href="#/stacks/${k}">Open stack</a>` : ''}</div>
+      ${k ? `<span class="grow"></span><a class="link" href="#/stacks/${k}">Open stack</a>` : ''}</div>
       ${WHEAD}<div class="stagger">${ws.sort((a, b) => (a.stack_pos ?? a.id) - (b.stack_pos ?? b.id)).map(x => wrow(x)).join('')}</div></div>`;
   });
   $('rvbody').innerHTML = (blocks.length ? blocks.join('') : `<div class="card"><div class="empty"><span class="seal">✓</span><b>All caught up</b></div></div>`)
@@ -695,7 +699,7 @@ function unsureCard(it) {
 /* ============================================================ STACKS */
 async function pStacks() {
   document.title = 'Stacks · Kumark';
-  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><h1>Stacks</h1></div></div>
+  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><h1>Stacks</h1></div><div class="r"><button class="btn s" data-act="uploadStack">${ic('up', 18, 2.6)}Upload PDFs</button></div></div>
     <div class="card" id="klist"><div class="empty">Loading…</div></div>`);
   const draw = async () => {
     let r;
@@ -720,7 +724,7 @@ async function pStack(id, quiet = false) {
   if (location.hash !== '#/stacks/' + id) return;
   S.stack = k;
   drawStack();
-  if (kbusy(k.status)) pollStack(id);
+  if (kbusy(k.status) || k.scan) pollStack(id);
 }
 function pollStack(id) {
   clearTimer();
@@ -729,9 +733,14 @@ function pollStack(id) {
     let k;
     try { k = await api('/api/stacks/' + id); } catch (e) { fail(e); return; }
     if (location.hash !== '#/stacks/' + id) return;
-    const was = S.stack.status;
+    const was = S.stack.status, wasScan = S.stack.scan;
     S.stack = k;
-    if (kbusy(k.status)) { drawStackProgress(); pollStack(id); return; }
+    if (k.scan) {
+      if (!wasScan || wasScan.step !== k.scan.step || wasScan.side !== k.scan.side) drawStack();
+      if (k.scan.step !== 'error') pollStack(id);
+      return;
+    }
+    if (kbusy(k.status)) { if (wasScan || !$('grading')) drawStack(); else drawStackProgress(); pollStack(id); return; }
     drawStack();
     Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('stacks'));
     if (kbusy(was)) snack(k.status === 'sort' ? 'Read. Some piles need a name.' : k.status === 'blocked' ? 'Scanner passes don’t match' : k.status === 'failed' ? 'Reading stopped' : `Sorted into ${k.counts.packages} package${k.counts.packages === 1 ? '' : 's'}`, k.status === 'failed' || k.status === 'blocked');
@@ -742,20 +751,22 @@ function stackHeader(k) {
   const mode = k.scanner_mode === 'both_sides' ? 'Both sides in one pass' : 'One side per pass';
   return crumbs([['Stacks', '#/stacks'], [stackName(k)]]) + `<div class="phead">
     <div class="t"><h1 class="sm">${esc(stackName(k))}</h1>
-      <div class="meta">${kstateHtml(k.status)}${c.sheets ? `<span class="mc"><b>${c.sheets}</b> sheet${c.sheets === 1 ? '' : 's'}</span>` : `<span class="mc"><b>${k.page_count}</b> pages</span>`}${c.students ? `<span class="mc"><b>${c.students}</b> student${c.students === 1 ? '' : 's'}</span>` : ''}${c.packages ? `<span class="mc"><b>${c.approved}/${c.packages}</b> approved</span>` : ''}${k.printed_at ? `<span class="mc">Printed ${esc(ago(k.printed_at))}</span>` : ''}</div></div>
+      <div class="meta">${k.scan ? `<span class="state ${k.scan.step === 'error' ? 'red' : 'live'}"><i></i>${k.scan.step === 'error' ? 'Scanning stopped' : 'Scanning'}</span>` : kstateHtml(k.status)
+        + (c.sheets ? `<span class="mc"><b>${c.sheets}</b> sheet${c.sheets === 1 ? '' : 's'}</span>` : `<span class="mc"><b>${k.page_count}</b> pages</span>`)
+        + (c.students ? `<span class="mc"><b>${c.students}</b> student${c.students === 1 ? '' : 's'}</span>` : '')
+}</div></div>
     <div class="r" id="kacts">${stackActions(k)}</div></div>`;
 }
 function stackActions(k) {
   const more = `<button class="icb" data-act="kmenu" aria-label="More">${ic('more', 20)}</button>`;
   if (kbusy(k.status) || k.status === 'uploading') return more;
-  const c = k.counts || {};
-  const clean = c.clean ? `<button class="btn s" data-act="approveClean" data-id="${k.id}">${ic('check', 18, 2.6)}Approve all with no flags (${c.clean})</button>` : '';
-  const print = `<button class="btn ${k.can_print ? 'p' : 's'}" data-act="printStack" ${k.can_print ? '' : `title="${esc(k.print_reason)}"`}>${ic('print', 18)}Print stack</button>`;
-  return clean + print + more;
+  if (k.scan || k.status === 'printed') return more;
+  return `<button class="btn ${k.can_print ? 'p' : 's'}" data-act="printMarking" ${k.can_print ? '' : `title="${esc(k.print_reason)}"`}>${ic('print', 18)}Print marking</button>${more}`;
 }
 function drawStack() {
   const k = S.stack;
   document.title = `${stackName(k)} · Kumark`;
+  if (k.scan) { render(stackHeader(k) + scanCard(k)); return; }
   if (kbusy(k.status)) { render(stackHeader(k) + `<div class="card grading" id="grading"></div>`); drawStackProgress(); return; }
   if (k.status === 'failed') {
     render(stackHeader(k) + `<div class="card failbox"><span class="seal">!</span><div><h2>Reading stopped</h2><p>${esc(k.error || 'Something went wrong.')}</p><button class="btn p" data-act="kretry">${ic('refresh', 18)}Try again</button> <a class="btn g" href="#/settings">Check settings</a></div></div>`);
@@ -779,7 +790,7 @@ function drawStackProgress() {
   const pct = Math.round(Math.max(k.progress || 0, done / total * 0.94) * 100);
   const head = k.status === 'sorting' ? 'Sorting the stack…' : k.queue_position > 1 ? `Waiting in line · ${k.queue_position - 1} ahead` : esc(k.message || 'Reading…');
   const html = `<div class="sun"><span>${ic('stack', 26)}</span></div>
-    <div><h2>${head}</h2><div class="mu" style="margin-top:4px">You can leave this page while it reads.</div></div>
+    <div><h2>${head}</h2><div class="mu" style="margin-top:4px">${S.settings && S.settings.scanner_ready ? 'While it reads, put the stack in the paper tray just as it came out.' : 'You can leave this page while it reads.'}</div></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="thumbs">${(k.page_thumbs || []).map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (i === done ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
   if (!g.innerHTML) { g.innerHTML = html; return; }
@@ -878,8 +889,7 @@ function pickStudent(runId) {
 function stackMenu(anchor) {
   const k = S.stack;
   const items = [];
-  if (k.counts && k.counts.approved && k.counts.approved < k.counts.packages) items.push({ icon: 'print', label: 'Print the finished students', fn: () => printDialog({ finished: true }) });
-  if (k.status === 'printed' || k.status === 'ready') items.push({ icon: 'print', label: 'Print the stack again', fn: () => printDialog({}) });
+  if (k.status === 'printed') items.push({ icon: 'print', label: 'Print the marking again', fn: () => printDialog({}) });
   items.push({ icon: 'settings', label: 'Scanner and printer settings', fn: () => { location.hash = '#/settings'; } });
   items.push('-');
   items.push({ icon: 'trash', label: 'Delete stack', danger: true, fn: () => confirmDialog('Delete this stack?', 'Its scans, packages, marks and corrections are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${k.id}/delete`); await loadMeta(); location.hash = '#/stacks'; snack('Deleted'); }) });
@@ -887,6 +897,24 @@ function stackMenu(anchor) {
 }
 
 /* ---- scanning a stack ---- */
+async function scanStack() {
+  if (!S.me) return;
+  if (!(S.settings && S.settings.scanner_ready)) { newStack(); return; }
+  try {
+    const k = await post('/api/stacks/scan', {});
+    S.stack = k;
+    loadMeta().then(() => drawSide('stacks'));
+    if (location.hash === '#/stacks/' + k.id) { drawStack(); pollStack(k.id); } else location.hash = '#/stacks/' + k.id;
+  } catch (er) { fail(er); }
+}
+function scanCard(k) {
+  const sc = k.scan, both = k.scanner_mode === 'both_sides';
+  if (sc.step === 'error') return `<div class="card scanbox err"><div class="sun"><span>${ic('alert', 26)}</span></div><div class="grow"><h2>${esc(sc.message)}</h2>
+    <div class="opts"><button class="btn p" data-act="scanRetry">${ic('refresh', 18)}Try again</button><button class="btn s" data-act="uploadStack">${ic('up', 18, 2.6)}Upload PDFs instead</button></div></div></div>`;
+  if (sc.step === 'flip') return `<div class="card scanbox"><div class="sun flip"><span>${ic('refresh', 26)}</span></div><div class="grow"><h2>Turn the stack over and put it back in the feeder</h2>
+    <div class="opts"><button class="btn s" data-act="scanNow">Scan now</button></div></div></div>`;
+  return `<div class="card scanbox"><div class="sun live"><span>${ic('scan', 26)}</span></div><div class="grow"><h2>${both ? 'Scanning…' : sc.side === 2 ? 'Scanning the other side…' : 'Scanning…'}</h2></div></div>`;
+}
 function newStack({ file = null, stackId = null, part = null } = {}) {
   if (!S.me) return;
   const mode = (S.settings && S.settings.scanner_mode) || 'one_side';
@@ -967,6 +995,46 @@ function newStack({ file = null, stackId = null, part = null } = {}) {
 }
 
 /* ---- printing ---- */
+function markingDialog() {
+  const k = S.stack, g = k.print_guide || {}, set = S.settings || {};
+  const st = { top: set.load_top || 'first', face: set.load_face || 'down' };
+  const direct = set.printer_ready, simplex = set.print_mode === 'simplex';
+  const firstLabel = `${esc(g.first_student ? first(g.first_student) + '’s' : 'The')} first sheet${g.first_sheet ? ` (${esc(g.first_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const lastLabel = `${esc(g.last_student ? first(g.last_student) + '’s' : 'The')} last sheet${g.last_sheet ? ` (${esc(g.last_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const d = openDialog(`<h2 id="dlgTitle">Print marking</h2>
+    ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
+    <div class="field"><span>On top in the paper tray</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
+    <div class="field"><span>The name side is</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
+    ${direct ? '' : `<ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>`}
+    <div id="pfiles"></div>
+    <div class="acts"><button class="btn g" data-act="close">Cancel</button><button class="btn p" id="pmake">${ic('print', 18)}Print marking</button></div>`, { wide: true });
+  d.querySelectorAll('.seg3').forEach(sg => sg.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    st[sg.dataset.k] = b.dataset.v;
+    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  const done = r => {
+    S.stack = r.stack; S.settings.load_top = st.top; S.settings.load_face = st.face;
+    drawStack();
+    Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('stacks'));
+  };
+  $('pmake').onclick = withBusy($('pmake'), async () => {
+    const r = await post(`/api/stacks/${k.id}/print-marking`, { top: st.top, face: st.face });
+    if (r.printed === true) { closeDialog(); done(r); snack(`Printing ${r.sheets} sheet${r.sheets === 1 ? '' : 's'}`); return; }
+    if (r.printed === 'first') {
+      $('pfiles').innerHTML = `<div class="pready">${ic('refresh', 18, 2.4)}<div class="grow"><b>When the first side is done, put the stack back in the tray, turned over</b><div class="opts"><button class="btn p sm" id="psecond">${ic('print', 16)}Print the other side</button></div></div></div>`;
+      $('pmake').remove();
+      $('psecond').onclick = withBusy($('psecond'), async () => { const r2 = await post(`/api/stacks/${k.id}/print-second`, { top: st.top, face: st.face }); closeDialog(); done(r2); snack('Printing the other side'); });
+      return;
+    }
+    const name = { both: 'Open print file', first: 'First side', second: 'Second side' };
+    $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>${r.sheets} sheet${r.sheets === 1 ? '' : 's'} ready</b>
+      <div class="opts">${r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('')}</div></div></div>`;
+    $('pmake').remove();
+    done(r);
+  });
+}
 function printDialog({ packageId = null, finished = false } = {}) {
   const k = S.stack, g = (k && k.print_guide) || {};
   const set = S.settings || {};
@@ -997,7 +1065,7 @@ function printDialog({ packageId = null, finished = false } = {}) {
     const name = { both: 'Open print file', first: 'First side', second: 'Second side' };
     $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>${r.sheets} sheet${r.sheets === 1 ? '' : 's'} ready</b>
       ${r.pull_out.length ? `<p>Take out ${r.pull_out.map(x => `${esc(first(x.name))} (${x.first === x.last ? 'sheet ' + x.first : `sheets ${x.first}–${x.last}`})`).join(' and ')} first.</p>` : ''}
-      <div class="opts">${r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('')}${!pkg && !finished ? `<button class="btn s sm" data-act="markPrinted">${ic('check', 16, 2.6)}Mark as printed</button>` : ''}</div></div></div>`;
+      <div class="opts">${r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('')}</div></div></div>`;
   });
 }
 
@@ -1090,8 +1158,8 @@ async function pSettings() {
         ${s.is_main ? `<div class="srow"><div class="l"><b>Other computers on this Wi-Fi</b></div><div class="keyrow">${s.lan_access && s.lan_url ? `<button class="btn s sm addr" data-act="copyAddr" data-u="${esc(s.lan_url)}" title="Copy">${ic('copy', 15)}${esc(s.lan_url.replace('http://', ''))}</button>` : ''}${sw('lan_access', s.lan_access)}</div></div>` : ''}
       </div></div>
       <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
-        <div class="srow"><div class="l"><b>Scanner</b></div><select class="inp sel" data-k="scanner_mode">${opt('scanner_mode', 'one_side', 'One side per pass')}${opt('scanner_mode', 'both_sides', 'Both sides in one pass')}</select></div>
-        <div class="srow"><div class="l"><b>Printing</b></div><select class="inp sel" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div>
+        <div class="srow"><div class="l"><b>Scanner</b></div><div class="keyrow"><select class="inp sel" id="scanDev" data-k="scanner_device"><option value="">None · upload PDFs</option>${s.scanner_device ? `<option value="${esc(s.scanner_device)}" selected>${s.scanner_device === 'demo' ? 'Demo scanner' : 'Saved scanner'}</option>` : ''}</select><select class="inp sel sm2" data-k="scanner_mode">${opt('scanner_mode', 'one_side', 'One side per pass')}${opt('scanner_mode', 'both_sides', 'Both sides')}</select></div></div>
+        <div class="srow"><div class="l"><b>Printer</b></div><div class="keyrow"><select class="inp sel" id="prnDev" data-k="printer_name"><option value="">None · open a print file</option>${s.printer_name ? `<option selected>${esc(s.printer_name)}</option>` : ''}</select><select class="inp sel sm2" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div></div>
         <div class="srow"><div class="l"><b>Printer setup</b></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
       </div></div>
       <div class="sgroup"><h2>Marking</h2><div class="card">
@@ -1129,6 +1197,13 @@ async function pSettings() {
     if (el.tagName === 'SELECT') el.addEventListener('change', h);
     else el.addEventListener('change', h);
   });
+  api('/api/devices').then(r => {
+    const sd = $('scanDev'), pd = $('prnDev');
+    if (sd) sd.innerHTML = `<option value="">None · upload PDFs</option>` + r.scanners.map(x => `<option value="${esc(x.id)}" ${x.id === s.scanner_device ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
+      + (s.scanner_device && !r.scanners.some(x => x.id === s.scanner_device) ? `<option value="${esc(s.scanner_device)}" selected>Not connected</option>` : '');
+    if (pd) pd.innerHTML = `<option value="">None · open a print file</option>` + r.printers.map(x => `<option ${x === s.printer_name ? 'selected' : ''}>${esc(x)}</option>`).join('')
+      + (s.printer_name && !r.printers.includes(s.printer_name) ? `<option selected>${esc(s.printer_name)}</option>` : '');
+  }).catch(() => {});
   if ($('model')) api('/api/ai/models').then(r => {
     const m = $('model');
     if (!m || !r.models.length) return;
@@ -1602,7 +1677,7 @@ async function openPalette() {
     const q = ($('pq') ? $('pq').value : '').trim().toLowerCase();
     const studs = S.students.filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 6);
     const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
-    const cmds = [{ label: 'Scan a stack', href: null, act: () => newStack(), k: 'N', icon: 'plus' }, { label: 'Upload a worksheet', href: null, act: () => newWorksheet(), icon: 'person' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
+    const cmds = [{ label: 'Scan a stack', href: null, act: () => scanStack(), icon: 'plus' }, { label: 'Upload PDFs', href: null, act: () => newStack(), icon: 'up' }, { label: 'Upload a worksheet', href: null, act: () => newWorksheet(), icon: 'person' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
     st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'Student'}</small></div>` })),
       ...ws.map(s => ({ href: '#/w/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
       ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.icon || 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
@@ -1638,7 +1713,8 @@ document.addEventListener('click', async e => {
     switch (act) {
       case 'close': e.preventDefault(); closeDialog(); return;
       case 'new': e.preventDefault(); newWorksheet(); return;
-      case 'newStack': e.preventDefault(); e.stopPropagation(); newStack(); return;
+      case 'newStack': e.preventDefault(); e.stopPropagation(); scanStack(); return;
+      case 'uploadStack': e.preventDefault(); e.stopPropagation(); newStack(); return;
       case 'addPart': if (S.newStack) S.newStack.addPart(); return;
       case 'rmPart': if (S.newStack) S.newStack.rmPart(+a.dataset.part); return;
       case 'cancelStack': if (S.newStack) S.newStack.cancel(); else closeDialog(); return;
@@ -1647,18 +1723,13 @@ document.addEventListener('click', async e => {
       case 'kretry': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/retry`); drawStack(); pollStack(S.stack.id); })(); return;
       case 'kdelete': confirmDialog('Delete this stack?', 'Its scans are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${S.stack.id}/delete`); location.hash = '#/stacks'; snack('Deleted'); }); return;
       case 'rescan': newStack({ stackId: S.stack.id, part: +a.dataset.part }); return;
-      case 'approveClean': withBusy(a, async () => {
-        const id = +a.dataset.id;
-        const r = await post(`/api/stacks/${id}/approve-clean`);
-        snack(r.approved_now ? `Approved ${r.approved_now} package${r.approved_now === 1 ? '' : 's'}` : 'Nothing to approve without a look');
-        await Promise.all([loadMeta(), loadStudents()]);
-        if (location.hash === '#/stacks/' + id) { S.stack = r; drawStack(); drawSide('stacks'); } else route();
-      })(); return;
-      case 'printStack': {
+      case 'printMarking': {
         const k = S.stack;
         if (!k.can_print) { snack(k.print_reason, true); return; }
-        printDialog({}); return;
+        markingDialog(); return;
       }
+      case 'scanNow': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/scan-now`); })(); return;
+      case 'scanRetry': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/scan-retry`); drawStack(); pollStack(S.stack.id); })(); return;
       case 'printPkg': printDialog({ packageId: S.ws.id }); return;
       case 'markPrinted': withBusy(a, async () => { const r = await post(`/api/stacks/${S.stack.id}/printed`); S.stack = r; closeDialog(); drawStack(); snack('Marked as printed'); loadMeta().then(() => drawSide('stacks')); })(); return;
       case 'assign': stackAct('assign', { run_id: +a.dataset.run, student_id: +a.dataset.sid }, 'Pile filed'); return;
@@ -1691,7 +1762,7 @@ document.addEventListener('click', async e => {
       case 'wsmenu': wsMenu(a); return;
       case 'details': detailsDialog(); return;
       case 'corr': window.open(`/api/submissions/${S.ws.id}/corrections.pdf`, '_blank', 'noopener'); return;
-      case 'approve': approveWs(a); return;
+      case 'printWs': printWs(a); return;
       case 'retry': withBusy(a, async () => { S.ws = await post(`/api/submissions/${S.ws.id}/retry`); drawWorksheet(); pollWs(S.ws.id); })(); return;
       case 'page': {
         const i = +a.dataset.i;
@@ -1777,7 +1848,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('palette').classList.contains('on')) closePalette(); else if (!S.dlg) openPalette(); return; }
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-href],.tray,.tgroup')) { e.preventDefault(); e.target.click(); return; }
   if (typing(e) || S.dlg || $('palette').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
-  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); newStack(); return; }
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); scanStack(); return; }
   if (/^#\/w\/\d+$/.test(location.hash) && S.ws && !busy(S.ws.status) && S.ws.status !== 'failed') {
     const p = curPage();
     if (!p) return;
@@ -1785,7 +1856,6 @@ document.addEventListener('keydown', e => {
     if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); const q = qs[Math.min(qs.length - 1, i + 1)]; if (q) selectQ(q.id); }
     else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); const q = qs[Math.max(0, i - 1)]; if (q) selectQ(q.id); }
     else if (S.sel && (e.key === '1' || e.key === 'h' || e.key === 'H' || e.key === '0')) { e.preventDefault(); setMark(S.sel, e.key === '1' ? 1 : e.key === '0' ? 0 : 0.5); }
-    else if (e.key === 'a' || e.key === 'A') { const b = document.querySelector('[data-act=approve]'); if (b) { e.preventDefault(); b.click(); } }
     else if (e.key === 'ArrowRight' && S.pi < S.ws.pages.length - 1) { e.preventDefault(); S.pi++; S.sel = null; drawTabs(); drawSheet(true); drawQuestions(); }
     else if (e.key === 'ArrowLeft' && S.pi > 0) { e.preventDefault(); S.pi--; S.sel = null; drawTabs(); drawSheet(true); drawQuestions(); }
   }
