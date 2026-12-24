@@ -42,7 +42,7 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    top and which way it faces, put the stack in the printer, and print. Each student's level
    and next sheet move forward as their packages are approved, and only ever forward.
 
-A **one-student upload** is still there for single worksheets.
+**Upload** (on the Worksheets page or a student's page) handles a single worksheet.
 
 ### Mix-ups Kumark handles
 

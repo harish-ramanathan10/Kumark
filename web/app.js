@@ -238,7 +238,7 @@ function drawSide(active) {
   const nav = [['today', 'Today', 'home', '#/'], ['stacks', 'Stacks', 'stack', '#/stacks'], ['worksheets', 'Worksheets', 'sheets', '#/worksheets'], ['review', 'Review', 'review', '#/review'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
   const html = `
     <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
-    <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan a stack<kbd>N</kbd></button>
+    <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan a stack</button>
     <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}</a>`).join('')}</nav>
     <div class="slab"><span>Students</span><a href="#/students">All</a></div>
     <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? 'Next ' + esc(nextOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
@@ -301,16 +301,10 @@ async function pToday() {
   await Promise.all([loadMeta(), loadSubs()]);
   if (!/^#?\/?$/.test(location.hash || '#/')) return;
   drawSide('today');
-  const d = new Date();
   render(crumbs([['Today']]) + `
-    <div class="phead"><div class="t"><div class="eyebrow">${esc([d.toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }), S.settings.centre_name].filter(Boolean).join(' · '))}</div><h1>Today</h1></div>
-      <div class="r only-search"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span><kbd>Ctrl K</kbd></button></div></div>
-    <div class="grid stagger">
-      <div class="card tray" data-act="newStack" role="button" tabindex="0" aria-label="Scan a stack"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
-        <div style="min-width:0"><h2>Scan a stack</h2><p>Name the first sheet of each pile, then scan.</p>
-          <div class="picks"><button class="btn p sm" data-act="newStack">${ic('scan', 16)}Scan a stack</button><button class="btn s sm" data-act="new">${ic('person', 16)}One student</button></div></div></div>
-      <div class="card stats" id="stats"></div>
-    </div>
+    <div class="phead"><div class="t"><h1>Today</h1></div>
+      <div class="r only-search"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span></button></div></div>
+    <div class="card stats four stagger" id="stats"></div>
     <div class="row2 stagger">
       <div class="col"><div class="card" id="recentStacks"></div><div class="card"><div class="lh"><h2>Recent worksheets</h2><a href="#/worksheets">All worksheets</a></div><div id="recent"></div></div></div>
       <div class="card rvcard" id="tor"></div>
@@ -330,16 +324,16 @@ function drawToday() {
   const wk = o.worksheets_week || 0, tr = o.to_review || 0;
   const st = $('stats');
   if (st) st.innerHTML = `
-    <div class="st"><small>Marked this week</small><b>${wk}</b><div class="chips">${wk ? chips(Math.min(wk, 20), Math.min(wk, 20), 'f') + (wk > 20 ? `<em>+${wk - 20}</em>` : '') : '<span class="none">None yet</span>'}</div></div>
-    <div class="st"><small>Average score</small><b>${o.avg_score == null ? '–' : Math.round(o.avg_score)}<sub>${o.avg_score == null ? '' : '%'}</sub></b><div class="chips">${o.avg_score == null ? '' : chips(Math.round(o.avg_score / 10), 10, 'f')}</div></div>
-    <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b><div class="chips">${o.agreement == null ? '' : chips(Math.round(o.agreement / 10), 10, 'f')}</div></div>
-    <div class="st"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b><div class="chips">${tr ? chips(Math.min(tr, 20), Math.min(tr, 20), 'r') + (tr > 20 ? `<em>+${tr - 20}</em>` : '') : ''}</div></div>`;
+    <div class="st"><small>Marked this week</small><b>${wk}</b></div>
+    <div class="st"><small>Average score</small><b>${o.avg_score == null ? '–' : Math.round(o.avg_score)}<sub>${o.avg_score == null ? '' : '%'}</sub></b></div>
+    <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b></div>
+    <div class="st"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b></div>`;
   const rc = $('recent');
-  if (rc) rc.innerHTML = (o.recent || []).length ? WHEAD + (o.recent || []).map(wrow).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b></div>`;
+  if (rc) rc.innerHTML = (o.recent || []).length ? WHEAD + (o.recent || []).map(x => wrow(x)).join('') : `<div class="empty"><span class="seal">K</span><b>No worksheets yet</b></div>`;
   const todo = subs.filter(s => s.status === 'needs_review' || s.status === 'graded');
   const tor = $('tor');
   if (tor) tor.innerHTML = `<h2>To review ${todo.length ? `<span>${todo.length}</span>` : ''}</h2>` + (todo.length
-    ? todo.slice(0, 5).map(s => `<div class="rv" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="av">${esc(ini(s.student_name))}</span><div style="min-width:0"><b>${esc(s.student_name)}${s.pending_review ? `<span class="flag">${s.pending_review} unsure</span>` : ''}</b><small>${esc(sheetsOf(s) || s.page_count + ' pages')} · ${esc(ago(s.graded_at || s.created_at))}</small></div>${scoreHtml(s)}</div>`).join('')
+    ? todo.slice(0, 5).map(s => `<div class="rv" data-href="#/w/${s.id}" role="link" tabindex="0"><span class="av">${esc(ini(s.student_name))}</span><div style="min-width:0"><b>${esc(s.student_name)}</b><small>${esc(sheetsOf(s) || s.page_count + ' pages')} · ${esc(ago(s.graded_at || s.created_at))}</small></div>${((s.grades || []).length ? gradePills(s.grades, 2) : scoreHtml(s))}</div>`).join('')
       + (todo.length > 5 ? `<a class="link" href="#/review" style="display:block;text-align:center;padding:6px">See all ${todo.length}</a>` : '')
     : `<div class="empty" style="padding:20px 10px 24px"><span class="seal">✓</span><b>All caught up</b></div>`);
 }
@@ -373,14 +367,14 @@ function pollToday() {
 async function pWorksheets() {
   document.title = 'Worksheets · Kumark';
   render(crumbs([['Worksheets']]) + `<div class="phead"><div class="t"><h1>Worksheets</h1></div>
-    <div class="r"><button class="btn p" data-act="newStack">${ic('scan', 18)}Scan a stack</button><button class="btn s" data-act="new">${ic('person', 18)}One student</button><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div></div></div>
+    <div class="r"><button class="btn s" data-act="new">${ic('up', 18, 2.6)}Upload</button><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div></div></div>
     <div class="card" id="wlist"><div class="empty">Loading…</div></div>`);
   const draw = async () => {
     const q = $('wq') ? $('wq').value.trim() : '';
     try {
       const r = await api('/api/submissions?q=' + encodeURIComponent(q));
       if (!$('wlist')) return;
-      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(wrow).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a name, level or sheet number.' : ''}</div>`;
+      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(x => wrow(x)).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a name, level or sheet number.' : ''}</div>`;
       stagger($('wlist'));
       if (r.submissions.some(s => busy(s.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/worksheets') draw(); }, 3000); }
     } catch (e) { fail(e); }
@@ -392,7 +386,7 @@ async function pWorksheets() {
 /* ============================================================ WORKSHEET */
 async function pWorksheet(id) {
   S.ws = null; S.pi = 0; S.sel = null; S.open = new Set();
-  render(`<div class="phead"><div class="t"><div class="eyebrow">Worksheet</div><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div></div>`);
+  render(`<div class="phead"><div class="t"><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div></div>`);
   let s;
   try { s = await api('/api/submissions/' + id); } catch (e) {
     if (e instanceof SignedOut) return;
@@ -669,9 +663,9 @@ async function pReview() {
   const blocks = [...groups.entries()].sort((a, b) => (b[0] || 0) - (a[0] || 0)).map(([k, ws]) => {
     const info = kinfo.get(k);
     const clean = ws.filter(w => w.status === 'graded' && !(w.tags || []).some(t => FLAG.has(t) || String(t).startsWith('missing:'))).length;
-    return `<div class="card rvgroup"><div class="lh"><h2>${k ? esc(info ? stackName(info) : 'Stack') : 'One-student uploads'}</h2><span class="mu">${ws.length} to review</span>
+    return `<div class="card rvgroup"><div class="lh"><h2>${k ? esc(info ? stackName(info) : 'Stack') : 'Uploads'}</h2><span class="mu">${ws.length} to review</span>
       ${k ? `<span class="grow"></span>${clean ? `<button class="btn s sm" data-act="approveClean" data-id="${k}">${ic('check', 16, 2.6)}Approve all with no flags (${clean})</button>` : ''}<a class="link" href="#/stacks/${k}">Open stack</a>` : ''}</div>
-      ${WHEAD}<div class="stagger">${ws.sort((a, b) => (a.stack_pos ?? a.id) - (b.stack_pos ?? b.id)).map(wrow).join('')}</div></div>`;
+      ${WHEAD}<div class="stagger">${ws.sort((a, b) => (a.stack_pos ?? a.id) - (b.stack_pos ?? b.id)).map(x => wrow(x)).join('')}</div></div>`;
   });
   $('rvbody').innerHTML = (blocks.length ? blocks.join('') : `<div class="card"><div class="empty"><span class="seal">✓</span><b>All caught up</b></div></div>`)
     + (items.length ? `<div class="lh" style="padding:6px 4px 12px"><h2>Answers Kumark wasn’t sure about</h2><span class="mu">${items.length}</span></div>
@@ -699,8 +693,7 @@ function unsureCard(it) {
 /* ============================================================ STACKS */
 async function pStacks() {
   document.title = 'Stacks · Kumark';
-  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><h1>Stacks</h1></div>
-    <div class="r"><button class="btn p" data-act="newStack">${ic('scan', 18)}Scan a stack</button></div></div>
+  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><h1>Stacks</h1></div></div>
     <div class="card" id="klist"><div class="empty">Loading…</div></div>`);
   const draw = async () => {
     let r;
@@ -715,7 +708,7 @@ async function pStacks() {
 }
 
 async function pStack(id, quiet = false) {
-  if (!quiet) render(`<div class="phead"><div class="t"><div class="eyebrow">Stack</div><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('stack', 26)}</span></div></div>`);
+  if (!quiet) render(`<div class="phead"><div class="t"><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('stack', 26)}</span></div></div>`);
   let k;
   try { k = await api('/api/stacks/' + id); } catch (e) {
     if (e instanceof SignedOut) return;
@@ -746,8 +739,8 @@ function stackHeader(k) {
   const c = k.counts || {};
   const mode = k.scanner_mode === 'both_sides' ? 'Both sides in one pass' : 'One side per pass';
   return crumbs([['Stacks', '#/stacks'], [stackName(k)]]) + `<div class="phead">
-    <div class="t"><div class="eyebrow">${esc(new Date(k.created_at * 1000).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }))}</div><h1 class="sm">${esc(stackName(k))}</h1>
-      <div class="meta">${kstateHtml(k.status)}${c.sheets ? `<span class="mc"><b>${c.sheets}</b> sheet${c.sheets === 1 ? '' : 's'}</span>` : `<span class="mc"><b>${k.page_count}</b> pages</span>`}${c.students ? `<span class="mc"><b>${c.students}</b> student${c.students === 1 ? '' : 's'}</span>` : ''}${c.packages ? `<span class="mc"><b>${c.approved}</b> of ${c.packages} packages approved</span>` : ''}${k.printed_at ? `<span class="mc">Printed ${esc(ago(k.printed_at))}</span>` : ''}</div></div>
+    <div class="t"><h1 class="sm">${esc(stackName(k))}</h1>
+      <div class="meta">${kstateHtml(k.status)}${c.sheets ? `<span class="mc"><b>${c.sheets}</b> sheet${c.sheets === 1 ? '' : 's'}</span>` : `<span class="mc"><b>${k.page_count}</b> pages</span>`}${c.students ? `<span class="mc"><b>${c.students}</b> student${c.students === 1 ? '' : 's'}</span>` : ''}${c.packages ? `<span class="mc"><b>${c.approved}/${c.packages}</b> approved</span>` : ''}${k.printed_at ? `<span class="mc">Printed ${esc(ago(k.printed_at))}</span>` : ''}</div></div>
     <div class="r" id="kacts">${stackActions(k)}</div></div>`;
 }
 function stackActions(k) {
@@ -774,7 +767,7 @@ function drawStack() {
   render(stackHeader(k)
     + (k.problem ? `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(k.problem.message)}</div><button class="btn p sm" data-act="rescan" data-part="${k.problem.part}">Scan part ${k.problem.part} again</button></div>` : '')
     + (items.filter(i => i.kind !== 'count').length ? `<div class="card sortout"><div class="lh"><h2>Sort out</h2></div>${items.filter(i => i.kind !== 'count').map(sortItem).join('')}</div>` : '')
-    + (k.sheets.length ? `<div class="card"><div class="lh"><h2>Sheets</h2><span class="mu">Click a sheet to change its pile</span></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : '')
+    + (k.sheets.length ? `<div class="card"><div class="lh"><h2>Sheets</h2></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : '')
     + `<div class="card"><div class="lh"><h2>Packages</h2></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : 'Settle the Sort out list to make packages.'}</div>`}</div>`);
 }
 function drawStackProgress() {
@@ -824,7 +817,7 @@ function stripHtml(k) {
       run = r;
       const who = r ? (r.student_name ? esc(r.student_name) : r.state === 'unknown' || r.state === 'unsure' ? 'Whose is this?' : '') : 'Other';
       const cls = r ? (r.student_name ? `pc${r.color}` : 'unk') : 'none';
-      out.push(`<div class="pile ${cls}"><div class="ph"><span class="dot"></span><b>${who}</b>${r && r.written_name ? `<small>written “${esc(r.written_name)}”</small>` : ''}</div><div class="psheets">`);
+      out.push(`<div class="pile ${cls}"><div class="ph"><span class="dot"></span><b>${who}</b></div><div class="psheets">`);
     }
     const up = sh.up || {};
     out.push(`<button class="sht ${sh.tags.includes('left_out') ? 'out' : ''}" data-act="sheetMenu" data-idx="${sh.idx}" title="Sheet ${sh.idx + 1}${sh.label ? ': ' + esc(sh.label) : ''}">
@@ -1012,13 +1005,12 @@ async function pStudents() {
   await loadStudents();
   if (location.hash !== '#/students') return;
   drawSide('students');
-  render(crumbs([['Students']]) + `<div class="phead"><div class="t"><div class="eyebrow">${S.students.length} student${S.students.length === 1 ? '' : 's'}</div><h1>Students</h1></div>
+  render(crumbs([['Students']]) + `<div class="phead"><div class="t"><h1>Students</h1></div>
     <div class="r"><button class="btn p" data-act="addStudent">${ic('plus', 18, 2.6)}Add student</button></div></div>
     <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
-      <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.worksheets} worksheet${s.worksheets === 1 ? '' : 's'}${s.last_at ? ' · ' + esc(ago(s.last_at)) : ''}</small></div></div>
-      <div class="row"><div><small class="mu">Next sheet · ${esc(s.workload_label)}</small><div style="margin-top:4px">${s.level ? `<span class="lvl">${esc(s.level)}</span> <b style="font-size:20px">${s.next_sheet}</b>` : '<span class="mu">Set by first worksheet</span>'}</div></div>
-        <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}
-      <button class="card scard addcard" data-act="addStudent"><span class="plus">${ic('plus', 22, 2.6)}</span>Add student</button></div>`);
+      <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b></div></div>
+      <div class="row"><div><small class="mu">Next sheet</small><b>${s.level ? `${esc(s.level)} ${s.next_sheet}` : '–'}</b></div>
+        <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}</div>${S.students.length ? '' : '<div class="empty"><span class="seal">K</span><b>No students yet</b></div>'}`);
 }
 async function pStudent(id) {
   let s;
@@ -1028,10 +1020,10 @@ async function pStudent(id) {
   S.student = s;
   const st = s.stats || {};
   render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><h1 class="sm">${esc(s.name)}</h1>
-      <div class="meta">${s.level ? `<span class="mc">Level <b>${esc(s.level)}</b></span>` : ''}<span class="mc">Workload <b>${esc(s.workload_label)}</b></span></div></div>
-    <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('plus', 18, 2.6)}One-student upload</button></div></div>
+      <div class="meta"><span class="mc">Workload <b>${esc(s.workload_label)}</b></span></div></div>
+    <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button><button class="btn p" data-act="newFor" data-id="${s.id}">${ic('up', 18, 2.6)}Upload</button></div></div>
     <div class="prof stagger">
-      <div class="card tile red"><small>Next sheet</small><b>${s.level ? esc(s.level) + ' ' + s.next_sheet : '–'}</b>${(s.next_packages || []).length ? `<span class="tsub">Next packages ${esc(s.next_packages.join(', then '))}</span>` : ''}</div>
+      <div class="card tile red"><small>Next sheet</small><b>${s.level ? esc(s.level) + ' ' + s.next_sheet : '–'}</b></div>
       <div class="card tile"><small>Worksheets</small><b>${st.worksheets || 0}</b></div>
       <div class="card tile"><small>Average score</small><b>${st.avg == null ? '–' : Math.round(st.avg)}<sub>${st.avg == null ? '' : '%'}</sub></b></div>
       <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
@@ -1039,12 +1031,12 @@ async function pStudent(id) {
     <div class="row2" style="margin-top:0">
       <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? WHEAD.replace('<span>Student</span>', '<span>Date</span>') + s.submissions.map(x => wrow({ ...x, student_name: s.name }, true)).join('') : '<div class="empty">Nothing yet</div>'}</div>
       <div class="panel"><div class="card chart"><h2 style="margin-bottom:10px">Score trend</h2>${trendChart(s.trend)}</div>
-        <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Skills appear after the first worksheet.</div>'}</div></div>
+        <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Nothing yet</div>'}</div></div>
     </div>`);
 }
 function trendChart(tr) {
   const v = (tr || []).filter(x => x.pct != null);
-  if (v.length < 2) return '<div class="mu" style="padding:18px 0">The trend appears after two worksheets.</div>';
+  if (v.length < 2) return '<div class="empty" style="padding:18px">Nothing yet</div>';
   const W = 320, H = 130, lo = Math.max(0, Math.min(...v.map(x => x.pct)) - 10), hi = 100, st = (W - 20) / (v.length - 1);
   const pts = v.map((x, i) => [10 + i * st, 10 + (hi - x.pct) / (hi - lo) * (H - 30)]);
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
@@ -1322,7 +1314,7 @@ function closeAll() { closeMenu(); closePalette(); if (S.dlg) { S.upl = null; cl
 function newWorksheet({ studentId = null, file = null } = {}) {
   if (!S.me) return;
   const st = { studentId, file, q: '', kb: 0 };
-  const d = openDialog(`<h2 id="dlgTitle">One-student upload</h2>
+  const d = openDialog(`<h2 id="dlgTitle">Upload a worksheet</h2>
     <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="nwq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
     <div class="slist" id="nwlist"></div><div id="nwdz"></div><input type="file" id="nwfile" accept="application/pdf,.pdf" hidden>`, { wide: true });
   const list = () => {
@@ -1589,7 +1581,7 @@ function wsMenu(anchor) {
 async function openPalette() {
   if (!S.me) return;
   const p = $('palette');
-  p.innerHTML = `<div class="ph">${ic('search', 20)}<input id="pq" placeholder="Search students, worksheets and commands" autocomplete="off" aria-label="Search"><kbd class="mu" style="font-size:12px">Esc</kbd></div><div class="plist" id="plist"></div>`;
+  p.innerHTML = `<div class="ph">${ic('search', 20)}<input id="pq" placeholder="Search" autocomplete="off" aria-label="Search"></div><div class="plist" id="plist"></div>`;
   p.classList.add('on');
   $('scrim').classList.add('on');
   const st = { i: 0, items: [] };
@@ -1599,7 +1591,7 @@ async function openPalette() {
     const q = ($('pq') ? $('pq').value : '').trim().toLowerCase();
     const studs = S.students.filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 6);
     const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
-    const cmds = [{ label: 'Scan a stack', href: null, act: () => newStack(), k: 'N', icon: 'plus' }, { label: 'One-student upload', href: null, act: () => newWorksheet(), icon: 'person' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
+    const cmds = [{ label: 'Scan a stack', href: null, act: () => newStack(), k: 'N', icon: 'plus' }, { label: 'Upload a worksheet', href: null, act: () => newWorksheet(), icon: 'person' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
     st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'Student'}</small></div>` })),
       ...ws.map(s => ({ href: '#/w/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
       ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.icon || 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
