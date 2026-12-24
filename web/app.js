@@ -1,4 +1,4 @@
-/* Kumark 2.3 · Office and Modern looks */
+/* Kumark · web app */
 'use strict';
 
 /* ============================================================ icons */
@@ -69,7 +69,7 @@ const sheetsOf = s => {
 const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
 const busy = st => st === 'queued' || st === 'grading';
 const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Printed', 'ok'], failed: ['Failed', 'red'] };
-const stateHtml = st => { const [t, c] = STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
+const stateHtml = (st, reviewed) => { const [t, c] = st !== 'approved' && reviewed && !busy(st) ? ['Reviewed', 'ind'] : STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
 const KSTATE = { uploading: ['Not started', ''], reading: ['Reading', 'live'], sorting: ['Sorting', 'live'], sort: ['Sort out', 'red'], blocked: ['Rescan needed', 'red'], review: ['To review', 'red'], ready: ['Ready to print', 'ok'], printed: ['Printed', 'ok'], failed: ['Failed', 'red'] };
 const kstateHtml = st => { const [t, c] = KSTATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
 const kbusy = st => st === 'reading' || st === 'sorting';
@@ -237,11 +237,11 @@ function drawSide(active) {
   if (!side) return;
   const o = S.ov || {};
   const recent = [...S.students].sort((a, b) => (b.last_at || b.created_at || 0) - (a.last_at || a.created_at || 0)).slice(0, 6);
-  const nav = [['today', 'Today', 'home', '#/'], ['stacks', 'Stacks', 'stack', '#/stacks'], ['worksheets', 'Worksheets', 'sheets', '#/worksheets'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
+  const nav = [['today', 'Today', 'home', '#/'], ['stacks', 'Stacks', 'stack', '#/stacks'], ['review', 'Review', 'review', '#/review'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
   const html = `
     <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
     <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan stack</button>
-    <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'stacks' && o.stacks_to_review ? `<span class="badge">${o.stacks_to_review > 99 ? '99+' : o.stacks_to_review}</span>` : ''}</a>`).join('')}</nav>
+    <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}${k === 'stacks' && o.stacks_to_review ? `<span class="badge">${o.stacks_to_review > 99 ? '99+' : o.stacks_to_review}</span>` : ''}</a>`).join('')}</nav>
     <div class="slab"><span>Students</span><a href="#/students">All</a></div>
     <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? 'Next ' + esc(nextOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
     <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
@@ -266,9 +266,10 @@ const ROUTES = [
   [/^#?\/?$/, () => pToday(), 'today'],
   [/^#\/stacks$/, () => pStacks(), 'stacks'],
   [/^#\/stacks\/(\d+)$/, m => pStack(+m[1]), 'stacks'],
-  [/^#\/worksheets$/, () => pWorksheets(), 'worksheets'],
-  [/^#\/w\/(\d+)$/, m => pWorksheet(+m[1]), 'worksheets'],
-  [/^#\/review$/, () => { location.replace('#/stacks'); }, 'stacks'],
+  [/^#\/review$/, () => pReview(), 'review'],
+  [/^#\/review\/(\d+)$/, m => pWorksheet(+m[1]), 'review'],
+  [/^#\/w\/(\d+)$/, m => { location.replace('#/review/' + m[1]); }, 'review'],
+  [/^#\/worksheets$/, () => { location.replace('#/review'); }, 'review'],
   [/^#\/students$/, () => pStudents(), 'students'],
   [/^#\/students\/(\d+)$/, m => pStudent(+m[1]), 'students'],
   [/^#\/insights$/, () => pInsights(), 'insights'],
@@ -320,20 +321,20 @@ function drawToday() {
     ks.innerHTML = `<div class="lh"><h2>Recent stacks</h2><a href="#/stacks">All stacks</a></div>` + (list.length ? KHEAD + list.map(krow).join('')
       : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan stack</button></div>`);
   }
-  const wk = o.worksheets_week || 0, tr = o.stacks_to_review || 0;
+  const wk = o.worksheets_week || 0, tr = o.to_review || 0;
   const st = $('stats');
   if (st) st.innerHTML = `
     <div class="st"><small>Marked this week</small><b>${wk}</b></div>
     <div class="st"><small>Average score</small><b>${o.avg_score == null ? '–' : Math.round(o.avg_score)}<sub>${o.avg_score == null ? '' : '%'}</sub></b></div>
     <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b></div>
-    <a class="st" href="#/stacks"><small>Stacks to review</small><b class="${tr ? 'red' : ''}">${tr}</b></a>`;
+    <a class="st" href="#/review"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b></a>`;
 }
 function wrow(s, byDate = false) {
   const lead = byDate
     ? `<span class="nm"><span class="av">${ic(s.stack_id ? 'stack' : 'sheets', 15)}</span><span>${esc(new Date(s.created_at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span></span>`
     : `<span class="nm"><span class="av">${esc(ini(s.student_name))}</span><span>${esc(s.student_name)}</span></span>`;
-  return `<div class="wr" data-href="#/w/${s.id}" role="link" tabindex="0">${lead}
-    <span class="mu">${esc(sheetsOf(s) || (s.page_count ? s.page_count + ' pages' : ''))}${s.minutes ? ' · ' + num1(s.minutes) + ' min' : ''}</span>${stateHtml(s.status)}${busy(s.status) || s.status === 'failed' ? '<span class="sc mu">—</span>' : scoreHtml(s)}</div>`;
+  return `<div class="wr" data-href="#/review/${s.id}" role="link" tabindex="0">${lead}
+    <span class="mu">${esc(sheetsOf(s) || (s.page_count ? s.page_count + ' pages' : ''))}${s.minutes ? ' · ' + num1(s.minutes) + ' min' : ''}</span>${stateHtml(s.status, s.reviewed_at)}${busy(s.status) || s.status === 'failed' ? '<span class="sc mu">—</span>' : scoreHtml(s)}</div>`;
 }
 const KHEAD = `<div class="wr whead krow" aria-hidden="true"><span>Stack</span><span>Students</span><span>Status</span><span>Packages</span></div>`;
 function krow(k) {
@@ -355,38 +356,29 @@ function pollToday() {
 }
 
 /* ============================================================ WORKSHEETS */
-async function pWorksheets() {
-  document.title = 'Worksheets · Kumark';
-  render(crumbs([['Worksheets']]) + `<div class="phead"><div class="t"><h1>Worksheets</h1></div>
-    <div class="r"><div class="search-pill" style="cursor:text">${ic('search', 18)}<input id="wq" placeholder="Search by student, level or sheet" style="border:0;background:none;outline:none;flex:1;min-width:0;height:100%" aria-label="Search worksheets"></div></div></div>
-    <div class="card" id="wlist"><div class="empty">Loading…</div></div>`);
-  const draw = async () => {
-    const q = $('wq') ? $('wq').value.trim() : '';
-    try {
-      const r = await api('/api/submissions?q=' + encodeURIComponent(q));
-      if (!$('wlist')) return;
-      $('wlist').innerHTML = r.submissions.length ? WHEAD + `<div class="stagger">${r.submissions.map(x => wrow(x)).join('')}</div>` : `<div class="empty"><span class="seal">K</span><b>${q ? 'Nothing matches' : 'No worksheets yet'}</b>${q ? 'Try a name, level or sheet number.' : ''}</div>`;
-      stagger($('wlist'));
-      if (r.submissions.some(s => busy(s.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/worksheets') draw(); }, 3000); }
-    } catch (e) { fail(e); }
-  };
-  $('wq').addEventListener('input', debounce(draw, 220));
-  draw();
+async function pReview() {
+  render(`<div class="phead"><div class="t"><h1>Review</h1></div></div><div class="card grading"><div class="sun"><span>${ic('review', 26)}</span></div></div>`);
+  let r;
+  try { r = await api('/api/review/order'); } catch (e) { fail(e); return; }
+  if (location.hash !== '#/review') return;
+  if (r.items.length) { location.replace('#/review/' + r.items[0].id); return; }
+  render(`<div class="phead"><div class="t"><h1>Review</h1></div></div>
+    <div class="card empty big"><span class="seal">${ic('check', 22, 2.6)}</span><b>All caught up</b><a class="btn s" href="#/stacks" style="margin-top:14px">${ic('stack', 18)}Stacks</a></div>`);
 }
-
-/* ============================================================ WORKSHEET */
 async function pWorksheet(id) {
   S.ws = null; S.pi = 0; S.sel = null; S.open = new Set();
   render(`<div class="phead"><div class="t"><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div></div>`);
   let s;
   try { s = await api('/api/submissions/' + id); } catch (e) {
     if (e instanceof SignedOut) return;
-    render(`<div class="card empty"><span class="seal">K</span><b>Worksheet not found</b><a class="link" href="#/worksheets">Back to worksheets</a></div>`);
+    render(`<div class="card empty"><span class="seal">K</span><b>Workbook not found</b><a class="link" href="#/review">Review</a></div>`);
     return;
   }
-  if (location.hash !== '#/w/' + id) return;
+  if (location.hash !== '#/review/' + id) return;
   S.ws = s;
   S.wsOpened = Date.now();
+  try { S.rq = (await api('/api/review/order')).items; } catch (e) { S.rq = []; }
+  if (location.hash !== '#/review/' + id) return;
   const firstWrong = s.pages.findIndex(p => p.questions.some(q => q.mark < 1));
   S.pi = firstWrong >= 0 ? firstWrong : 0;
   drawWorksheet();
@@ -395,10 +387,10 @@ async function pWorksheet(id) {
 function pollWs(id) {
   clearTimer();
   S.timer = setTimeout(async () => {
-    if (location.hash !== '#/w/' + id) return;
+    if (location.hash !== '#/review/' + id) return;
     let s;
     try { s = await api('/api/submissions/' + id); } catch (e) { fail(e); return; }
-    if (location.hash !== '#/w/' + id) return;
+    if (location.hash !== '#/review/' + id) return;
     const was = S.ws.status;
     S.ws = s;
     if (busy(s.status)) { drawGradingProgress(); pollWs(id); }
@@ -417,14 +409,24 @@ function wsHeader(s) {
   const range = (s.sheet_count || 1) === 1 && t0 && t1 ? ` · ${esc(t0.time_start)}–${esc(t1.time_end)}` : '';
   const minutes = s.minutes != null ? `<span class="mc">Worked <b>${num1(s.minutes)} min</b>${range}</span>` : '';
   const done = !busy(s.status) && s.status !== 'failed';
-  const trail = s.stack_id ? [['Stacks', '#/stacks'], [stackName({ created_at: s.stack_created_at }), `#/stacks/${s.stack_id}`]] : [['Worksheets', '#/worksheets']];
+  const home = reviewSpot(s) || !s.stack_id ? ['Review', '#/review'] : ['Stacks', '#/stacks'];
+  const trail = s.stack_id ? [home, [stackName({ created_at: s.stack_created_at }), `#/stacks/${s.stack_id}`]] : [home];
   return crumbs([...trail, [s.student_name + (sheetsOf(s) ? ' · ' + sheetsOf(s) : '')]]) + `<div class="phead">
     <div class="t"><h1 class="sm">${esc(s.student_name)}</h1>
       <div class="meta" id="metachips">${metaChips(s, minutes, done)}</div></div>
     <div class="r" id="wsacts">${wsActions(s)}</div></div>`;
 }
+function reviewSpot(s) {
+  const q = S.rq || [], i = q.findIndex(x => x.id === s.id);
+  if (i < 0) return null;
+  const next = q[i + 1] || null, left = q.filter(x => x.stack_id === s.stack_id).length;
+  const label = !next || next.stack_id !== s.stack_id ? (s.stack_id ? 'Finish stack' : 'Done') : next.student_id === s.student_id ? 'Next workbook' : 'Next student';
+  return { next, left, label };
+}
 function metaChips(s, minutes, done) {
+  const spot = reviewSpot(s);
   return [
+    spot ? `<span class="mc"><b>${spot.left}</b> to review${s.stack_id ? ' in this stack' : ''}</span>` : '',
     s.level && s.first_sheet ? `<span class="mc"><b>${esc(sheetsOf(s))}</b></span>` : (done ? '<span class="mc miss" data-act="details">Level and sheet?</span>' : ''),
     minutes || (done ? '<span class="mc miss" data-act="details">Minutes?</span>' : ''),
     tagsHtml((s.tags || []).filter(t => FLAG.has(t) || String(t).startsWith('missing:')), 'mc'),
@@ -434,9 +436,11 @@ function wsActions(s) {
   const more = `<button class="icb" data-act="wsmenu" aria-label="More">${ic('more', 20)}</button>`;
   if (busy(s.status)) return more;
   if (s.status === 'failed') return more;
-  if (s.stack_id) return `<a class="btn s" href="#/stacks/${s.stack_id}">${ic('back', 18)}Back to stack</a>${more}`;
-  if (s.status === 'approved') return `<button class="btn s" data-act="printWs">${ic('print', 18)}Print again</button><span class="mc approved-chip">${ic('check', 16, 2.6)}Printed</span>${more}`;
-  return `<button class="btn p" data-act="printWs">${ic('print', 18)}Print marking</button>${more}`;
+  const spot = reviewSpot(s);
+  if (spot) return `<button class="btn p" data-act="nextWb">${esc(spot.label)}${ic('next', 18, 2.4)}</button>${more}`;
+  if (s.status === 'approved') return `<span class="mc approved-chip">${ic('check', 16, 2.6)}Printed</span>${s.stack_id ? '' : `<button class="btn s" data-act="printWs">${ic('print', 18)}Print again</button>`}${more}`;
+  if (s.reviewed_at) return `<span class="mc approved-chip">${ic('check', 16, 2.6)}Reviewed</span>${s.stack_id ? `<a class="btn s" href="#/stacks/${s.stack_id}">${ic('stack', 18)}Open stack</a>` : `<button class="btn p" data-act="printWs">${ic('print', 18)}Print marking</button>`}${more}`;
+  return more;
 }
 
 function drawWorksheet() {
@@ -640,33 +644,15 @@ function refreshMeta() {
 
 /* ============================================================ REVIEW */
 const FLAG = new Set(['corrected', 'part_set', 'missing', 'name_later', 'no_name', 'same_name', 'reordered', 'gap', 'name_unclear', 'merged']);
-function cropHtml(item) {
-  const b = item.box && item.box.length === 4 ? item.box : null;
-  if (!b) return '';
-  const W = item.width || 1275, H = item.height || 1650;
-  const nb = item.number_box && item.number_box.length === 4 ? item.number_box : null;
-  const pad = 30, x0 = Math.max(0, (nb ? Math.min(nb[1], b[1]) : b[1] - 200) - pad), x1 = Math.min(1000, b[3] + pad), y0 = Math.max(0, Math.min(b[0], nb ? nb[0] : b[0]) - pad), y1 = Math.min(1000, Math.max(b[2], nb ? nb[2] : b[2]) + pad);
-  const rw = (x1 - x0) / 1000, rh = (y1 - y0) / 1000;
-  return `<div class="crop ${item.upside_down ? 'flip' : ''}" style="position:relative;overflow:hidden;border-radius:12px;background:#fff;aspect-ratio:${(rw * W / (rh * H)).toFixed(3)}"><img src="/api/pages/${item.page_id}/image.png?w=1000" alt="" style="position:absolute;width:${100 / rw}%;left:${-x0 / 10 / rw}%;top:${-y0 / 10 / rh}%;max-width:none"></div>`;
-}
 function stackPackages(k) {
   return `<div class="card" id="kpk"><div class="lh"><h2>Packages</h2></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : 'Settle the Sort out list to make packages.'}</div>`}</div>`;
-}
-async function drawUnsure(k) {
-  if (k.status === 'printed' || !(k.packages || []).length) return;
-  let r;
-  try { r = await api(`/api/review?stack=${k.id}`); } catch (e) { return; }
-  const el = $('kunsure');
-  if (!el || !S.stack || S.stack.id !== k.id || !r.items.length) return;
-  const n = r.items.length, more = n > 8;
-  el.innerHTML = `<div class="card"><div class="lh"><h2>Answers to check</h2><span class="mu">${n}</span></div><div class="sgrid ugrid ${more ? 'short' : ''}" id="unsure">${r.items.map(unsureCard).join('')}</div>${more ? `<button class="btn g sm showall" data-act="showAllUnsure">Show all ${n}</button>` : ''}</div>`;
 }
 function unsureCard(it) {
   return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px" data-uq="${it.id}">
     ${cropHtml(it)}
     <div style="display:flex;align-items:center;gap:10px"><div style="min-width:0;flex:1"><b style="display:block">${esc(first(it.student_name))} · Q${esc(it.number)}</b><small class="mu">${esc(it.sheet_label || 'Page ' + it.page_no)} · answer ${esc(it.correct_answer)}</small></div>
       <span class="marks">${[1, 0.5, 0].map(v => `<button class="${it.mark === v ? 'on' + (v === 1 ? ' ok' : '') : ''}" data-act="umark" data-v="${v}" aria-label="${v === 1 ? 'Correct' : v ? 'Half' : 'Wrong'}">${ic(MARK_IC[v], 15, 2.6)}</button>`).join('')}</span></div>
-    <a class="link" href="#/w/${it.submission_id}">Open worksheet</a></div>`;
+    <a class="link" href="#/review/${it.submission_id}">Open worksheet</a></div>`;
 }
 
 /* ============================================================ STACKS */
@@ -733,7 +719,8 @@ function stackHeader(k) {
 function stackActions(k) {
   const more = `<button class="icb" data-act="kmenu" aria-label="More">${ic('more', 20)}</button>`;
   if (kbusy(k.status) || k.status === 'uploading') return more;
-  if (k.scan || k.status === 'printed') return more;
+  if (k.scan || k.status === 'printed' || k.status === 'sort' || kbusy(k.status)) return more;
+  if (k.counts && k.counts.to_review) return `<button class="btn p" data-act="reviewStack">${ic('review', 18)}Review stack</button>${more}`;
   return `<button class="btn ${k.can_print ? 'p' : 's'}" data-act="printMarking" ${k.can_print ? '' : `title="${esc(k.print_reason)}"`}>${ic('print', 18)}Print marking</button>${more}`;
 }
 function drawStack() {
@@ -753,10 +740,8 @@ function drawStack() {
   render(stackHeader(k)
     + (k.problem ? `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(k.problem.message)}</div><button class="btn p sm" data-act="rescan" data-part="${k.problem.part}">Scan part ${k.problem.part} again</button></div>` : '')
     + (items.filter(i => i.kind !== 'count').length ? `<div class="card sortout"><div class="lh"><h2>Sort out</h2></div>${items.filter(i => i.kind !== 'count').map(sortItem).join('')}</div>` : '')
-    + `<div id="kunsure"></div>`
     + stackPackages(k)
     + (k.sheets.length ? `<div class="card"><div class="lh"><h2>Sheets</h2></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : ''));
-  drawUnsure(k);
 }
 function drawStackProgress() {
   const k = S.stack, g = $('grading');
@@ -776,8 +761,8 @@ function drawStackProgress() {
 }
 const PHEAD = `<div class="wr whead prow" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
 function prow(p) {
-  return `<div class="wr prow" data-href="#/w/${p.id}" role="link" tabindex="0"><span class="nm"><span class="av pc${p.color ?? ''}">${esc(ini(p.student_name))}</span><span>${esc(p.student_name)}</span></span>
-    <span class="mu">${esc(sheetsOf(p))}${p.pending_review ? ` · <span class="flag">${p.pending_review} unsure</span>` : ''}<span class="tags">${tagsHtml(p.tags)}</span></span>${stateHtml(p.status)}${scoreHtml(p)}</div>`;
+  return `<div class="wr prow" data-href="#/review/${p.id}" role="link" tabindex="0"><span class="nm"><span class="av pc${p.color ?? ''}">${esc(ini(p.student_name))}</span><span>${esc(p.student_name)}</span></span>
+    <span class="mu">${esc(sheetsOf(p))}${p.pending_review ? ` · <span class="flag">${p.pending_review} unsure</span>` : ''}<span class="tags">${tagsHtml(p.tags)}</span></span>${stateHtml(p.status, p.reviewed_at)}${scoreHtml(p)}</div>`;
 }
 function sortItem(it) {
   const k = S.stack;
@@ -823,7 +808,7 @@ function sheetMenu(anchor, idx) {
   if (r && k.runs.indexOf(r) > 0) items.push({ icon: 'join', label: 'Join this pile to the one before', fn: () => stackAct('join', { run_id: r.id }, 'Piles joined') });
   if (r) items.push({ icon: 'person', label: r.student_name ? 'Give this pile to someone else…' : 'Say whose pile this is…', fn: () => pickStudent(r.id) });
   const sh = k.sheets.find(x => x.idx === idx);
-  if (sh && sh.package_id) items.push({ icon: 'open', label: 'Open its package', fn: () => { location.hash = '#/w/' + sh.package_id; } });
+  if (sh && sh.package_id) items.push({ icon: 'open', label: 'Open its package', fn: () => { location.hash = '#/review/' + sh.package_id; } });
   if (!items.length) items.push({ icon: 'alert', label: 'This sheet isn’t a worksheet', fn: () => {} });
   openMenu(anchor, items);
 }
@@ -1410,7 +1395,7 @@ function upload(file, st) {
     closeDialog();
     loadMeta().then(() => drawSide('worksheets'));
     loadStudents();
-    location.hash = '#/w/' + d.id;
+    location.hash = '#/review/' + d.id;
     snack('Marking started');
   };
   xhr.onerror = () => { S.upl = null; st.upl = false; snack('Kumark isn’t running. Start it with run.bat.', true); closeDialog(); };
@@ -1592,7 +1577,7 @@ async function openPalette() {
     const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
     const cmds = [{ label: 'Scan stack', href: null, act: () => scanStack(), icon: 'plus' }, { label: 'Upload PDFs', href: null, act: () => newStack(), icon: 'up' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
     st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'Student'}</small></div>` })),
-      ...ws.map(s => ({ href: '#/w/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
+      ...ws.map(s => ({ href: '#/review/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
       ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.icon || 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
     st.i = Math.min(st.i, Math.max(0, st.items.length - 1));
     let n = 0;
@@ -1635,6 +1620,10 @@ document.addEventListener('click', async e => {
       case 'kretry': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/retry`); drawStack(); pollStack(S.stack.id); })(); return;
       case 'kdelete': confirmDialog('Delete this stack?', 'Its scans are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${S.stack.id}/delete`); location.hash = '#/stacks'; snack('Deleted'); }); return;
       case 'rescan': newStack({ stackId: S.stack.id, part: +a.dataset.part }); return;
+      case 'reviewStack': withBusy(a, async () => {
+        const r = await api(`/api/review/order?stack=${S.stack.id}`);
+        if (r.items.length) location.hash = '#/review/' + r.items[0].id;
+      })(); return;
       case 'printMarking': {
         const k = S.stack;
         if (!k.can_print) { snack(k.print_reason, true); return; }
@@ -1674,6 +1663,14 @@ document.addEventListener('click', async e => {
       case 'details': detailsDialog(); return;
       case 'corr': window.open(`/api/submissions/${S.ws.id}/corrections.pdf`, '_blank', 'noopener'); return;
       case 'printWs': printWs(a); return;
+      case 'nextWb': withBusy(a, async () => {
+        const s = S.ws;
+        const r = await post(`/api/submissions/${s.id}/reviewed`, {});
+        loadMeta().then(() => drawSide(navFor()));
+        if (r.stack_done) { S.stack = r.stack; location.hash = '#/stacks/' + s.stack_id; snack('Stack reviewed. Print marking is ready.'); return; }
+        if (r.next) { location.hash = '#/review/' + r.next.id; return; }
+        location.hash = '#/review';
+      })(); return;
       case 'retry': withBusy(a, async () => { S.ws = await post(`/api/submissions/${S.ws.id}/retry`); drawWorksheet(); pollWs(S.ws.id); })(); return;
       case 'page': {
         const i = +a.dataset.i;
@@ -1693,24 +1690,6 @@ document.addEventListener('click', async e => {
       }
       case 'qtoggle': if (e.target.closest('.marks')) return; selectQ(+a.closest('.q').dataset.q, { toggle: true, scroll: false }); return;
       case 'mark': { e.stopPropagation(); const qid = +a.closest('.q').dataset.q; S.sel = qid; setMark(qid, +a.dataset.v); return; }
-      case 'showAllUnsure': $('unsure').classList.remove('short'); a.remove(); return;
-      case 'umark': {
-        const card = a.closest('[data-uq]'), qid = +card.dataset.uq, v = +a.dataset.v;
-        try {
-          await post('/api/questions/' + qid, { mark: v });
-          card.style.transition = 'opacity .25s, transform .25s'; card.style.opacity = '0'; card.style.transform = 'scale(.96)';
-          setTimeout(async () => {
-            card.remove();
-            const left = $('unsure') ? $('unsure').children.length : 0;
-            if (!left && $('kunsure')) $('kunsure').innerHTML = '';
-            else if ($('kunsure')) $('kunsure').querySelector('.lh .mu').textContent = left;
-            if (S.stack && location.hash === '#/stacks/' + S.stack.id) {
-              try { S.stack = await api('/api/stacks/' + S.stack.id); const pk = $('kpk'); if (pk) { const t = document.createElement('div'); t.innerHTML = stackPackages(S.stack); pk.replaceWith(t.firstElementChild); } } catch (e2) { /* counts only */ }
-            }
-          }, 260);
-        } catch (er) { fail(er); }
-        return;
-      }
       case 'toggle': {
         const k = a.dataset.k, on = !a.classList.contains('on');
         a.classList.toggle('on', on); a.setAttribute('aria-checked', on);

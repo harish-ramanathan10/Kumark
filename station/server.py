@@ -304,6 +304,25 @@ def api_sub_delete(req, sid):
     return {"ok": True}
 
 
+@route("GET", "/api/review/order")
+def api_review_order(req):
+    sid = req.query.get("stack")
+    return {"items": submissions.review_order(_int(sid, "stack") if sid else None)}
+
+
+@route("POST", "/api/submissions/{sid}/reviewed")
+def api_submission_reviewed(req, sid):
+    """Next workbook: this one is reviewed; here's what comes next."""
+    sub = submissions.mark_reviewed(int(sid))
+    order = submissions.review_order()
+    nxt = order[0] if order else None
+    same = [o for o in order if sub.get("stack_id") and o["stack_id"] == sub["stack_id"]]
+    if same:
+        nxt = same[0]  # finish this stack before moving on
+    done = bool(sub.get("stack_id")) and not same
+    return {"submission": sub, "next": nxt, "stack_done": done, "stack": stacks.get(sub["stack_id"]) if done else None}
+
+
 @route("POST", "/api/submissions/{sid}/print-marking")
 def api_submission_print_marking(req, sid):
     """Approve one uploaded worksheet and print its marking."""

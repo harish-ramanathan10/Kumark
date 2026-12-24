@@ -105,7 +105,7 @@ def get(sid: int) -> dict:
 
 def list_all(student_id: int | None = None, query: str = "", limit: int = 300) -> list[dict]:
     sql = """SELECT s.id, s.student_id, s.level, s.first_sheet, s.sheet_count, s.filename, s.page_count, s.status, s.progress, s.grades,
-                    s.kind, s.stack_id, s.tags, s.stack_pos,
+                    s.kind, s.stack_id, s.tags, s.stack_pos, s.reviewed_at,
                     s.score, s.max_score, s.minutes, s.created_at, s.graded_at, s.approved_at, st.name student_name,
                     (SELECT COUNT(*) FROM question q WHERE q.submission_id=s.id AND q.needs_review=1 AND q.reviewed_at IS NULL) pending_review
              FROM submission s JOIN student st ON st.id=s.student_id WHERE 1=1"""
@@ -511,12 +511,51 @@ def _stack_status(sid: int) -> None:
         stacks.update_status(sub["stack_id"])
 
 
+def mark_reviewed(sid: int) -> dict:
+    """The instructor has been through this workbook: its unsure answers stand as they are now."""
+    sub = _editable(sid)
+    if sub["status"] not in ("needs_review", "graded") or sub.get("reviewed_at"):
+        raise SubmissionError("This workbook isn't waiting for review")
+    now = time.time()
+    db.run("UPDATE question SET reviewed_at=? WHERE submission_id=? AND needs_review=1 AND reviewed_at IS NULL", (now, sid))
+    db.update("submission", sid, {"status": "graded", "reviewed_at": now})
+    _stack_status(sid)
+    return get(sid)
+
+
+def review_order(stack_id: int | None = None) -> list[dict]:
+    """Workbooks waiting for review, in the order they're fed: oldest stack first, then each
+    student in stack order with their workbooks one after another. Stacks still being read or
+    sorted out wait until they're ready."""
+    rows = db.q("""SELECT s.id, s.stack_id, s.student_id, s.stack_pos, s.level, s.first_sheet, s.sheet_count, s.created_at,
+                          st.name student_name, k.created_at stack_created
+                   FROM submission s JOIN student st ON st.id=s.student_id LEFT JOIN stack k ON k.id=s.stack_id
+                   WHERE s.status IN ('needs_review','graded') AND s.reviewed_at IS NULL
+                     AND (s.stack_id IS NULL OR k.status IN ('review','ready','printed'))"""
+                + (" AND s.stack_id=?" if stack_id else ""), (stack_id,) if stack_id else ())
+    first = {}
+    for r in rows:
+        key = (r["stack_id"], r["student_id"])
+        first[key] = min(first.get(key, 10 ** 9), r["stack_pos"] or 0)
+    rows.sort(key=lambda r: (r["stack_id"] is None, r["stack_created"] or r["created_at"], r["stack_id"] or 0,
+                             first[(r["stack_id"], r["student_id"])], r["stack_pos"] or 0, r["id"]))
+    return [{"id": r["id"], "stack_id": r["stack_id"], "student_id": r["student_id"], "student_name": r["student_name"],
+             "label": label_of(r)} for r in rows]
+
+
+def label_of(r: dict) -> str:
+    if not r.get("level") or not r.get("first_sheet"):
+        return ""
+    last = r["first_sheet"] + max(1, r.get("sheet_count") or 1) - 1
+    return f"{r['level']} {r['first_sheet']}" + (f"–{last}" if last != r["first_sheet"] else "")
+
+
 def reopen(sid: int) -> dict:
     sub = _editable(sid)
     if sub["status"] != "approved":
         return get(sid)
     pending = db.one("SELECT COUNT(*) n FROM question WHERE submission_id=? AND needs_review=1 AND reviewed_at IS NULL", (sid,))["n"]
-    db.update("submission", sid, {"status": "needs_review" if pending else "graded", "approved_at": None})
+    db.update("submission", sid, {"status": "needs_review" if pending else "graded", "approved_at": None, "reviewed_at": None})
     _stack_status(sid)
     return get(sid)
 

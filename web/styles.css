@@ -226,7 +226,7 @@ textarea.inp { height: auto; min-height: 92px; padding: 12px 14px; resize: verti
 .pseg button.on { background: #fff; color: var(--ink); }
 .tgroup:not(.on) .pseg { background: rgba(0,0,0,.04); }
 .gpills { justify-self: end; display: inline-flex; gap: 4px; flex-wrap: nowrap; }
-.gp { font: 900 13px var(--head); color: #fff; background: var(--ind); min-width: 28px; text-align: center; padding: 3px 8px; border-radius: 8px; white-space: nowrap; }
+.gp { font: 800 12px/1 var(--head); color: #fff; background: var(--ind); width: 28px; height: 28px; display: inline-grid; place-items: center; border-radius: 50%; flex: none; letter-spacing: -.02em; }
 .gp.top { background: var(--ok); } .gp.low { background: var(--red); } .gp.more { background: var(--card2); color: var(--tx2); }
 .rv .gpills { margin-left: auto; }
 .sgrades { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
@@ -681,7 +681,7 @@ html[data-theme=office] {
 [data-theme=office] .btn.s, [data-theme=office] .card .btn.s { background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
 [data-theme=office] .btn.s:hover:not(:disabled), [data-theme=office] .card .btn.s:hover:not(:disabled) { background: var(--brand-tt); box-shadow: inset 0 0 0 1px var(--sky); }
 [data-theme=office] .btn.p .seal { color: var(--ink); }
-[data-theme=office] .icb { border-radius: 10px; }
+[data-theme=office] .icb { width: 42px; height: 42px; border-radius: 10px; }
 [data-theme=office] .search-pill { height: 42px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
 [data-theme=office] .inp { border-radius: 10px; height: 44px; border-width: 1px; }
 [data-theme=office] .inp:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--sky-l); }
@@ -699,7 +699,7 @@ html[data-theme=office] {
 [data-theme=office] .wr:not(.whead):hover { background: var(--brand-tt); }
 [data-theme=office] .wr .av, [data-theme=office] .rv .av, [data-theme=office] .scard .av, [data-theme=office] .sopt .av, [data-theme=office] .pi .av { background: var(--brand-t); color: var(--brand-d); border-radius: 50%; }
 [data-theme=office] .whead { letter-spacing: .3px; font-size: 11.5px; }
-[data-theme=office] .gp, [data-theme=office] .tgrade { background: var(--ink); border-radius: 8px; font-family: var(--head); }
+[data-theme=office] .gp, [data-theme=office] .tgrade { background: var(--ink); border-radius: 50%; font-family: var(--head); }
 [data-theme=office] .gp.top, [data-theme=office] .tgrade.top { background: var(--ok); }
 [data-theme=office] .gp.low, [data-theme=office] .tgrade.low { background: var(--red); }
 [data-theme=office] .lvl { background: var(--ink); border-radius: 7px; }
@@ -827,5 +827,17 @@ html[data-theme=office] {
 @keyframes scanPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(.88); } }
 @keyframes scanFlip { 0%, 60% { transform: rotate(0); } 100% { transform: rotate(180deg); } }
 @media (max-width: 560px) { .scanbox { flex-direction: column; align-items: flex-start; padding: 22px; } }
-.ugrid.short > :nth-child(n+9) { display: none; }
-.showall { display: block; margin: 4px auto 14px; }
+/* chips in a row line up: status chips are pills like the rest */
+.meta .state { height: 30px; padding: 0 11px; border-radius: 9px; background: var(--card); font-size: 13px; }
+.meta .state.ok { background: var(--ok-t); }
+.meta .state.red { background: var(--red-t); }
+.meta .state.ind { background: var(--ind-t); color: var(--ind); }
+.meta .state.live { background: var(--brand-t); color: var(--ink); }
+.phead .r { align-items: center; }
+.phead .r .mc { height: 42px; border-radius: 10px; padding: 0 14px; font-weight: 600; }
+.approved-chip { color: var(--ok) !important; background: var(--ok-t) !important; }
+.approved-chip svg { flex: none; }
+.state.ind i { background: var(--ind); } .state.ind { color: var(--ind); }
+.gp.more { color: var(--tx2); font-size: 11px; }
+.empty.big { padding: 56px 20px; }
+.empty .seal svg { display: block; }

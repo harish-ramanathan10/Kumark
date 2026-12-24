@@ -34,6 +34,22 @@ def wait(http, sid, timeout=120):
     raise AssertionError("stack timed out")
 
 
+def review_all(http, sid):
+    """Next workbook until the stack is done; checks the order on the way."""
+    order = http(f"/api/review/order?stack={sid}")["items"]
+    seen = []
+    cur = order[0]["id"] if order else None
+    while cur:
+        r = http(f"/api/submissions/{cur}/reviewed", {})
+        seen.append(r["submission"]["student_id"])
+        cur = r["next"]["id"] if r["next"] and r["next"]["stack_id"] == sid else None
+        if r["stack_done"]:
+            assert r["stack"]["status"] == "ready" and cur is None
+    # a student's workbooks come one after another
+    assert all(seen.index(x) == i or seen[i - 1] == x for i, x in enumerate(seen))
+    return seen
+
+
 def upload(http, files, part=1, sid=None):
     if sid is None:
         sid = http("/api/stacks", {})["id"]
@@ -76,8 +92,12 @@ def test_stack_from_scan_to_print(http, mode, monkeypatch):
     assert [p["sheet_label"] for p in w["pages"]] == ["C 66 a", "C 66 b", "C 67 a", "C 67 b"]
     assert all(m["rot"] == 180 for p in w["pages"] if p["upside_down"] for m in p["marks"]) and any(p["upside_down"] for p in w["pages"])
     assert w["summary"].get("headline")
-    # Print marking approves the whole stack and gives one double-sided file in stack order
-    assert s["can_print"]
+    # review feeds one workbook at a time, a student's workbooks together, then Print marking opens
+    assert not s["can_print"] and s["print_reason"] == "Review every workbook first."
+    http(f"/api/stacks/{sid}/print-marking", {"top": "first", "face": "down"}, expect=400)
+    review_all(http, sid)
+    s = http(f"/api/stacks/{sid}")
+    assert s["status"] == "ready" and s["can_print"]
     r = http(f"/api/stacks/{sid}/print-marking", {"top": "first", "face": "down"})
     assert len(r["files"]) == 1 and r["sheets"] == 8 and r["stack"]["status"] == "printed"
     assert all(p["status"] == "approved" for p in r["stack"]["packages"])
@@ -369,6 +389,7 @@ def test_scan_stack_then_print_marking(http, mode, monkeypatch):
             st = http(f"/api/stacks/{st['id']}/decide", {"sheet": it["sheet"], "kind": it["kind"], "choice": it["choices"][-1][0]})
     st = http(f"/api/stacks/{st['id']}")
     assert not any(i.get("blocking") for i in st["items"]), st["items"]
+    review_all(http, st["id"])
     r = http(f"/api/stacks/{st['id']}/print-marking", {"top": "first", "face": "down"})
     assert r["printed"] is True and r["stack"]["status"] == "printed"
     assert all(p["status"] == "approved" for p in r["stack"]["packages"])
@@ -381,6 +402,7 @@ def test_print_marking_waits_for_sort_out(http):
     sid = upload(http, samples.stack_pdfs(PILES, "one_side", second_reversed=True, seed=3))
     http(f"/api/stacks/{sid}/start", {})
     s = wait(http, sid)
+    review_all(http, sid)
     r = http(f"/api/stacks/{sid}/print-marking", {"top": "first", "face": "down"})
     assert r["printed"] is False and r["files"] and r["stack"]["status"] == "printed"  # no printer: a print file to open
     assert all(p["status"] == "approved" for p in r["stack"]["packages"])
@@ -405,3 +427,29 @@ def test_answers_to_check_belong_to_their_stack(http):
     mine = http(f"/api/review?stack={sid}")["items"]
     assert mine and all(i["stack_id"] == sid for i in mine) and len(mine) == len([i for i in every if i["stack_id"] == sid])
     assert http(f"/api/review?stack={sid + 99}")["items"] == []
+
+
+def test_review_feeds_every_stack_in_order(http, monkeypatch):
+    monkeypatch.setenv("KUMARK_DEMO_SCAN_DELAY", "0")
+    monkeypatch.setenv("KUMARK_DEMO_FLIP", "0")
+    signin(http)
+    students(http)
+    neat = {k: 0 for k in ("shuffle", "turned", "upside", "blank", "missing", "repeat", "no_name", "name_later", "name_forms", "misspell", "own_name")}
+    a = wait(http, http("/api/test-stack", {"options": {**neat, "count": 3, "sheets_min": 2, "sheets_max": 4, "seed": 1}, "action": "create"})["id"])
+    b = wait(http, http("/api/test-stack", {"options": {**neat, "count": 3, "sheets_min": 2, "sheets_max": 4, "seed": 2}, "action": "create"})["id"])
+    order = http("/api/review/order")["items"]
+    stacks_seen = [o["stack_id"] for o in order]
+    assert stacks_seen == sorted(stacks_seen) and set(stacks_seen) == {a["id"], b["id"]}  # the older stack first, never mixed
+    assert http("/api/overview")["to_review"] == len(order)
+    # Next workbook goes through stack A, then says it's done; stack B is untouched
+    seen = review_all(http, a["id"])
+    assert len(seen) == len(a["packages"])
+    assert http(f"/api/stacks/{a['id']}")["can_print"] and not http(f"/api/stacks/{b['id']}")["can_print"]
+    left = http("/api/review/order")["items"]
+    assert left and all(o["stack_id"] == b["id"] for o in left)
+    # a reviewed workbook can't be reviewed twice, and changing a printed one sends it back to review
+    http(f"/api/submissions/{a['packages'][0]['id']}/reviewed", {}, expect=400)
+    http(f"/api/stacks/{a['id']}/print-marking", {"top": "first", "face": "down"})
+    http(f"/api/submissions/{a['packages'][0]['id']}/reopen", {})
+    assert http(f"/api/stacks/{a['id']}")["status"] == "review"
+    assert http(f"/api/review/order?stack={a['id']}")["items"][0]["id"] == a["packages"][0]["id"]

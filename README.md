@@ -37,10 +37,12 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    numbers agree; anything doubtful goes to the stack's **Sort out** list, usually one click.
    **While it reads, put the stack in the paper tray just as it came out of the scanner**
    (take the blank paper out first).
-5. **Check the stack.** Everything is on the stack's page, in order: the **Sort out** list,
-   the **Answers to check** (one click each: right, half or wrong), and the packages. Open any
-   package to see its pages and change marks (or press 1 / H / 0).
-6. **Print marking.** One button approves the whole stack and prints the marks straight onto
+5. **Review stack.** When the stack is read (and its Sort out list is settled), press **Review
+   stack**. Kumark shows one workbook at a time, each student's workbooks one after another:
+   check the marks (one click, or 1 / H / 0), then press **Next workbook**, **Next student**, or
+   on the last one **Finish stack**. The **Review** page in the sidebar keeps feeding workbooks
+   from every stack, oldest stack first, and its number is how many are left.
+6. **Print marking.** Once every workbook in the stack is reviewed, one button prints the marks straight onto
    the sheets in the tray, two-sided and at actual size. Each student's level and next sheet
    move forward, and only ever forward. With **One side at a time** printing, Kumark prints
    the first side, then asks you to put the stack back turned over.
@@ -50,8 +52,8 @@ PDFs** always works: scan with the printer's own software and drop the PDFs in. 
 printer chosen, Print marking gives you a print file to open and print.
 
 Everything goes through this one flow, even a single student's worksheet: scan it as a
-stack of one. The **Stacks** page lists every stack, and the number on it is how many are
-waiting for you. **Worksheets** keeps every marked package for looking back.
+stack of one. The **Stacks** page lists every stack; its number is how many need you (to sort
+out or to print). Each student's page keeps all their marked workbooks for looking back.
 
 ### Mix-ups Kumark handles
 

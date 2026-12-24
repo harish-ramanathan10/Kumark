@@ -526,11 +526,13 @@ def update_status(stack_id: int) -> None:
         return
     open_runs = db.one("SELECT COUNT(*) n FROM stack_run WHERE stack_id=? AND state IN ('unsure','unknown')", (stack_id,))["n"]
     blocking = [i for i in _j(st["decisions"], {}).get("items", []) if i.get("blocking")]
-    subs = db.q("SELECT status FROM submission WHERE stack_id=?", (stack_id,))
+    subs = db.q("SELECT status, reviewed_at FROM submission WHERE stack_id=?", (stack_id,))
     if open_runs or blocking:
         status = "sort"
-    elif subs and all(s["status"] == "approved" for s in subs):
-        status = "printed" if st["printed_at"] else "ready"
+    elif subs and all(s["status"] == "approved" for s in subs) and st["printed_at"]:
+        status = "printed"
+    elif subs and all(s["status"] == "approved" or s["reviewed_at"] for s in subs):
+        status = "ready"  # every workbook reviewed: Print marking
     else:
         status = "review"
     if status != st["status"]:
@@ -671,6 +673,8 @@ def print_marking(stack_id: int, account_id: int | None, top: str, face: str) ->
         raise StackError("There are no packages to print.")
     if any(p["status"] in ("failed", "queued", "grading", "uploaded") for p in info["packages"]):
         raise StackError("Some packages couldn't be marked. Mark them again first.")
+    if any(p["status"] != "approved" and not p["reviewed_at"] for p in info["packages"]):
+        raise StackError("Review every workbook first.")
     for p in info["packages"]:
         if p["status"] in ("graded", "needs_review"):
             submissions.approve(p["id"], None, account_id)
@@ -809,7 +813,7 @@ def get(stack_id: int) -> dict:
     items += decisions.get("items", [])
     out["items"] = items
     out["packages"] = db.q("""SELECT s.id, s.student_id, st.name student_name, s.level, s.first_sheet, s.sheet_count, s.page_count, s.status,
-                                     s.score, s.max_score, s.minutes, s.grades, s.tags, s.stack_pos, s.created_at, s.graded_at, s.approved_at,
+                                     s.score, s.max_score, s.minutes, s.grades, s.tags, s.stack_pos, s.created_at, s.graded_at, s.approved_at, s.reviewed_at,
                                      (SELECT COUNT(*) FROM question q WHERE q.submission_id=s.id AND q.needs_review=1 AND q.reviewed_at IS NULL) pending_review
                               FROM submission s JOIN student st ON st.id=s.student_id WHERE s.stack_id=? ORDER BY s.stack_pos, s.id""", (stack_id,))
     for p in out["packages"]:
@@ -818,7 +822,7 @@ def get(stack_id: int) -> dict:
         p["color"] = color_of.get(p["student_id"])
     pk = out["packages"]
     out["counts"] = {"sheets": len(sheet_list), "students": len({p["student_id"] for p in pk}), "packages": len(pk),
-                     "to_review": sum(1 for p in pk if p["status"] in ("needs_review", "graded")),
+                     "to_review": sum(1 for p in pk if p["status"] in ("needs_review", "graded") and not p["reviewed_at"]),
                      "approved": sum(1 for p in pk if p["status"] == "approved"),
                      "clean": sum(1 for p in pk if p["status"] == "graded" and not any(t in FLAG_TAGS or t.startswith("missing:") for t in p["tags"]))}
     out["can_print"], out["print_reason"] = _printable(out)
@@ -838,6 +842,8 @@ def _printable(s: dict) -> tuple[bool, str]:
         return False, "There are no packages to print."
     if any(p["status"] in ("failed", "queued", "grading", "uploaded") for p in s["packages"]):
         return False, "Some packages couldn't be marked. Mark them again first."
+    if any(p["status"] != "approved" and not p["reviewed_at"] for p in s["packages"]):
+        return False, "Review every workbook first."
     return True, ""
 
 

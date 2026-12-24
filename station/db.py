@@ -201,7 +201,7 @@ MIGRATIONS = {
     "student": {"short_name": "TEXT DEFAULT ''", "workload": "TEXT DEFAULT ''", "workload_pos": "INTEGER NOT NULL DEFAULT 0"},
     "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER", "grades": "TEXT DEFAULT ''",
                    "kind": "TEXT NOT NULL DEFAULT 'upload'", "stack_id": "INTEGER REFERENCES stack(id) ON DELETE CASCADE",
-                   "stack_pos": "INTEGER", "tags": "TEXT DEFAULT '[]'", "workload_index": "INTEGER"},
+                   "stack_pos": "INTEGER", "tags": "TEXT DEFAULT '[]'", "workload_index": "INTEGER", "reviewed_at": "REAL"},
     "page": {"level": "TEXT DEFAULT ''", "sheet_number": "INTEGER", "side": "TEXT DEFAULT ''",
              "time_start": "TEXT DEFAULT ''", "time_end": "TEXT DEFAULT ''", "minutes": "REAL",
              "width_pt": "REAL", "height_pt": "REAL", "grade_table": "TEXT DEFAULT ''",
