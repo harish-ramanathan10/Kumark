@@ -762,7 +762,7 @@ function drawStackProgress() {
 const PHEAD = `<div class="wr whead prow" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
 function prow(p) {
   return `<div class="wr prow" data-href="#/review/${p.id}" role="link" tabindex="0"><span class="nm"><span class="av pc${p.color ?? ''}">${esc(ini(p.student_name))}</span><span>${esc(p.student_name)}</span></span>
-    <span class="mu">${esc(sheetsOf(p))}${p.pending_review ? ` · <span class="flag">${p.pending_review} unsure</span>` : ''}<span class="tags">${tagsHtml(p.tags)}</span></span>${stateHtml(p.status, p.reviewed_at)}${scoreHtml(p)}</div>`;
+    <span class="mu">${esc(sheetsOf(p))}${p.pending_review ? ` · <span class="flag">${p.pending_review} unsure</span>` : ''}${p.reviewed_at || p.status === 'approved' ? '' : `<span class="tags">${tagsHtml(p.tags)}</span>`}</span>${stateHtml(p.status, p.reviewed_at)}${scoreHtml(p)}</div>`;
 }
 function sortItem(it) {
   const k = S.stack;

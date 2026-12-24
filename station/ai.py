@@ -55,7 +55,7 @@ For each question:
     1   = the final answer is fully correct.
     0.5 = partly correct: the right method with one small slip, an incomplete answer (for example a missing remainder or unit), a correct value in the wrong form, or a multi-part answer with only some parts right.
     0   = wrong, blank, or unreadable.
-- feedback: if the mark is below 1, exactly two short, kind sentences (at most 30 words in total): the first says what went wrong, the second says how to fix it. "" if the mark is 1.
+- feedback: if the mark is below 1, exactly two short sentences (at most 30 words in total) for the instructor, in the third person about the student (never "you"): the first says what the student got wrong, the second says what they should practise to fix it. "" if the mark is 1.
 - skill: a 2 to 5 word skill tag, for example "Division with remainders".
 - confidence: 0 to 1, how sure you are of this mark (consider handwriting clarity and your certainty in the solution).
 - box_2d: the box around the student's answer (or the empty answer space) as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page.
@@ -118,14 +118,15 @@ SCHEMA_PAGE = {
                          "own_name", "blank", "upside_down", "grade_table", "topic", "questions"],
 }
 
-SUMMARY_PROMPT = """You are a warm, precise Kumon instructor. Below are the graded results of every page in one student's worksheet booklet as JSON.
-Write a summary of the whole booklet for the instructor.
-- headline: one short sentence (at most 8 words) about how it went.
-- overall_comment: 3 or 4 sentences about the whole booklet: how it went overall, the pattern behind the marks lost, and what to practise next. Specific and encouraging.
-- strengths: up to 3 short points.
-- focus_areas: up to 3 short points naming the skills to practise, based on the questions that lost marks.
-- next_steps: up to 3 short, concrete practice suggestions.
-Use plain language a 9-year-old can follow. Do not invent questions or numbers that are not in the data."""
+SUMMARY_PROMPT = """You are an experienced Kumon instructor. Below are the graded results of every page in one student's worksheet booklet as JSON.
+Write a summary of the booklet for the instructor who will read it. The student will not read it.
+Write in the third person about the student, by first name or "they". Never address the student as "you", and never write to them directly.
+- headline: one short sentence (at most 8 words) about how the booklet went.
+- overall_comment: 3 or 4 sentences: how the student did overall, the pattern behind the marks they lost, and what they should practise next. Specific, factual and fair.
+- strengths: up to 3 short points about what the student did well.
+- focus_areas: up to 3 short points naming the skills the student should practise, based on the questions that lost marks.
+- next_steps: up to 3 short, concrete suggestions for the instructor, such as what to assign or review with the student.
+Use plain, professional language. Do not invent questions or numbers that are not in the data."""
 
 SCHEMA_SUMMARY = {
     "type": "OBJECT",
@@ -509,7 +510,7 @@ def summarize(student_name: str, pages: list[dict]) -> dict:
                 "questions": [{"q": q["number"], "question": q["question_text"], "student": q["student_answer"],
                                "correct": q["correct_answer"], "mark": q["mark"], "skill": q["skill"]} for q in p["questions"]]} for p in pages]
     if s.ai_provider == "demo":
-        return _demo_summary(compact)
+        return _demo_summary(compact, student_name.split(" ")[0] or "The student")
     parts = [{"text": SUMMARY_PROMPT + f"\n\nStudent first name: {student_name.split(' ')[0]}\n\nResults:\n" + json.dumps(compact)}]
     data = _call_auto(parts, SCHEMA_SUMMARY, timeout=120)
     return {k: data.get(k) for k in ("headline", "overall_comment", "strengths", "focus_areas", "next_steps")}
@@ -545,28 +546,28 @@ def _demo_page(page_index: int, sample_truth: str) -> dict:
         if sa == ca:
             mark, fb = 1.0, ""
         elif sa == "":
-            mark, fb = 0.0, "This question was left blank. Try every question, even if you are not sure."
+            mark, fb = 0.0, "The student left this question blank. They should attempt every question, even when unsure."
         elif "R" in ca and sa == ca.split(" R")[0]:
-            mark, fb = 0.5, "The quotient is right but the remainder is missing. Always finish with R and what is left over."
+            mark, fb = 0.5, "The quotient is right but the remainder is missing. They should always finish with R and what is left over."
         else:
-            mark, fb = 0.0, f"Not quite: the answer is {ca}. {q.get('working') or 'Check each step again.'}".strip()
+            mark, fb = 0.0, f"The student's answer is wrong; the correct answer is {ca}. {q.get('working') or 'They should check each step again.'}".strip()
         conf = round(rng.uniform(0.86, 0.99) if rng.random() > 0.08 else rng.uniform(0.55, 0.78), 2)
         qs.append({**q, "mark": mark, "feedback": fb, "confidence": conf})
     return clean_page({**p, "questions": qs})
 
 
-def _demo_summary(pages: list[dict]) -> dict:
+def _demo_summary(pages: list[dict], name: str = "The student") -> dict:
     allq = [q for p in pages for q in p["questions"]]
     lost = [q for q in allq if q["mark"] < 1]
     halves = [q for q in lost if q["mark"] == 0.5]
     pct = sum(q["mark"] for q in allq) / max(1, len(allq))
     return {
-        "headline": "Excellent work!" if pct >= 0.9 else "Good effort, with a few things to fix." if pct >= 0.7 else "Let's practise this level a little more.",
-        "overall_comment": f"{len(allq) - len(lost)} of {len(allq)} questions in this booklet are fully correct. "
-                           + ("Some marks were lost to missing remainders. " if halves else "The few mistakes were small slips rather than gaps in method. " if lost else "Every answer was right, with tidy working throughout. ")
-                           + "Checking each answer before moving on would catch most of these. "
-                           + ("Ready to move on once the corrections are done." if pct >= 0.9 else "A little more practice at this level will make it automatic."),
-        "strengths": ["Neat, clear working", "Steady pace through the sheet"],
+        "headline": "Excellent booklet." if pct >= 0.9 else "Solid booklet with a few slips." if pct >= 0.7 else "Needs more practice at this level.",
+        "overall_comment": f"{name} got {len(allq) - len(lost)} of {len(allq)} questions fully correct. "
+                           + ("Most of the lost marks were missing remainders. " if halves else "The mistakes were small slips rather than gaps in method. " if lost else "Every answer was right, with tidy working throughout. ")
+                           + ("Checking each answer before moving on would catch most of these. " if lost else "")
+                           + (f"{name} is ready to move on once the corrections are done." if pct >= 0.9 else f"{name} would benefit from more practice at this level."),
+        "strengths": ["Neat, clear working", "Steady pace through the booklet"],
         "focus_areas": ["Writing the remainder in every answer"] if halves else ["Checking answers carefully"],
-        "next_steps": ["Redo the questions marked on this sheet"] + (["Say the remainder out loud before writing it"] if halves else ["Check each answer before moving on"]),
+        "next_steps": ["Have them redo the questions marked wrong"] + (["Review remainders with them before the next set"] if halves else ["Remind them to check each answer before moving on"]),
     }

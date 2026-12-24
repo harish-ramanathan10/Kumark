@@ -583,7 +583,7 @@ textarea.inp { height: auto; min-height: 92px; padding: 12px 14px; resize: verti
 .seal.sm { width: 30px; height: 30px; font-size: 14px; background: var(--red); color: #fff; }
 .sitem.info .seal.sm { background: var(--tx3); }
 .opts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.krow, .prow { grid-template-columns: minmax(170px, 1.2fr) minmax(110px, 1.3fr) 120px minmax(80px, auto); }
+.krow, .prow { grid-template-columns: minmax(170px, 1.2fr) minmax(110px, 1.6fr) 120px 128px; }
 .krow .sc { justify-self: end; }
 .rvgroup { margin-bottom: 20px; }
 .rvgroup .lh { align-items: center; gap: 12px; flex-wrap: wrap; }
@@ -702,6 +702,7 @@ html[data-theme=office] {
 [data-theme=office] .gp, [data-theme=office] .tgrade { background: var(--ink); border-radius: 50%; font-family: var(--head); }
 [data-theme=office] .gp.top, [data-theme=office] .tgrade.top { background: var(--ok); }
 [data-theme=office] .gp.low, [data-theme=office] .tgrade.low { background: var(--red); }
+[data-theme=office] .gp.more { background: #ECEEF1; color: var(--tx2); font-size: 11px; }
 [data-theme=office] .lvl { background: var(--ink); border-radius: 7px; }
 [data-theme=office] .bigseal { border-radius: 22px; background: var(--sky); color: var(--ink); }
 [data-theme=office] .bigseal small { color: rgba(16,18,21,.65); }
