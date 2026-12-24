@@ -809,7 +809,7 @@ def get(stack_id: int) -> dict:
             tags.append("not_worksheet")
         if i in excluded:
             tags.append("left_out")
-        sh.update({"label": main.get("sheet_label") or "", "name": u.get("written_name") or d.get("written_name") or "",
+        sh.update({"label": main.get("sheet_label") or "", "name": u.get("written_name") or d.get("written_name") or u.get("own_name") or d.get("own_name") or "",
                    "run_id": run["id"] if run else None, "tags": tags,
                    "package_id": u.get("submission_id") or d.get("submission_id")})
         sheet_list.append(sh)

@@ -82,7 +82,7 @@ const TAG_TIP = { part_set: 'Fewer sheets than this student’s workload set. Jo
   missing: 'There is a gap in the sheet numbers.', corrected: 'One sheet number was misread and put right from the sheets around it.',
   upside_down: 'A sheet sat upside down in the stack. Its marks print upside down too, so they land on its questions.',
   turned: 'A sheet was turned over in the stack. Each side still gets its own marks.', name_later: 'The name was written on a later sheet than the first.',
-  no_name: 'No name was written. Kumark placed it from the sheet numbers.', repeat: 'These sheets come before where the student had got to.',
+  no_name: 'No name on these sheets, in the margin or on the Name line. Kumark placed them from the sheet numbers.', repeat: 'These sheets come before where the student had got to.',
   same_name: 'Two students share this short name; the sheet numbers decided.', reordered: 'The pile was out of order; Kumark put it back in sheet order.',
   gap: 'A sheet or two is missing between this pile and the one before.', name_unclear: 'The first name matched but the initial was hard to read.' };
 const tagsHtml = (tags, cls = '') => (tags || []).filter(t => !String(t).startsWith('missing:')).map(t => `<span class="tagp ${cls}" title="${esc(TAG_TIP[t] || '')}">${esc(TAG[t] || t)}</span>`).join('')

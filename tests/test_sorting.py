@@ -409,3 +409,19 @@ def test_random_stacks_never_misfile():
                 assert sid == want, (trial, idx, sid, want)
                 filed += 1
     assert filed > 9 * left, (filed, left)  # nearly everything is filed automatically, even with these harsh mix-ups
+
+
+def test_a_name_on_the_name_line_counts_as_a_name():
+    # no staff name in the margin, but the student wrote theirs: filed, and not flagged as unnamed
+    sheets, runs, res = sort([sheet("C", 131, own="Maya Patel"), sheet("C", 132, own="Maya Patel")])
+    assert res[0]["student_id"] == 1 and res[0]["state"] == "auto" and "no_name" not in res[0]["tags"]
+    # it still files the pile when the numbers don't help (a student with no position yet)
+    st = STUDENTS + [{"id": 8, "name": "Leo Brown", "short_name": "", "level": "", "next_sheet": None}]
+    sheets, runs, res = sort([sheet("D", 10, own="Leo Brown")], st)
+    assert res[0]["student_id"] == 8 and "no_name" not in res[0]["tags"]
+    # a Name line that matches nobody is flagged as hard to read, not as missing
+    sheets, runs, res = sort([sheet("B", 91, own="Zxq"), sheet("B", 92, own="Zxq")])
+    assert res[0]["student_id"] == 2 and res[0]["tags"] == ["name_unclear"]
+    # and nothing anywhere is still "No name written"
+    sheets, runs, res = sort([sheet("B", 91), sheet("B", 92)])
+    assert res[0]["tags"] == ["no_name"]

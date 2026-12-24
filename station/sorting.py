@@ -491,28 +491,43 @@ def _decide(r: dict, rs: list[dict], first: tuple[str, int], students: list[dict
     here = label(*first)
     if name:
         return _by_name(name, students, fits, exp, here, seq_sugg)
-    # no staff-written name: the sheet numbers must point at exactly one student
     strong = [s for s in students if fits[s["id"]][0] >= 0.9]
     possible = [s for s in students if fits[s["id"]][0] >= 0.4]
-    own = rs[0]["own"]  # the Name line on the pile's first sheet
+    unreadable = False
+    own = rs[0]["own"]  # the Name line on the pile's first sheet: a later sheet's may belong to a pile that joined on
+    if own:
+        # the student's own name on the Name line counts as a name, like one written by staff
+        res = _by_name(own, students, fits, exp, here, seq_sugg)
+        if res["state"] == "auto" and "numbers_differ" in res["tags"]:
+            # a child's handwriting is read less surely than staff's: with the numbers nowhere near, ask
+            best = next(s for s in students if s["id"] == res["student_id"])
+            e = exp.get(best["id"])
+            why = f"{best['name']} is on {label(*e)} and this pile starts at {here}" if e else f"this pile starts at {here}"
+            return {"student_id": None, "state": "unsure", "reason": f"The Name line reads “{own}”, but {why}.",
+                    "suggestions": _uniq([best["id"]] + seq_sugg), "tags": []}
+        if res["state"] != "unknown":
+            return res
+        unreadable = True  # it matches no student: go by the sheet numbers, flagged
+    # no name at all: the sheet numbers must point at exactly one student
+    tag = ["name_unclear"] if unreadable else ["no_name"]
     if "split" in (r.get("tags") or []) and not own:
         # split off because another student is due here: never guessed
         return {"student_id": None, "state": "unsure",
                 "reason": f"These sheets ({here} onward) carry straight on from the pile before, but another student is due to hand in {here}.",
                 "suggestions": _uniq([s["id"] for s in possible[:3]]), "tags": []}
-    if own:
-        named = [s for s in possible if name_score(own, s) >= 0.85]
-        if len(named) == 1 and fits[named[0]["id"]][0] >= 0.6:
-            return {"student_id": named[0]["id"], "state": "auto", "reason": "", "suggestions": [], "tags": ["no_name"]}
     if len(strong) == 1 and len(possible) == 1:
-        return {"student_id": strong[0]["id"], "state": "auto", "reason": "", "suggestions": [], "tags": ["no_name"]}
+        return {"student_id": strong[0]["id"], "state": "auto", "reason": "", "suggestions": [], "tags": tag}
+    lead = f"The name reads “{own}”, which matches no student" if unreadable else "No name on this pile"
     if possible:
         return {"student_id": None, "state": "unsure",
-                "reason": f"No name on this pile, and its sheets ({here} onward) fit {' and '.join(s['name'] for s in possible[:2])}." if len(possible) > 1
-                else f"No name on this pile. Its sheets ({here} onward) are closest to {possible[0]['name']}.",
+                "reason": f"{lead}, and its sheets ({here} onward) fit {' and '.join(s['name'] for s in possible[:2])}." if len(possible) > 1
+                else f"{lead}. Its sheets ({here} onward) are closest to {possible[0]['name']}.",
                 "suggestions": _uniq([s["id"] for s in possible[:3]]), "tags": []}
-    return {"student_id": None, "state": "unknown", "reason": f"No name on this pile, and its sheets ({here} onward) don't follow on from any student.",
-            "suggestions": [], "tags": []}
+    out = {"student_id": None, "state": "unknown", "reason": f"{lead}, and its sheets ({here} onward) don't follow on from any student.",
+           "suggestions": [], "tags": []}
+    if unreadable:
+        out["new_name"] = own
+    return out
 
 
 def _by_name(name: str, students: list[dict], fits: dict, exp: dict, here: str, seq_sugg: list) -> dict:

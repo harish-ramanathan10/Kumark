@@ -207,7 +207,8 @@ scans. Demo mode can't grade real worksheets.
 ## Tips for good results
 
 - Scan flat and upright, at 150 to 200 dpi. Take staples out and keep each student's
-  pile together. Write names clearly in dark pen across the top margin.
+  pile together. The student's name on the Name line is enough; a name an instructor writes
+  in dark pen across the top margin works too and is read most surely.
 - Give students who share a short name (two "Maya P.") a longer name to write, such as
   "Maya Pa.". The student form warns you when names clash.
 - Use **Centre marking rules** in Settings for house rules, such as
