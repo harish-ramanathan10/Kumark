@@ -23,7 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
-from . import ai, auth, config, db, insights, samples, setup, stacks, students, submissions
+from . import ai, auth, awake, config, db, insights, samples, setup, stacks, students, submissions
 
 ROUTES: list[tuple[str, re.Pattern, callable]] = []
 PORT = 8000
@@ -742,13 +742,18 @@ def serve(port: int = 8000, open_browser: bool = True) -> None:
     url = f"http://127.0.0.1:{port}"
     s = config.get_settings()
     lan = f"\n  Other computers on this Wi-Fi: http://{lan_address()}:{port}" if s.lan_access and lan_address() else ""
-    print(f"\n  Kumark {config.VERSION} is running at {url}{lan}\n  AI: {s.ai_provider} ({s.gemini_model}), key {'saved' if s.gemini_api_key else 'not set'}\n  Keep this window open. Close it to stop Kumark.\n")
+    awake_on = awake.keep_awake(True)  # the laptop and screen stay on while Kumark runs
+    print(f"\n  Kumark {config.VERSION} is running at {url}{lan}\n  AI: {s.ai_provider} ({s.gemini_model}), key {'saved' if s.gemini_api_key else 'not set'}"
+          + ("\n  This laptop and its screen stay on while Kumark runs." if awake_on else "")
+          + "\n  Keep this window open. Close it to stop Kumark.\n")
     if open_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        awake.keep_awake(False)
 
 
 if __name__ == "__main__":

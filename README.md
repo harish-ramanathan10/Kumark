@@ -117,7 +117,10 @@ Notes:
 - The first time Kumark starts, Windows may ask whether Python can use the network.
   Tick **Private networks** and click **Allow**. The centre's Wi-Fi should be set to
   **Private** in Windows (Settings > Network > Wi-Fi > your network).
-- The main laptop must be on, with Kumark running, for others to use it.
+- The main laptop must be on, with Kumark running, for others to use it. While Kumark
+  runs, the laptop and its screen stay on; normal power settings come back when you close
+  it. Closing the lid still follows the laptop's lid setting, so keep it open or set
+  **When I close the lid** to **Do nothing** in Windows power settings.
 - Only computers on the same private network can connect, never the internet. New
   accounts can only be made on the main laptop; other computers can only sign in. After
   8 wrong passwords, a computer has to wait 10 minutes.
@@ -196,6 +199,7 @@ time maths, upgrading an older database, and the Gemini requests with a fake net
 ```
 station/
   server.py        web server + JSON API on port 8000 (Python standard library)
+  awake.py         keeps the laptop and screen on while Kumark runs
   auth.py          instructor accounts, hashed passwords, 30-day sign-in
   ai.py            Gemini grading and summaries, plus the demo grader
   submissions.py   worksheets and packages: grading -> review -> approve, and the job queue
