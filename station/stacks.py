@@ -161,6 +161,27 @@ def start(stack_id: int) -> dict:
 # ------------------------------------------------------------------ reading
 
 
+def _save_page(p: dict, res: dict, s) -> None:
+    db.run("DELETE FROM question WHERE page_id=?", (p["id"],))
+    for i, q in enumerate(res["questions"]):
+        db.insert("question", {
+            "page_id": p["id"], "submission_id": None, "position": i, "number": q["number"],
+            "question_text": q["question"], "student_answer": q["student_answer"], "correct_answer": q["correct_answer"],
+            "working": q["working"], "mark": q["mark"], "ai_mark": q["mark"], "feedback": q["feedback"],
+            "skill": q["skill"], "confidence": q["confidence"], "box": json.dumps(q["box"]),
+            "number_box": json.dumps(q.get("number_box") or []), "needs_review": int(q["confidence"] < s.review_threshold),
+        })
+    blank = res["blank"] or (not res["questions"] and not res["level"] and not res["sheet_number"])
+    db.update("page", p["id"], {"sheet_label": res["sheet_label"], "level": res["level"], "sheet_number": res["sheet_number"],
+                                 "side": res["side"], "time_start": res["time_start"], "time_end": res["time_end"],
+                                 "minutes": res["minutes"], "topic": res["topic"], "status": "graded",
+                                 "grade_table": json.dumps(res.get("grade_table") or []), "written_name": res["written_name"],
+                                 "own_name": res["own_name"], "blank": int(blank), "upside_down": int(res["upside_down"]),
+                                 "sheet_confidence": res["sheet_confidence"], "raw": json.dumps(res)[:200000]})
+    r = db.one("SELECT COALESCE(SUM(mark),0) s, COUNT(*) n FROM question WHERE page_id=?", (p["id"],))
+    db.update("page", p["id"], {"score": r["s"], "max_score": r["n"]})
+
+
 def process(stack_id: int) -> None:
     """Read every page that hasn't been read, then sort the stack."""
     st = _row(stack_id)
@@ -168,39 +189,28 @@ def process(stack_id: int) -> None:
     todo = [p for p in pages if p["status"] != "graded"]
     s = config.get_settings()
     db.update("stack", stack_id, {"status": "reading", "message": f"Reading {len(todo)} pages", "progress": 0})
-    ctx = "This page comes from a stack of several students' worksheets scanned together."
+    ctx = "Each page comes from a stack of several students' worksheets scanned together."
 
-    def read(p):
-        return ai.grade_page(Path(p["image_path"]).read_bytes(), ctx, 0, "", p["truth"] or "")
+    # Pages go to Gemini a few at a time, in scan order: on a two-sided scan that is each sheet's front and back.
+    todo.sort(key=lambda p: (p["part"], p["pass_pos"], p["pass_no"]))
+    per = max(1, min(int(s.ai_pages_per_request or 1), 4))
+    groups = [todo[i:i + per] for i in range(0, len(todo), per)]
+
+    def read(group):
+        return ai.grade_pages([{"png": Path(p["image_path"]).read_bytes(), "page_truth": p["truth"] or ""} for p in group], ctx)
     done, failed = 0, None
-    for i, res in ai.parallel(read, todo):  # all pages at once; results are saved as they come back
-        p = todo[i]
+    for gi, res in ai.parallel(read, groups):  # all requests at once; results are saved as they come back
         if not db.one("SELECT id FROM stack WHERE id=?", (stack_id,)):
             return  # deleted meanwhile
         if isinstance(res, Exception):
-            db.update("page", p["id"], {"status": "failed"})
+            for p in groups[gi]:
+                db.update("page", p["id"], {"status": "failed"})
             failed = failed or res
             continue
-        done += 1
+        for p, r in zip(groups[gi], res):
+            _save_page(p, r, s)
+            done += 1
         db.update("stack", stack_id, {"message": f"Read {done} of {len(todo)} pages", "progress": done / max(1, len(todo)) * 0.94})
-        db.run("DELETE FROM question WHERE page_id=?", (p["id"],))
-        for i, q in enumerate(res["questions"]):
-            db.insert("question", {
-                "page_id": p["id"], "submission_id": None, "position": i, "number": q["number"],
-                "question_text": q["question"], "student_answer": q["student_answer"], "correct_answer": q["correct_answer"],
-                "working": q["working"], "mark": q["mark"], "ai_mark": q["mark"], "feedback": q["feedback"],
-                "skill": q["skill"], "confidence": q["confidence"], "box": json.dumps(q["box"]),
-                "number_box": json.dumps(q.get("number_box") or []), "needs_review": int(q["confidence"] < s.review_threshold),
-            })
-        blank = res["blank"] or (not res["questions"] and not res["level"] and not res["sheet_number"])
-        db.update("page", p["id"], {"sheet_label": res["sheet_label"], "level": res["level"], "sheet_number": res["sheet_number"],
-                                     "side": res["side"], "time_start": res["time_start"], "time_end": res["time_end"],
-                                     "minutes": res["minutes"], "topic": res["topic"], "status": "graded",
-                                     "grade_table": json.dumps(res.get("grade_table") or []), "written_name": res["written_name"],
-                                     "own_name": res["own_name"], "blank": int(blank), "upside_down": int(res["upside_down"]),
-                                     "sheet_confidence": res["sheet_confidence"], "raw": json.dumps(res)[:200000]})
-        r = db.one("SELECT COALESCE(SUM(mark),0) s, COUNT(*) n FROM question WHERE page_id=?", (p["id"],))
-        db.update("page", p["id"], {"score": r["s"], "max_score": r["n"]})
     if failed:
         raise failed if isinstance(failed, ai.AIError) else ai.AIError(f"Reading stopped: {failed}")
     db.update("stack", stack_id, {"status": "sorting", "message": "Sorting…", "progress": 0.96})
@@ -540,13 +550,14 @@ def update_status(stack_id: int) -> None:
 
 
 def summarize(stack_id: int) -> None:
-    """Write every package's summary, all at the same time."""
+    """Write every package's summary."""
     from . import submissions
     subs = [submissions.get(s["id"]) for s in db.q("SELECT id, summary FROM submission WHERE stack_id=? AND status<>'approved'", (stack_id,))
             if not _j(s["summary"], {}).get("headline")]
-    for i, res in ai.parallel(lambda sub: ai.summarize(sub["student_name"], sub["pages"]), subs):
-        if not isinstance(res, Exception):
-            db.update("submission", subs[i]["id"], {"summary": json.dumps(res)})
+    # one request for the whole stack (fewer requests is what the free tier limits)
+    for sub, res in zip(subs, ai.summarize_many([(sub["student_name"], sub["pages"]) for sub in subs])):
+        if not isinstance(res, Exception) and db.one("SELECT id FROM submission WHERE id=?", (sub["id"],)):
+            db.update("submission", sub["id"], {"summary": json.dumps(res)})
 
 
 # ------------------------------------------------------------------ staff actions

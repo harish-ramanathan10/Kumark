@@ -30,8 +30,8 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    then says **Turn the stack over and put it back in the feeder**, and scans the other side
    as soon as the paper is back (press **Scan now** if your scanner can't tell). Up to 50
    sheets at a time.
-4. **Kumark reads and sorts by itself.** One AI call per page marks the answers and reads the
-   level, sheet number, side and any handwritten name. Kumark pairs the two passes, turns
+4. **Kumark reads and sorts by itself.** One AI call per sheet (front and back together) marks
+   the answers and reads the level, sheet number, side and any handwritten name. Kumark pairs the two passes, turns
    upright anything upside down, splits the stack into piles, matches each pile to a student
    and cuts it into packages by workload. A pile is filed only when the name and the sheet
    numbers agree; anything doubtful goes to the stack's **Sort out** list, usually one click.
@@ -165,13 +165,17 @@ adviser or the centre manager) should create the key with their Google account.
 Notes:
 - The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
   your key can use and switches automatically if a model is retired or not on your tier.
-- **Speed:** Kumark reads up to 8 pages at the same time, so a 20-sheet stack takes
-  seconds, not minutes. The limit is how many requests per minute Google allows your key
-  (see **Rate limit** in Google AI Studio). If Google says to slow down, Kumark waits the time
-  Google asks for and reads fewer pages at once, so nothing fails. A free-tier key with a low
-  per-minute limit reads big stacks more slowly. Linking billing to the key's Google Cloud
-  project raises the limit; on Flash-Lite a page costs roughly a fifth of a cent (about
-  8 cents for a 20-sheet stack). Several keys don't help: Google counts limits per project.
+- **Speed:** The free tier limits how many requests a key sends per minute and per day (see
+  **Rate limit** in Google AI Studio), so Kumark sends as few as it can: two pages per request
+  and one request for all of a stack's booklet summaries. A 20-sheet stack takes about 21
+  requests instead of 50, sent up to 8 at a time. If Gemini's answer for two pages doesn't line
+  up, those pages are read again one at a time, so nothing is lost. If Google says to slow
+  down, Kumark waits the time Google asks for and sends fewer at once, so nothing fails.
+  Linking billing to the key's Google Cloud project raises the limits; on Flash-Lite a page
+  costs roughly a fifth of a cent (about 8 cents for a 20-sheet stack).
+- **One key per centre.** Extra keys in the same project share its limits, and pooling keys
+  from other people's projects to get around the limits breaks Google's API terms and can get
+  a key blocked.
 - On the free tier, Google may use what you send to improve its products. Kumark sends
   only page images, but they include the student's handwriting and possibly their name.
   Get the centre manager's OK. Linking a billing account makes it a paid service, which

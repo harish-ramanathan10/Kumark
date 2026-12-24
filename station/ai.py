@@ -118,15 +118,35 @@ SCHEMA_PAGE = {
                          "own_name", "blank", "upside_down", "grade_table", "topic", "questions"],
 }
 
-SUMMARY_PROMPT = """You are an experienced Kumon instructor. Below are the graded results of every page in one student's worksheet booklet as JSON.
-Write a summary of the booklet for the instructor who will read it. The student will not read it.
-Write in the third person about the student, by first name or "they". Never address the student as "you", and never write to them directly.
+SUMMARY_RULES = """Write in the third person about the student, by first name or "they". Never address the student as "you", and never write to them directly.
 - headline: one short sentence (at most 8 words) about how the booklet went.
 - overall_comment: 3 or 4 sentences: how the student did overall, the pattern behind the marks they lost, and what they should practise next. Specific, factual and fair.
 - strengths: up to 3 short points about what the student did well.
 - focus_areas: up to 3 short points naming the skills the student should practise, based on the questions that lost marks.
 - next_steps: up to 3 short, concrete suggestions for the instructor, such as what to assign or review with the student.
 Use plain, professional language. Do not invent questions or numbers that are not in the data."""
+
+SUMMARY_PROMPT = """You are an experienced Kumon instructor. Below are the graded results of every page in one student's worksheet booklet as JSON.
+Write a summary of the booklet for the instructor who will read it. The student will not read it.
+""" + SUMMARY_RULES
+
+SUMMARY_MANY_PROMPT = """You are an experienced Kumon instructor. Below, as JSON, are the graded results of several worksheet booklets, each numbered and each belonging to one student.
+Write a separate summary of each booklet for the instructor who will read it. The students will not read them.
+Base each summary only on its own booklet's results. Return "summaries" with one entry per booklet, in the same order, each with "booklet" set to its number.
+""" + SUMMARY_RULES
+
+MULTI_NOTE = """
+This request holds {n} separate page images, each introduced by its label ("Page 1", "Page 2", ...). They may come from different students.
+Read and grade each image on its own, exactly as described above, as if it were the only page: never carry a name, answer or header from one image to another.
+Return "pages" with exactly {n} entries, one per image, in the same order, each with "image" set to its page number.
+Every box is relative to that page's own image."""
+
+
+def _multi_schema(n: int) -> dict:
+    item = {"type": "OBJECT", "properties": {"image": {"type": "INTEGER"}, **SCHEMA_PAGE["properties"]},
+            "required": ["image", *SCHEMA_PAGE["required"]], "propertyOrdering": ["image", *SCHEMA_PAGE["propertyOrdering"]]}
+    return {"type": "OBJECT", "properties": {"pages": {"type": "ARRAY", "items": item, "minItems": n, "maxItems": n}}, "required": ["pages"]}
+
 
 SCHEMA_SUMMARY = {
     "type": "OBJECT",
@@ -140,6 +160,13 @@ SCHEMA_SUMMARY = {
     "required": ["headline", "overall_comment", "strengths", "focus_areas", "next_steps"],
 }
 
+SCHEMA_SUMMARIES = {
+    "type": "OBJECT",
+    "properties": {"summaries": {"type": "ARRAY", "items": {
+        "type": "OBJECT", "properties": {"booklet": {"type": "INTEGER"}, **SCHEMA_SUMMARY["properties"]},
+        "required": ["booklet", *SCHEMA_SUMMARY["required"]]}}},
+    "required": ["summaries"],
+}
 
 class AIError(RuntimeError):
     pass
@@ -481,15 +508,111 @@ def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = ""
         if page_truth:
             return _demo_page(0, json.dumps({"pages": [json.loads(page_truth)]}))
         return _demo_page(page_index, sample_truth)
+    img, mime = _jpeg(png)
+    parts = [{"text": _prompt(context)}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(img).decode()}}]
+    return clean_page(_call_auto(parts, SCHEMA_PAGE))
+
+
+
+_ONE_AT_A_TIME = threading.Event()
+
+
+class _BadBatch(AIError):
+    """Gemini's answer for several pages didn't line up with the pages sent."""
+
+
+def _prompt(context: str = "") -> str:
+    s = config.get_settings()
     prompt = GRADE_PROMPT
     if context:
         prompt += f"\nContext: {context}\n"
     if s.extra_instructions.strip():
         prompt += f"\nCentre marking rules (follow these):\n{s.extra_instructions.strip()}\n"
-    img, mime = _jpeg(png)
-    parts = [{"text": prompt}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(img).decode()}}]
-    return clean_page(_call_auto(parts, SCHEMA_PAGE))
+    return prompt
 
+
+def grade_pages(items: list[dict], context: str = "") -> list[dict]:
+    """Grade several pages in one request (fewer requests is what the free tier
+    limits). Each item: png, and optionally page_index, sample_truth, page_truth.
+    If the answer doesn't line up with the pages, they are graded one at a time."""
+    if len(items) == 1 or config.get_settings().ai_provider == "demo" or _ONE_AT_A_TIME.is_set():
+        return [grade_page(it["png"], context, it.get("page_index", 0), it.get("sample_truth", ""), it.get("page_truth", "")) for it in items]
+    try:
+        parts = [{"text": _prompt(context) + MULTI_NOTE.format(n=len(items))}]
+        for k, it in enumerate(items, 1):
+            img, mime = _jpeg(it["png"])
+            parts += [{"text": f"Page {k}:"}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(img).decode()}}]
+        got = _call_auto(parts, _multi_schema(len(items))).get("pages")
+        if not isinstance(got, list) or len(got) != len(items) or not all(isinstance(g, dict) for g in got):
+            raise _BadBatch("page count")
+        nums = [g.get("image") for g in got]
+        if sorted(nums) == list(range(1, len(items) + 1)):
+            got = sorted(got, key=lambda g: g["image"])
+        return [clean_page(g) for g in got]
+    except (_BadBatch, ValueError, TypeError, AttributeError):
+        pass
+    except AIError as e:
+        m = str(e)
+        if "rejected the API key" in m or "No other usable" in m or ("did not answer" in m and "unreadable reply" not in m):
+            raise  # one page at a time would fail the same way
+        if m.startswith("Gemini error"):
+            _ONE_AT_A_TIME.set()  # this model won't take several pages in one request: stop trying until Kumark restarts
+    return [grade_page(it["png"], context, it.get("page_index", 0)) for it in items]
+
+
+def _compact(pages: list[dict]) -> list[dict]:
+    return [{"sheet": p.get("sheet_label"), "topic": p.get("topic"),
+             "questions": [{"q": q["number"], "question": q["question_text"], "student": q["student_answer"],
+                            "correct": q["correct_answer"], "mark": q["mark"], "skill": q["skill"]} for q in p["questions"]]} for p in pages]
+
+
+_SUMMARY_KEYS = ("headline", "overall_comment", "strengths", "focus_areas", "next_steps")
+
+
+def summarize_many(booklets: list[tuple[str, list[dict]]], limit_chars: int = 150_000) -> list:
+    """Summaries for several booklets, as few requests as possible. Returns one
+    summary dict (or the exception) per booklet, in order."""
+    if config.get_settings().ai_provider == "demo" or len(booklets) <= 1:
+        out = []
+        for name, pages in booklets:
+            try:
+                out.append(summarize(name, pages))
+            except Exception as e:  # noqa: BLE001
+                out.append(e)
+        return out
+    data = [{"booklet": k, "student": (name.split(" ")[0] or "The student"), "results": _compact(pages)} for k, (name, pages) in enumerate(booklets, 1)]
+    chunks, cur, size = [], [], 0
+    for d in data:
+        n = len(json.dumps(d))
+        if cur and (size + n > limit_chars or len(cur) >= 12):
+            chunks.append(cur)
+            cur, size = [], 0
+        cur.append(d)
+        size += n
+    if cur:
+        chunks.append(cur)
+    out: list = [None] * len(booklets)
+    for chunk in chunks:
+        try:
+            got = _call_auto([{"text": SUMMARY_MANY_PROMPT + "\n\nBooklets:\n" + json.dumps(chunk)}], SCHEMA_SUMMARIES, timeout=180).get("summaries")
+            by = {g.get("booklet"): g for g in got or [] if isinstance(g, dict)}
+            if set(by) != {d["booklet"] for d in chunk} and isinstance(got, list) and len(got) == len(chunk):
+                by = {d["booklet"]: g for d, g in zip(chunk, got) if isinstance(g, dict)}
+            for d in chunk:
+                g = by.get(d["booklet"])
+                if g and g.get("headline"):
+                    out[d["booklet"] - 1] = {k: g.get(k) for k in _SUMMARY_KEYS}
+        except AIError as e:
+            if "rejected the API key" in str(e):
+                for d in chunk:
+                    out[d["booklet"] - 1] = e
+    for k, v in enumerate(out):  # anything missing gets its own request
+        if v is None:
+            try:
+                out[k] = summarize(*booklets[k])
+            except Exception as e:  # noqa: BLE001
+                out[k] = e
+    return out
 
 def _jpeg(png: bytes) -> tuple[bytes, str]:
     """A page as a compact JPEG: a fraction of the PNG's size, the same detail for reading handwriting."""
@@ -506,14 +629,12 @@ def _jpeg(png: bytes) -> tuple[bytes, str]:
 
 def summarize(student_name: str, pages: list[dict]) -> dict:
     s = config.get_settings()
-    compact = [{"sheet": p.get("sheet_label"), "topic": p.get("topic"),
-                "questions": [{"q": q["number"], "question": q["question_text"], "student": q["student_answer"],
-                               "correct": q["correct_answer"], "mark": q["mark"], "skill": q["skill"]} for q in p["questions"]]} for p in pages]
+    compact = _compact(pages)
     if s.ai_provider == "demo":
         return _demo_summary(compact, student_name.split(" ")[0] or "The student")
     parts = [{"text": SUMMARY_PROMPT + f"\n\nStudent first name: {student_name.split(' ')[0]}\n\nResults:\n" + json.dumps(compact)}]
     data = _call_auto(parts, SCHEMA_SUMMARY, timeout=120)
-    return {k: data.get(k) for k in ("headline", "overall_comment", "strengths", "focus_areas", "next_steps")}
+    return {k: data.get(k) for k in _SUMMARY_KEYS}
 
 
 def test_connection() -> dict:
