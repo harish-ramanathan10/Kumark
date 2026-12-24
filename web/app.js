@@ -1096,8 +1096,10 @@ async function pSettings() {
         <div class="srow stack"><div class="l"><b>Marking rules</b></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
       </div></div>
       <div class="sgroup"><h2>AI</h2><div class="card">
-        <div class="srow"><div class="l"><b>Gemini key</b><small id="testres"></small></div>
-          <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button>${s.gemini_key_set ? '<button class="btn g sm" data-act="test">Test</button>' : ''}</div></div>
+        <div class="srow"><div class="l"><b>Gemini key</b></div>
+          <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button></div></div>
+        ${s.gemini_key_set ? `<div class="srow"><div class="l"><b>Model</b></div>
+          <div class="keyrow"><select class="inp sel" id="model" data-k="gemini_model"><option>${esc(s.gemini_model)}</option></select><button class="btn s sm" data-act="test">Test</button></div></div>` : ''}
         <div class="srow"><div class="l"><b>Demo mode</b></div>${sw('demo', s.ai_provider === 'demo')}</div>
       </div></div>
       <div class="sgroup"><h2>Tools</h2><div class="card">
@@ -1110,7 +1112,7 @@ async function pSettings() {
     try {
       S.settings = await post('/api/settings', { [k]: v });
       if (S.ov) S.ov.settings = S.settings;
-      if (!quiet) snack(k === 'scanner_mode' || k === 'print_mode' ? 'Saved. Run printer setup again.' : 'Saved');
+      if (!quiet) snack(k === 'scanner_mode' || k === 'print_mode' ? 'Saved. Run printer setup again.' : k === 'gemini_model' ? `Using ${v}` : 'Saved');
       if (k === 'centre_name') drawSide('settings');
     } catch (e) { fail(e); }
   };
@@ -1124,6 +1126,12 @@ async function pSettings() {
     if (el.tagName === 'SELECT') el.addEventListener('change', h);
     else el.addEventListener('change', h);
   });
+  if ($('model')) api('/api/ai/models').then(r => {
+    const m = $('model');
+    if (!m || !r.models.length) return;
+    const list = r.models.includes(s.gemini_model) ? r.models : [s.gemini_model, ...r.models];
+    m.innerHTML = list.map(x => `<option ${x === s.gemini_model ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  }).catch(() => {});
   $('accName').addEventListener('change', async e => {
     const v = e.target.value.trim();
     if (!v) { e.target.value = S.me.name; snack('Enter your name', true); return; }
@@ -1730,11 +1738,9 @@ document.addEventListener('click', async e => {
         return;
       }
       case 'test': withBusy(a, async () => {
-        $('testres').textContent = 'Testing…';
-        try {
-          const r = await post('/api/ai/test');
-          $('testres').innerHTML = `<span class="ok-t">Connected to ${esc(r.model)}</span>`;
-        } catch (er) { $('testres').textContent = er.message; throw er; }
+        const r = await post('/api/ai/test');
+        if (r.switched_from && $('model')) $('model').value = r.model;
+        snack(r.model === 'demo' ? 'Demo mode is on' : `Connected to ${r.model}${r.seconds != null ? ` in ${r.seconds}s` : ''}`);
       })(); return;
       case 'export': openMenu(a, [{ icon: 'download', label: 'Worksheets (CSV)', fn: () => { location.href = '/api/export/submissions.csv'; } }, { icon: 'download', label: 'Questions (CSV)', fn: () => { location.href = '/api/export/questions.csv'; } }]); return;
     }

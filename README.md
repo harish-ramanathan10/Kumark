@@ -111,7 +111,8 @@ adviser or the centre manager) should create the key with their Google account.
 
 1. Sign in at **https://aistudio.google.com** and click **Get API key > Create API key**.
 2. In Kumark, go to **Settings > AI**, paste the key and click **Save**. Kumark checks
-   the connection straight away.
+   the connection straight away. Pick a **Model** from the ones your key can use, and press
+   **Test** any time to check the connection.
 
 Notes:
 - The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
