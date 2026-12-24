@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
-VERSION = "2.5.0"
+VERSION = "2.6.0"
 
 
 def dirs() -> dict[str, Path]:
@@ -56,6 +56,7 @@ class Settings:
     # pages that are not fully correct; a fully correct page always gets one
     # large tick).
     overlay_correct: bool = False
+    lan_access: bool = False  # let other computers on the same private network open Kumark
     manual_minutes_per_page: float = 2.0  # time study baseline for "time saved"
     # Stacks: how the scanner and printer handle two-sided worksheets.
     scanner_mode: str = "one_side"  # "one_side" (scan, turn the stack over, scan again) or "both_sides"

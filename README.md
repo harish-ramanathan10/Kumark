@@ -104,6 +104,27 @@ saved, where marks are lost) and CSV export.
 4. Double-click **`run.bat`**. Kumark opens at http://127.0.0.1:8000. Keep the black
    window open while you use it.
 
+## Use it from other computers at the centre
+
+Kumark runs on one main laptop, which keeps all the data. Other computers on the same
+Wi-Fi can use it too:
+
+1. On the main laptop, turn on **Settings > Other computers on this Wi-Fi**. The address
+   to use appears next to the switch, such as `192.168.1.23:8000`. Click it to copy it.
+2. On another computer, type that address into the browser and sign in.
+
+Notes:
+- The first time Kumark starts, Windows may ask whether Python can use the network.
+  Tick **Private networks** and click **Allow**. The centre's Wi-Fi should be set to
+  **Private** in Windows (Settings > Network > Wi-Fi > your network).
+- The main laptop must be on, with Kumark running, for others to use it.
+- Only computers on the same private network can connect, never the internet. New
+  accounts can only be made on the main laptop; other computers can only sign in. After
+  8 wrong passwords, a computer has to wait 10 minutes.
+- Traffic on the Wi-Fi isn't encrypted, so use this only on the centre's own private
+  network, not public Wi-Fi.
+- If the router gives the laptop a new address, Settings always shows the current one.
+
 ## Connect Gemini (free tier)
 
 Google requires Gemini API users to be **18 or older**, so an adult (a parent, teacher
@@ -174,7 +195,7 @@ time maths, upgrading an older database, and the Gemini requests with a fake net
 
 ```
 station/
-  server.py        web server + JSON API on 127.0.0.1:8000 (Python standard library)
+  server.py        web server + JSON API on port 8000 (Python standard library)
   auth.py          instructor accounts, hashed passwords, 30-day sign-in
   ai.py            Gemini grading and summaries, plus the demo grader
   submissions.py   worksheets and packages: grading -> review -> approve, and the job queue

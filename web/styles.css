@@ -816,3 +816,4 @@ html[data-theme=office] {
 .rv b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .scard .row small { display: block; margin-bottom: 2px; }
 .scard .row b { line-height: 1.1; }
+.btn.addr { font-variant-numeric: tabular-nums; }

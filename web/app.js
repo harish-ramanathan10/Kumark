@@ -32,6 +32,7 @@ const P = {
   eyeoff: '<path d="M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.8M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5a9.3 9.3 0 0 0 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   out: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M10 16l-4-4 4-4M6 12h10"/>',
   download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   alert: '<path d="M12 8.5v4.5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/>',
   clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
@@ -138,7 +139,8 @@ async function boot() {
   let st;
   try { st = await api('/api/auth/status'); } catch (e) { root.innerHTML = `<div class="loading"><div class="empty"><span class="seal">K</span><b>Kumark isn’t running</b>Start it with run.bat, then refresh this page.</div></div>`; return; }
   S.centre = st.centre_name;
-  if (!st.signed_in) return renderAuth(st.has_accounts ? 'signin' : 'signup', !st.has_accounts);
+  S.canCreate = st.can_create !== false;
+  if (!st.signed_in) return renderAuth(st.has_accounts || !S.canCreate ? 'signin' : 'signup', !st.has_accounts);
   S.me = st.account;
   await enterApp();
 }
@@ -169,7 +171,7 @@ function drawAuthForm(mode, firstRun, note = '') {
   $('authbox').innerHTML = `
     <h2>${up ? (firstRun ? 'Set up Kumark' : 'Create an account') : 'Welcome back'}</h2>
     ${note && !up ? `<div class="sub">${esc(note)}</div>` : ''}
-    <div class="seg2 ${up ? 'right' : ''}"><span class="knob"></span><button type="button" class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button type="button" class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>
+    ${S.canCreate === false ? '' : `<div class="seg2 ${up ? 'right' : ''}"><span class="knob"></span><button type="button" class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button type="button" class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>`}
     <form class="form" id="authform" novalidate>
       ${up && firstRun ? '<label class="field"><span>Centre name</span><input class="inp" name="centre_name" autocomplete="organization" maxlength="80"></label>' : ''}
       ${up ? '<label class="field"><span>Your name</span><input class="inp" name="name" autocomplete="name" maxlength="60"></label>' : ''}
@@ -1085,6 +1087,7 @@ async function pSettings() {
         <div class="srow"><div class="l"><b>Name</b></div><input class="inp" id="accName" value="${esc(S.me.name)}" maxlength="60"></div>
         <div class="srow"><div class="l"><b>${esc(S.me.email)}</b></div><div class="keyrow"><button class="btn s sm" data-act="pwchange">Change password</button><button class="btn s sm" data-act="signout">${ic('out', 16)}Sign out</button></div></div>
         <div class="srow"><div class="l"><b>Centre</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80"></div>
+        ${s.is_main ? `<div class="srow"><div class="l"><b>Other computers on this Wi-Fi</b></div><div class="keyrow">${s.lan_access && s.lan_url ? `<button class="btn s sm addr" data-act="copyAddr" data-u="${esc(s.lan_url)}" title="Copy">${ic('copy', 15)}${esc(s.lan_url.replace('http://', ''))}</button>` : ''}${sw('lan_access', s.lan_access)}</div></div>` : ''}
       </div></div>
       <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
         <div class="srow"><div class="l"><b>Scanner</b></div><select class="inp sel" data-k="scanner_mode">${opt('scanner_mode', 'one_side', 'One side per pass')}${opt('scanner_mode', 'both_sides', 'Both sides in one pass')}</select></div>
@@ -1723,8 +1726,14 @@ document.addEventListener('click', async e => {
         a.classList.toggle('on', on); a.setAttribute('aria-checked', on);
         try {
           S.settings = await post('/api/settings', k === 'demo' ? { ai_provider: on ? 'demo' : 'gemini' } : { [k]: on });
+          if (k === 'lan_access') { snack(on ? 'Other computers on this Wi-Fi can open Kumark' : 'Only this laptop can open Kumark'); route(); return; }
           snack('Saved');
         } catch (er) { a.classList.toggle('on', !on); fail(er); }
+        return;
+      }
+      case 'copyAddr': {
+        const u = a.dataset.u;
+        try { await navigator.clipboard.writeText(u); snack('Address copied'); } catch (er) { snack(u); }
         return;
       }
       case 'savekey': {

@@ -1,13 +1,17 @@
 """Kumark web server: JSON API + the web app on http://127.0.0.1:8000.
 
-Uses only Python's standard library HTTP server and listens on this laptop
-only (127.0.0.1), never on the network.
+Uses only Python's standard library HTTP server. Only this laptop can use it
+unless "Other computers on this Wi-Fi" is on in Settings; then computers on the
+same private network can too (never public internet addresses). New accounts
+can only be made on this laptop.
 """
 from __future__ import annotations
 
 import csv
 import io
+import ipaddress
 import json
+import socket
 import mimetypes
 import re
 import sys
@@ -22,6 +26,49 @@ from urllib.parse import parse_qs, unquote, urlparse
 from . import ai, auth, config, db, insights, samples, setup, stacks, students, submissions
 
 ROUTES: list[tuple[str, re.Pattern, callable]] = []
+PORT = 8000
+_FAILS: dict[str, list[float]] = {}  # recent wrong passwords by computer
+_FAILS_LOCK = threading.Lock()
+
+
+def _ip(addr: str):
+    try:
+        ip = ipaddress.ip_address(addr.split("%")[0])
+    except ValueError:
+        return None
+    return ip.ipv4_mapped if getattr(ip, "ipv4_mapped", None) else ip
+
+
+def is_local(addr: str) -> bool:
+    ip = _ip(addr)
+    return bool(ip and ip.is_loopback)
+
+
+def is_private(addr: str) -> bool:
+    """A computer on the same home or office network (192.168.x.x, 10.x.x.x and so on), not the internet."""
+    ip = _ip(addr)
+    return bool(ip and (ip.is_private or ip.is_link_local) and not ip.is_loopback and not ip.is_unspecified)
+
+
+def lan_address() -> str:
+    """This laptop's address on the local network, such as 192.168.1.23."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("10.255.255.255", 1))  # picks the network card; nothing is sent
+            ip = sk.getsockname()[0]
+        return ip if is_private(ip) else ""
+    except OSError:
+        return ""
+
+
+def _host_names() -> set[str]:
+    names = {"127.0.0.1", "localhost", "::1", ""}
+    try:
+        h = socket.gethostname().lower()
+        names |= {h, h + ".local", h + ".lan", h + ".home"}
+    except OSError:
+        pass
+    return names
 PUBLIC = {"/api/auth/status", "/api/auth/signin", "/api/auth/signup", "/api/auth/signout"}
 MAX_BODY = 80 * 1024 * 1024
 
@@ -51,11 +98,13 @@ class Raw:
 def api_auth_status(req):
     acc = auth.account_for(req.cookie(auth.COOKIE))
     return {"signed_in": bool(acc), "account": auth.public(acc), "has_accounts": auth.has_accounts(),
-            "centre_name": config.get_settings().centre_name, "version": config.VERSION}
+            "can_create": req.local, "centre_name": config.get_settings().centre_name, "version": config.VERSION}
 
 
 @route("POST", "/api/auth/signup")
 def api_auth_signup(req):
+    if not req.local:
+        raise ApiError("New accounts can only be made on the main laptop", 403)
     b = req.json()
     first_account = not auth.has_accounts()
     centre = str(b.get("centre_name") or "").strip()[:80]
@@ -74,10 +123,20 @@ def api_auth_signup(req):
 @route("POST", "/api/auth/signin")
 def api_auth_signin(req):
     b = req.json()
+    now = time.time()
+    with _FAILS_LOCK:
+        recent = [t for t in _FAILS.get(req.client, []) if now - t < 600]
+        _FAILS[req.client] = recent
+    if len(recent) >= 8:
+        raise ApiError("Too many wrong passwords. Try again in 10 minutes.", 429)
     try:
         acc, token = auth.sign_in(b.get("email", ""), b.get("password", ""))
     except auth.AuthError as e:
+        with _FAILS_LOCK:
+            _FAILS.setdefault(req.client, []).append(now)
         raise ApiError(str(e), 400)
+    with _FAILS_LOCK:
+        _FAILS.pop(req.client, None)
     req.set_session(token)
     return {"signed_in": True, "account": auth.public(acc)}
 
@@ -108,18 +167,28 @@ def api_overview(req):
     return {**insights.overview(), "recent": submissions.list_all(limit=8), "stacks": stacks.list_all(5), "settings": config.public_settings()}
 
 
+def _settings_out(req) -> dict:
+    out = config.public_settings()
+    out["is_main"] = req.local
+    ip = lan_address()
+    out["lan_url"] = f"http://{ip}:{PORT}" if ip else ""
+    return out
+
+
 @route("GET", "/api/settings")
 def api_settings(req):
-    return config.public_settings()
+    return _settings_out(req)
 
 
 @route("POST", "/api/settings")
 def api_settings_save(req):
     body = req.json()
+    if "lan_access" in body and not req.local:
+        raise ApiError("Turn this on or off on the main laptop", 403)
     if "gemini_api_key_new" in body:
         config.save_api_key(str(body.pop("gemini_api_key_new")).strip())
     config.update_settings(body)
-    return config.public_settings()
+    return _settings_out(req)
 
 
 @route("POST", "/api/ai/test")
@@ -537,6 +606,14 @@ class Request:
             return None
         return c[name].value if name in c else None
 
+    @property
+    def client(self) -> str:
+        return self.h.client_address[0] if self.h.client_address else ""
+
+    @property
+    def local(self) -> bool:
+        return is_local(self.client)
+
     def set_session(self, token: str | None) -> None:
         if token:
             self.out_headers.append(("Set-Cookie", f"{auth.COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={auth.SESSION_DAYS * 86400}"))
@@ -573,6 +650,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str):
         url = urlparse(self.path)
+        if not self._client_ok():
+            return self._send(403, "Kumark only opens on the main laptop. Turn on Other computers on this Wi-Fi in its Settings.".encode(), "text/plain")
         if not self._host_ok():
             return self._json(403, {"error": "Open Kumark at http://127.0.0.1"})
         if method == "GET" and not url.path.startswith("/api/"):
@@ -604,10 +683,20 @@ class Handler(BaseHTTPRequestHandler):
                 db.close()
         self._json(404, {"error": "Not found"})
 
+    def _client_ok(self) -> bool:
+        """This laptop always; other computers only on the same private network, and only when allowed."""
+        addr = self.client_address[0] if self.client_address else ""
+        return is_local(addr) or (config.get_settings().lan_access and is_private(addr))
+
     def _host_ok(self) -> bool:
-        """Only answer requests addressed to this laptop (blocks DNS-rebinding tricks)."""
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
-        return host in ("127.0.0.1", "localhost", "::1", "")
+        """Only answer requests addressed to this laptop by name or address (blocks DNS-rebinding tricks)."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        host = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+        if host in ("127.0.0.1", "localhost", "::1", ""):
+            return True
+        if not config.get_settings().lan_access:
+            return False
+        return host in _host_names() or is_private(host)
 
     def _static(self, path: str):
         rel = "index.html" if path in ("", "/") else path.lstrip("/")
@@ -643,13 +732,17 @@ mimetypes.add_type("text/css", ".css")
 
 
 def serve(port: int = 8000, open_browser: bool = True) -> None:
+    global PORT
+    PORT = port
     config.ensure_dirs()
     db.connect()
     submissions.resume_interrupted()
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    # listen on the network card too, but answer other computers only when Settings allows it
+    httpd = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     url = f"http://127.0.0.1:{port}"
     s = config.get_settings()
-    print(f"\n  Kumark {config.VERSION} is running at {url}\n  AI: {s.ai_provider} ({s.gemini_model}), key {'saved' if s.gemini_api_key else 'not set'}\n  Keep this window open. Close it to stop Kumark.\n")
+    lan = f"\n  Other computers on this Wi-Fi: http://{lan_address()}:{port}" if s.lan_access and lan_address() else ""
+    print(f"\n  Kumark {config.VERSION} is running at {url}{lan}\n  AI: {s.ai_provider} ({s.gemini_model}), key {'saved' if s.gemini_api_key else 'not set'}\n  Keep this window open. Close it to stop Kumark.\n")
     if open_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
