@@ -167,8 +167,9 @@ Notes:
   seconds, not minutes. The limit is how many requests per minute Google allows your key
   (see **Rate limit** in Google AI Studio). If Google says to slow down, Kumark waits the time
   Google asks for and reads fewer pages at once, so nothing fails. A free-tier key with a low
-  per-minute limit reads big stacks more slowly; linking billing raises the limit, and a
-  stack costs a fraction of a cent on Flash-Lite.
+  per-minute limit reads big stacks more slowly. Linking billing to the key's Google Cloud
+  project raises the limit; on Flash-Lite a page costs roughly a fifth of a cent (about
+  8 cents for a 20-sheet stack). Several keys don't help: Google counts limits per project.
 - On the free tier, Google may use what you send to improve its products. Kumark sends
   only page images, but they include the student's handwriting and possibly their name.
   Get the centre manager's OK. Linking a billing account makes it a paid service, which
