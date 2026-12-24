@@ -404,6 +404,9 @@ def api_test_stack(req):
     if not roster:
         raise ApiError("Add some students first")
     mode = config.get_settings().scanner_mode
+    # each pile starts after the student's last sheet in any stack or upload, so nothing repeats old scans
+    where = stacks._expected(0, roster)
+    roster = [{**s, "level": where[s["id"]][0], "next_sheet": where[s["id"]][1]} if where.get(s["id"]) else s for s in roster]
     files, notes = samples.test_stack(roster, opts, mode)
     if b.get("action") == "download":
         import io

@@ -1150,7 +1150,7 @@ const SCRAMBLE = {
   chaos: { shuffle: 60, turned: 25, upside: 25, blank: 40, missing: 30, repeat: 25, no_name: 30, name_later: 30, name_forms: 90, misspell: 30, own_name: 40 },
 };
 const MIXUPS = [['shuffle', 'Shuffled piles'], ['turned', 'Sheets turned over'], ['upside', 'Sheets upside down'], ['blank', 'Blank pages between piles'],
-  ['missing', 'A sheet missing'], ['repeat', 'Repeats'], ['no_name', 'No name written'], ['name_later', 'Name on the second sheet'],
+  ['missing', 'A sheet missing'], ['repeat', 'A sheet done twice'], ['no_name', 'No name written'], ['name_later', 'Name on the second sheet'],
   ['name_forms', 'Name written other ways'], ['misspell', 'Name misspelt'], ['own_name', 'Student’s own name on sheets']];
 function testStackDialog() {
   const roster = S.students.length;

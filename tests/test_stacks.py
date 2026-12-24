@@ -301,3 +301,35 @@ def test_test_stack_generator(http, mode):
     z, _ = http("/api/test-stack", {"options": {"count": 2, "seed": 2}, "action": "download"})
     names = zipfile.ZipFile(io.BytesIO(z)).namelist()
     assert "answer_key.txt" in names and len([n for n in names if n.endswith(".pdf")]) == (2 if mode == "one_side" else 1)
+
+
+def test_test_stacks_never_reuse_earlier_sheets(http):
+    signin(http)
+    students(http)
+    neat = {k: 0 for k in ("shuffle", "turned", "upside", "blank", "missing", "repeat", "no_name", "name_later", "name_forms", "misspell", "own_name")}
+    seen = set()
+    for seed in (1, 2):
+        r = http("/api/test-stack", {"options": {**neat, "count": 3, "seed": seed}, "action": "create"})
+        s = wait(http, r["id"])
+        assert not [i for i in s["items"] if i["kind"] == "already"], s["items"]
+        idents = {sh["label"].rsplit(" ", 1)[0] for sh in s["sheets"] if sh["label"]}
+        assert idents and not idents & seen  # the second stack carries on where the first left off
+        seen |= idents
+        for p in s["packages"]:
+            http(f"/api/submissions/{p['id']}/approve", {})
+    # a sheet handed in twice is asked about, never filed under someone else
+    r = http("/api/test-stack", {"options": {**neat, "repeat": 100, "count": 3, "seed": 9}, "action": "create"})
+    s = wait(http, r["id"])
+    assert any(i["kind"] == "dup" for i in s["items"]), s["items"]
+    assert {p["student_name"] for p in s["packages"]} <= {x["name"] for x in r["notes"]["students"]}
+
+
+def test_generated_pages_fit_each_level():
+    import random
+    for lv, n, skill in [("3A", 20, "Adding up to 3"), ("A", 150, "Subtraction"), ("C", 50, "Multiplication"), ("C", 150, "Division with remainders"),
+                         ("E", 50, "Adding fractions"), ("G", 150, "Solving equations"), ("I", 150, "Factorising"), ("N", 10, "Differentiation")]:
+        _, t = samples.render_page(lv, n, "a", random.Random(1), "Maya Patel")
+        assert t["topic"] == skill and len(t["grade_table"]) == 5 and t["questions"]
+        assert all(0 <= v <= 1000 for q in t["questions"] for v in q["box_2d"])
+        _, b = samples.render_page(lv, n, "b", random.Random(1), "Maya Patel")
+        assert b["grade_table"] == [] and b["questions"]

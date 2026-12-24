@@ -130,12 +130,19 @@ Notes:
 Turn on **Settings > Demo mode**, add a few students, then open **Settings > Test stack**.
 Pick how many students and sheets, and how scrambled the stack should be (*Neat*, *Some*,
 *Messy* or *Chaos*). **Fine-tune** sets the chance of each mix-up: shuffled piles, sheets
-turned over or upside down, blank pages, missing sheets, repeats, no name, the name on the
+turned over or upside down, blank pages, missing sheets, a sheet done twice, no name, the name on the
 second sheet, names written other ways or misspelt, and the student's own name on later
 sheets. **Make stack** reads and sorts it straight away. **Download PDFs** gives you the
-scanner files and an answer key, to scan through a real setup or upload later. The sheets
-are Kumark's own division sheets, not Kumon material. In demo mode the printer setup can
-use simulated scans. Demo mode can't grade real worksheets.
+scanner files and an answer key, to scan through a real setup or upload later.
+
+Every page is generated fresh: laid out like a Kumon worksheet (level and sheet number in
+a box, name, date, start and finish times and the grade box on the front) with pencil
+answers and questions that fit the level and sheet, from number sequences at 7A-4A through
+addition, subtraction, multiplication, division, fractions, decimals, integers, equations,
+factorising and differentiation. Each pile starts after the student's last scanned sheet,
+so a test stack never repeats earlier sheets. The questions are generated, not Kumon
+material, and no Kumon logo is printed. In demo mode the printer setup can use simulated
+scans. Demo mode can't grade real worksheets.
 
 ## Tips for good results
 

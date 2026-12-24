@@ -428,7 +428,7 @@ def _demo_page(page_index: int, sample_truth: str) -> dict:
         elif "R" in ca and sa == ca.split(" R")[0]:
             mark, fb = 0.5, "The quotient is right but the remainder is missing. Always finish with R and what is left over."
         else:
-            mark, fb = 0.0, f"{q['question'].rstrip(' =')} is not {sa}. Multiply your answer back to check it, then try again."
+            mark, fb = 0.0, f"Not quite: the answer is {ca}. {q.get('working') or 'Check each step again.'}".strip()
         conf = round(rng.uniform(0.86, 0.99) if rng.random() > 0.08 else rng.uniform(0.55, 0.78), 2)
         qs.append({**q, "mark": mark, "feedback": fb, "confidence": conf})
     return clean_page({**p, "questions": qs})
@@ -442,10 +442,10 @@ def _demo_summary(pages: list[dict]) -> dict:
     return {
         "headline": "Excellent work!" if pct >= 0.9 else "Good effort, with a few things to fix." if pct >= 0.7 else "Let's practise this level a little more.",
         "overall_comment": f"{len(allq) - len(lost)} of {len(allq)} questions in this booklet are fully correct. "
-                           + ("Most of the marks lost were missing remainders rather than wrong division. " if halves else "The few mistakes were small slips rather than gaps in method. " if lost else "Every answer was right, with tidy working throughout. ")
-                           + "Multiplying each answer back to check it would catch most of these. "
+                           + ("Some marks were lost to missing remainders. " if halves else "The few mistakes were small slips rather than gaps in method. " if lost else "Every answer was right, with tidy working throughout. ")
+                           + "Checking each answer before moving on would catch most of these. "
                            + ("Ready to move on once the corrections are done." if pct >= 0.9 else "A little more practice at this level will make it automatic."),
-        "strengths": ["Neat, clear working", "Strong times-table recall"],
+        "strengths": ["Neat, clear working", "Steady pace through the sheet"],
         "focus_areas": ["Writing the remainder in every answer"] if halves else ["Checking answers carefully"],
-        "next_steps": ["Redo the questions marked on this sheet", "Say the remainder out loud before writing it"],
+        "next_steps": ["Redo the questions marked on this sheet"] + (["Say the remainder out loud before writing it"] if halves else ["Check each answer before moving on"]),
     }
