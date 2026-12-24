@@ -332,7 +332,7 @@ def sort(stack_id: int) -> None:
     db.update("stack", stack_id, {"problem": ""})
     db.run("DELETE FROM stack_run WHERE stack_id=?", (stack_id,))
     students = _students()
-    for r in sorting.split_at_others(sorting.build_runs(sheets), sheets, students, _expected(stack_id, students)):
+    for r in sorting.piles(sheets, students, _expected(stack_id, students)):
         db.insert("stack_run", {"stack_id": stack_id, "start_idx": r["start"], "end_idx": r["end"], "written_name": r["name"],
                                 "tags": json.dumps(r["tags"]), "state": "unknown"})
     refresh(stack_id, sheets=sheets)

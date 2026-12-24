@@ -39,7 +39,7 @@ def expected(students):
 
 def sort(faces, students=STUDENTS):
     sheets = sorting.make_sheets(faces)
-    runs = sorting.split_at_others(sorting.build_runs(sheets), sheets, students, expected(students))
+    runs = sorting.piles(sheets, students, expected(students))
     res = sorting.match_runs(runs, sheets, students, expected(students))
     return sheets, runs, res
 
@@ -341,64 +341,74 @@ LAST = ["Patel", "Singh", "Nguyen", "Brown", "Kim", "Lopez", "Chen", "Ali", "Kha
 LEVELS = ["A", "B", "C", "D", "E", "F"]
 
 
+def random_stack(rng):
+    """One random stack with every kind of mix-up: (faces, students, owner of each sheet)."""
+    n_students = rng.randint(2, 7)
+    names = rng.sample([(f, l) for f in FIRST for l in LAST], n_students)
+    students = []
+    for i, (f, l) in enumerate(names):
+        lv = rng.choice(LEVELS)
+        students.append({"id": i + 1, "name": f"{f} {l}", "short_name": "", "level": lv, "next_sheet": rng.randint(1, 190)})
+    if rng.random() < 0.3:  # siblings or friends right next to each other
+        a, b = rng.sample(students, 2)
+        b["level"], b["next_sheet"] = a["level"], max(1, a["next_sheet"] + rng.randint(-3, 3))
+    present = rng.sample(students, rng.randint(1, n_students))
+    faces, truth = [], []
+    for s in present:
+        count = rng.randint(1, 8)
+        lv, n = s["level"], s["next_sheet"]
+        if rng.random() < 0.15:  # a repeat, up to two booklets back
+            n = max(1, n - rng.randint(1, 20))
+        if rng.random() < 0.1:  # some sheets skipped
+            n += rng.randint(1, 5)
+        elif rng.random() < 0.08:  # a booklet or two marked outside Kumark
+            n += rng.randint(10, 20)
+        seq = []
+        for _ in range(count):
+            seq.append((lv, n))
+            lv, n = next_position(lv, n)
+        if rng.random() < 0.15 and len(seq) > 2:  # shuffled pile
+            rng.shuffle(seq)
+        if rng.random() < 0.1 and len(seq) > 2:  # a missing sheet
+            seq.pop(rng.randint(1, len(seq) - 2))
+        fn, ln = s["name"].split()
+        mode = rng.random()
+        if mode < 0.08:
+            written = ""  # name forgotten
+        elif mode < 0.15:
+            written = f"{fn} {rng.choice('ABCDEFGHJKLMNOPRSTW')}."  # misread initial
+        elif mode < 0.27:
+            written = fn  # first name only
+        elif mode < 0.37:
+            written = f"{fn} {ln}"  # full name
+        elif mode < 0.42:
+            written = f"{ln}, {fn}"  # surname first
+        elif mode < 0.47:
+            written = fn[:-1] + f" {ln[0]}."  # a letter missed
+        elif mode < 0.52:
+            written = f"{fn[0]}. {ln}"  # initial and surname
+        else:
+            written = f"{fn} {ln[0]}."
+        own = s["name"] if rng.random() < 0.4 else ""
+        own_from = 0 if rng.random() > 0.15 else rng.randint(1, max(1, len(seq) - 1))  # forgot it on the first sheets
+        on = 0 if rng.random() > 0.1 else min(1, len(seq) - 1)
+        for k, (l, m) in enumerate(seq):
+            faces.append(sheet(l, m, written if k == on else "", own if k >= own_from else "",
+                               turned=rng.random() < 0.05, upside=rng.random() < 0.05))
+            truth.append(s["id"])
+        if rng.random() < 0.08:
+            faces.append(blank())
+            truth.append(None)
+    return faces, students, truth
+
+
 def test_random_stacks_never_misfile():
     """Thousands of random stacks with every kind of mix-up: a page is either
     filed under the student it belongs to, or left for staff. Never wrong."""
     rng = random.Random(20261223)
     filed = left = 0
     for trial in range(2000):
-        n_students = rng.randint(2, 7)
-        names = rng.sample([(f, l) for f in FIRST for l in LAST], n_students)
-        students = []
-        for i, (f, l) in enumerate(names):
-            lv = rng.choice(LEVELS)
-            students.append({"id": i + 1, "name": f"{f} {l}", "short_name": "", "level": lv, "next_sheet": rng.randint(1, 190)})
-        if rng.random() < 0.3:  # siblings or friends right next to each other
-            a, b = rng.sample(students, 2)
-            b["level"], b["next_sheet"] = a["level"], max(1, a["next_sheet"] + rng.randint(-3, 3))
-        present = rng.sample(students, rng.randint(1, n_students))
-        faces, truth = [], []
-        for s in present:
-            count = rng.randint(1, 8)
-            lv, n = s["level"], s["next_sheet"]
-            if rng.random() < 0.15:  # a repeat
-                n = max(1, n - rng.randint(1, 10))
-            if rng.random() < 0.1:  # some sheets skipped
-                n += rng.randint(1, 5)
-            seq = []
-            for _ in range(count):
-                seq.append((lv, n))
-                lv, n = next_position(lv, n)
-            if rng.random() < 0.15 and len(seq) > 2:  # shuffled pile
-                rng.shuffle(seq)
-            if rng.random() < 0.1 and len(seq) > 2:  # a missing sheet
-                seq.pop(rng.randint(1, len(seq) - 2))
-            fn, ln = s["name"].split()
-            mode = rng.random()
-            if mode < 0.08:
-                written = ""  # name forgotten
-            elif mode < 0.15:
-                written = f"{fn} {rng.choice('ABCDEFGHJKLMNOPRSTW')}."  # misread initial
-            elif mode < 0.27:
-                written = fn  # first name only
-            elif mode < 0.37:
-                written = f"{fn} {ln}"  # full name
-            elif mode < 0.42:
-                written = f"{ln}, {fn}"  # surname first
-            elif mode < 0.47:
-                written = fn[:-1] + f" {ln[0]}."  # a letter missed
-            elif mode < 0.52:
-                written = f"{fn[0]}. {ln}"  # initial and surname
-            else:
-                written = f"{fn} {ln[0]}."
-            own = s["name"] if rng.random() < 0.4 else ""
-            on = 0 if rng.random() > 0.1 else min(1, len(seq) - 1)
-            for k, (l, m) in enumerate(seq):
-                faces.append(sheet(l, m, written if k == on else "", own, turned=rng.random() < 0.05, upside=rng.random() < 0.05))
-                truth.append(s["id"])
-            if rng.random() < 0.08:
-                faces.append(blank())
-                truth.append(None)
+        faces, students, truth = random_stack(rng)
         sheets, runs, res = sort(faces, students)
         o = owners(sheets, runs, res)
         for idx, sid in o.items():
@@ -425,3 +435,42 @@ def test_a_name_on_the_name_line_counts_as_a_name():
     # and nothing anywhere is still "No name written"
     sheets, runs, res = sort([sheet("B", 91), sheet("B", 92)])
     assert res[0]["tags"] == ["no_name"]
+
+
+def test_every_name_on_the_pile_counts():
+    # no margin name and no Name line on the first sheet, but on the second: the whole pile is hers
+    sheets, runs, res = sort([sheet("C", 131), sheet("C", 132, own="Maya Patel"), sheet("C", 133, own="Maya Patel")])
+    assert owners(sheets, runs, res) == {0: 1, 1: 1, 2: 1}
+    # a look-alike margin name settled by the full name on the Name line
+    st = STUDENTS + [{"id": 7, "name": "Maya Peters", "short_name": "", "level": "C", "next_sheet": 140}]
+    sheets, runs, res = sort([sheet("C", 131, "Maya P.", own="Maya Patel"), sheet("C", 132, own="Maya Patel")], st)
+    assert res[0]["student_id"] == 1 and res[0]["state"] == "auto"
+    # the margin and the Name line name different students: staff decide
+    sheets, runs, res = sort([sheet("C", 131, "Maya P.", own="Arjun Singh")])
+    assert res[0]["state"] == "unsure" and set(res[0]["suggestions"]) == {1, 2}
+
+
+def test_sheet_numbers_allow_skipped_booklets_and_repeats():
+    # nobody else near: a pile two booklets ahead, or a booklet back, is still found
+    for n, tag in ((151, None), (121, "repeat"), (105, "repeat")):
+        sheets, runs, res = sort([sheet("C", n), sheet("C", n + 1)])
+        assert res[0]["student_id"] == 1, n
+        assert tag is None or tag in res[0]["tags"]
+    # further than three booklets with no name: left for staff
+    sheets, runs, res = sort([sheet("C", 170), sheet("C", 171)])
+    assert res[0]["student_id"] is None
+    # with a name, much further is still filed, flagged
+    sheets, runs, res = sort([sheet("C", 175, "Maya P.")])
+    assert res[0]["student_id"] == 1 and "numbers_differ" in res[0]["tags"]
+    # two students within reach and no name: staff choose, best fit first
+    st = STUDENTS + [{"id": 7, "name": "Mia Khan", "short_name": "", "level": "C", "next_sheet": 150}]
+    sheets, runs, res = sort([sheet("C", 145), sheet("C", 146)], st)
+    assert res[0]["state"] == "unsure" and res[0]["suggestions"][:2] == [7, 1]
+
+
+def test_fit_is_graded_by_distance():
+    exp = ("C", 131)
+    f = lambda n: sorting.seq_fit(("C", n), exp)[0]
+    assert f(131) == 1.0 > f(132) > f(140) > f(141) > f(161) > 0 == f(162)
+    assert f(130) > f(121) > f(120) > f(101) > 0 == f(100)
+    assert sorting.seq_fit(("D", 1), ("C", 200)) == (0.75, "skipped")  # one ahead, across levels

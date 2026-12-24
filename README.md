@@ -20,11 +20,12 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    to split or join there, or pick *Whole*, *Halves*, *Thirds*, *Quarters* or *Fifths*: a
    *Thirds* student's packages are always sheets 1-3, 4-7 and 8-10. With two to four
    booklets, each package is that many whole booklets.
-2. **Write the name.** On the first sheet of each student's pile, write their name across
-   the top. Any close form works: "Maya P.", "Maya Patel", "maya", "Patel, Maya", "M. Patel"
-   or a small misspelling such as "Mya P.". Kumark files the pile under the student whose
-   first name and initial match best, and checks it against the sheet numbers. Only the
-   first sheet needs a name.
+2. **Names.** The student's name on the Name line is enough. An instructor can also write a
+   name across the top of the first sheet of a pile. Any close form works: "Maya P.",
+   "Maya Patel", "maya", "Patel, Maya", "M. Patel" or a small misspelling such as "Mya P.".
+   Kumark weighs every name on the pile (the top margin and the Name line on each sheet)
+   against the sheet numbers. If a name is missing on the first sheets, a name on a later
+   sheet still counts.
 3. **Scan stack.** Put the stack in the printer-scanner's feeder and press **Scan stack**
    (or **N**). Kumark scans everything in the feeder by itself. With a one-sided scanner it
    then says **Turn the stack over and put it back in the feeder**, and scans the other side
@@ -62,8 +63,17 @@ down, blank pages and notes, two students with the same short name, siblings on 
 same sheets, repeats, a level finishing mid-pile (C 200 then D 1), one misread sheet
 number, the same sheet scanned twice, sheets already marked before, and scanner passes
 that don't match. Each one either fixes itself from the sheet numbers or lands on the
-Sort out list. The test suite checks 1,500 random mixed stacks and requires that no
-page is ever filed under the wrong student.
+Sort out list.
+
+**Sheet numbers.** Kumark knows where each student is up to. The exact next sheet fits
+best, but students also jump ahead (sheets done or marked outside Kumark) or go back to
+repeat, so anything up to 30 sheets (three booklets) either way still fits, less the further
+it is. A pile with no name is filed only when one student is within that range; with two,
+you choose, best fit first. A named pile is checked the same way: if a student with a
+similar name fits the numbers clearly better, or the margin and the Name line disagree,
+it goes to Sort out. The test suite sorts 2,000 random mixed stacks (skipped booklets,
+long repeats, late and misread names, shuffles) and requires that no page is ever filed
+under the wrong student.
 
 ### Scanner, printer and setup
 
@@ -223,7 +233,7 @@ scans. Demo mode can't grade real worksheets.
 Double-click `test.bat`, or run `.venv\Scripts\python -m pytest -q tests`. The tests read
 and sort sample stacks end to end in both scanner modes (with names, shuffles, turned and
 upside-down sheets, blank pages and mismatched passes), check every mix-up in the plan,
-sort 2,000 random stacks (names written many ways) without a single misfiled page,
+sort 2,000 random stacks (names written many ways, skipped booklets, repeats) without a single misfiled page,
 make test stacks at every scramble level, check that each print page
 carries its own face's marks at the right spot, run the printer setup, grade
 sample PDFs end to end, call every API endpoint with good and bad input (signed in and

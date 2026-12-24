@@ -146,8 +146,9 @@ def build_runs(sheets: list[dict]) -> list[dict]:
     """Split the stack into runs of sheets that belong together.
 
     A new run starts at a staff-written name, where a sheet doesn't follow on
-    from the run's last sheet, or where the name on the sheet's own Name line
-    is clearly a different student's. Then:
+    from the run's last sheet, where the name on the sheet's own Name line
+    is clearly a different student's, or at the first Name-line name in a run
+    that had no name yet. Then:
     - nameless runs that together with the run before them make one unbroken
       set of sheet numbers (a pile shuffled out of order) join that run;
     A nameless run that leads straight into a named run is settled when
@@ -167,7 +168,10 @@ def build_runs(sheets: list[dict]) -> list[dict]:
         same = cur is not None and s["ident"] == cur["last"] and _same_pic(s, cur["sheet"])
         other_owner = cur is not None and s["own"] and cur["own"] and _tokens(s["own"])[:1] != _tokens(cur["own"])[:1] \
             and SequenceMatcher(None, " ".join(_tokens(s["own"])), " ".join(_tokens(cur["own"]))).ratio() < 0.6
-        if cur is None or s["name"] or other_owner or not (follows(cur["last"], s["ident"]) or same):
+        # the first name in a pile that had none marks where that student's sheets start:
+        # the nameless sheets before it may well be the end of the pile before
+        late_own = cur is not None and s["own"] and not cur["own"] and (not cur["name"] or not _same_first(s["own"], cur["name"]))
+        if cur is None or s["name"] or other_owner or late_own or not (follows(cur["last"], s["ident"]) or same):
             cur = {"start": s["idx"], "end": s["idx"], "name": s["name"], "first": s["ident"], "last": s["ident"], "tags": [],
                    "own": s["own"], "idents": [s["ident"]], "sheet": s}
             runs.append(cur)
@@ -189,10 +193,42 @@ def build_runs(sheets: list[dict]) -> list[dict]:
     return runs
 
 
+def _compatible(x: str, y: str) -> bool:
+    """Two name words that could be the same: alike, one a short form or the initial of the other."""
+    if len(x) <= 2 or len(y) <= 2:
+        return x[0] == y[0]
+    return x.startswith(y) or y.startswith(x) or _sim(x, y) >= 0.8
+
+
+def _same_first(a: str, b: str) -> bool:
+    """Two written names that could be the same person: they share a name word
+    and nothing else contradicts ("Ava K." and "Ava Kim" yes, "Ava Kim" and "Brown, Ava" no)."""
+    ta, tb = _tokens(a), _tokens(b)
+    for x in ta:
+        for y in tb:
+            if len(x) > 1 and len(y) > 1 and _sim(x, y) >= 0.8:
+                ra, rb = [t for t in ta if t != x], [t for t in tb if t != y]
+                return not (ra and rb) or _compatible(ra[0], rb[0])
+    return False
+
+
+def weak_surname(name: str) -> bool:
+    """A written name with no surname, or only an initial: it can't tell apart two students with the same first name."""
+    t = _tokens(name)
+    return len(t) < 2 or min(len(t[0]), len(t[-1])) <= 2
+
+
 def _same_pic(a: dict, b: dict) -> bool:
     from .pdfio import same_picture
     return same_picture(a["up"].get("fingerprint", ""), b["up"].get("fingerprint", "")) and \
         same_picture(a["down"].get("fingerprint", ""), b["down"].get("fingerprint", ""))
+
+
+def piles(sheets: list[dict], students: list[dict], expected: dict) -> list[dict]:
+    """The stack cut into piles, each to be matched to one student."""
+    runs = split_at_others(build_runs(sheets), sheets, students, expected)
+    runs = split_dropped_names(runs, sheets, students, expected)
+    return split_contested(runs, sheets)
 
 
 def split_at_others(runs: list[dict], sheets: list[dict], students: list[dict], expected: dict) -> list[dict]:
@@ -225,6 +261,31 @@ def split_at_others(runs: list[dict], sheets: list[dict], students: list[dict], 
         b = {**r, "start": cut, "name": "", "tags": sorted(set(r["tags"]) | {"split"})}
         out.append(a)
         out.extend(split_at_others([b], sheets, students, expected))
+    return out
+
+
+def split_dropped_names(runs: list[dict], sheets: list[dict], students: list[dict], expected: dict) -> list[dict]:
+    """A student who wrote their name on their sheets and then stopped: the
+    nameless sheets after may be someone else's. They are split off and left for
+    staff when another student could have them (the next pile's student, with
+    the name written a sheet late, or anyone else whose position fits)."""
+    out = []
+    for k, r in enumerate(runs):
+        rs = run_sheets(r, sheets)
+        named_at = [i for i, x in enumerate(rs) if x["own"]]
+        if not named_at or named_at[-1] == len(rs) - 1:
+            out.append(r)
+            continue
+        tail = rs[named_at[-1] + 1:]
+        mine = [n for n in [r.get("name") or ""] + [x["own"] for x in rs if x["own"]] if n]
+        others = [st for st in students if all(name_score(n, st) < 0.85 for n in mine)]
+        start = tail[0]["ident"]
+        if not any(seq_fit(start, expected.get(st["id"]))[0] >= PLAUSIBLE for st in others):
+            out.append(r)
+            continue
+        cut = tail[0]["idx"]
+        out.append({**r, "end": cut - 1, "tags": list(r["tags"])})
+        out.append({**r, "start": cut, "name": "", "tags": sorted(set(r["tags"]) | {"split"})})
     return out
 
 
@@ -343,17 +404,32 @@ def name_score(written: str, student: dict) -> float:
     return round(min(best, 1.0), 3)
 
 
+EXACT = 0.9      # exactly the sheet the student is due to hand in
+CLOSE = 0.4      # within a booklet ahead, or up to ten sheets behind
+PLAUSIBLE = 0.15  # anywhere in the range: up to three booklets ahead or behind
+REACH = 30       # sheets either way that can still be a student's (a booklet is 10 sheets)
+
+
 def seq_fit(run_first: tuple[str, int], expected: tuple[str, int] | None) -> tuple[float, str]:
-    """How well a run's first sheet fits where a student left off."""
+    """How well a pile's first sheet fits where a student left off, 0 to 1.
+
+    Exactly the next sheet fits best. Students also jump ahead (sheets done or
+    marked outside Kumark, up to three booklets) or go back to repeat work, so
+    anything within 30 sheets either way still fits, less the further it is.
+    -1 means the student has no position yet."""
     if not expected or not expected[0]:
         return -1.0, "new"  # nothing to compare with
     d = linear(*run_first) - linear(*expected)
     if d == 0:
         return 1.0, "next"
     if 1 <= d <= 10:
-        return 0.6, "skipped"
-    if -20 <= d < 0:
-        return 0.4, "repeat"
+        return round(0.75 - 0.025 * (d - 1), 3), "skipped"  # 0.75 down to 0.53
+    if 11 <= d <= REACH:
+        return round(0.45 - 0.01 * (d - 11), 3), "ahead"  # 0.45 down to 0.26
+    if -10 <= d <= -1:
+        return round(0.6 - 0.02 * (-d - 1), 3), "repeat"  # 0.6 down to 0.42
+    if -REACH <= d <= -11:
+        return round(0.38 - 0.01 * (-d - 11), 3), "repeat"  # 0.38 down to 0.19
     return 0.0, "far"
 
 
@@ -382,8 +458,12 @@ def match_runs(runs: list[dict], sheets: list[dict], students: list[dict], expec
             res = {"student_id": r["student_id"], "state": "confirmed", "reason": "", "suggestions": [], "tags": []}
         else:
             res = _decide(r, rs, first, students, exp)
-            res = _small_gap(r, rs, res, prev, sheets, students, exp) or res
+            gap = _small_gap(r, rs, res, prev, sheets, students, exp)
+            if gap and (res["state"] != "auto" or res["student_id"] == gap["student_id"]):
+                res = gap  # the pile before carries on with a sheet or two missing
             res = _own_conflict(rs, res, students) or res
+            res = _shuffled_overlap(r, rs, res, students, exp) or res
+            res = _head_points_elsewhere(runs, r, res, sheets, students, exp) or res
         sid = res["student_id"]
         if sid and res["state"] in ("auto", "confirmed"):
             fit = seq_fit(first, exp.get(sid))[1]
@@ -408,10 +488,11 @@ def _name_later(runs, sheets, students, expected, out) -> None:
         if r.get("name") or res["state"] in ("auto", "confirmed") or i + 1 >= len(runs):
             continue
         nxt, nres = runs[i + 1], out[i + 1]
-        if not nxt.get("name") and "name_later" not in nres["tags"] or nres["state"] not in ("auto", "confirmed"):
-            continue
         rs, ns = run_sheets(r, sheets), run_sheets(nxt, sheets)
         if not rs or not ns:
+            continue
+        named = nxt.get("name") or any(x["own"] for x in ns) or "name_later" in nres["tags"]
+        if not named or nres["state"] not in ("auto", "confirmed"):
             continue
         last = max((x["ident"] for x in rs), key=lambda x: linear(*x))
         first_next = min((x["ident"] for x in ns), key=lambda x: linear(*x))
@@ -423,7 +504,7 @@ def _name_later(runs, sheets, students, expected, out) -> None:
         if own and name_score(own, st) < 0.6:
             continue
         first = min((x["ident"] for x in rs), key=lambda x: linear(*x))
-        if any(seq_fit(first, expected.get(x["id"]))[0] >= 0.4 for x in students if x["id"] != sid):
+        if any(seq_fit(first, expected.get(x["id"]))[0] >= PLAUSIBLE for x in students if x["id"] != sid):
             continue
         if i > 0 and out[i - 1]["state"] in ("auto", "confirmed") and out[i - 1]["student_id"] != sid:
             ps = run_sheets(runs[i - 1], sheets)  # it could just as well be the end of the pile before
@@ -432,6 +513,80 @@ def _name_later(runs, sheets, students, expected, out) -> None:
                 if plast[0] == first[0] and 1 <= first[1] - plast[1] <= 3:
                     continue
         out[i] = {"student_id": sid, "state": "auto", "reason": "", "suggestions": [], "tags": ["name_later"]}
+
+
+def _head_points_elsewhere(runs: list[dict], r: dict, res: dict, sheets: list[dict], students: list[dict], exp: dict) -> dict | None:
+    """A named pile straight after nameless sheets that lead into it: if those
+    sheets fit a student with a similar name, the name may be a slip for theirs
+    (written on the second sheet with the wrong initial), so staff decide."""
+    sid = res.get("student_id")
+    if res["state"] != "auto" or not sid or not r.get("name"):
+        return None
+    k = runs.index(r)
+    if k == 0 or runs[k - 1].get("name"):
+        return None
+    head, rs = run_sheets(runs[k - 1], sheets), run_sheets(r, sheets)
+    if not head or not rs or any(x["own"] for x in head):
+        return None
+    if not follows(max((x["ident"] for x in head), key=lambda x: linear(*x)), min((x["ident"] for x in rs), key=lambda x: linear(*x))):
+        return None
+    start = min((x["ident"] for x in head), key=lambda x: linear(*x))
+    for st in students:
+        if st["id"] != sid and name_score(r["name"], st) >= 0.5 and seq_fit(start, exp.get(st["id"]))[0] >= CLOSE:
+            me = next((s for s in students if s["id"] == sid), {})
+            return {"student_id": None, "state": "unsure",
+                    "reason": f"The name reads “{r['name']}”, but the sheets just before it fit {st['name']}, whose name is close.",
+                    "suggestions": _uniq([sid, st["id"]]), "tags": []}
+    return None
+
+
+def split_contested(runs: list[dict], sheets: list[dict]) -> list[dict]:
+    """Nameless sheets at the end of a pile that would just as well fill in or
+    carry on the pile after it (a shuffled pile with its first sheet on top)
+    are split off for staff."""
+    out = []
+    for k, r in enumerate(runs):
+        rs = run_sheets(r, sheets)
+        if k + 1 >= len(runs) or len(rs) < 2:
+            out.append(r)
+            continue
+        nxt = run_sheets(runs[k + 1], sheets)
+        nums = {x["ident"] for x in nxt}
+        if not nxt or len({x["ident"][0] for x in nxt}) != 1:
+            out.append(r)
+            continue
+        lv = next(iter(nums))[0]
+        lo, hi = min(n for _, n in nums), max(n for _, n in nums)
+        cut = None
+        for x in reversed(rs[1:]):  # from the end, nameless sheets only
+            if x["name"] or x["own"]:
+                break
+            l, n = x["ident"]
+            if l == lv and lo - 1 <= n <= hi + 1 and x["ident"] not in nums and "reordered" in (runs[k + 1].get("tags") or []):
+                cut = x["idx"]
+            else:
+                break
+        if cut is None:
+            out.append(r)
+            continue
+        out.append({**r, "end": cut - 1, "tags": list(r["tags"])})
+        out.append({**r, "start": cut, "name": "", "tags": sorted(set(r["tags"]) | {"split"})})
+    return out
+
+
+def _shuffled_overlap(r: dict, rs: list[dict], res: dict, students: list[dict], exp: dict) -> dict | None:
+    """A pile put back in order from shuffled sheets, when another student is due to
+    hand in one of those very sheets: some of them may be that student's."""
+    sid = res.get("student_id")
+    if "reordered" not in (r.get("tags") or []) or res["state"] != "auto" or not sid:
+        return None
+    for st in students:
+        if st["id"] != sid and any(seq_fit(x["ident"], exp.get(st["id"]))[0] >= EXACT for x in rs):
+            me = next((s for s in students if s["id"] == sid), {})
+            return {"student_id": None, "state": "unsure",
+                    "reason": f"These sheets were out of order, and {st['name']} is due to hand in some of the same numbers as {me.get('name')}.",
+                    "suggestions": _uniq([sid, st["id"]]), "tags": []}
+    return None
 
 
 def _own_conflict(rs: list[dict], res: dict, students: list[dict]) -> dict | None:
@@ -455,8 +610,8 @@ def _own_conflict(rs: list[dict], res: dict, students: list[dict]) -> dict | Non
 def _small_gap(r: dict, rs: list[dict], res: dict, prev, sheets: list[dict], students: list[dict], exp: dict) -> dict | None:
     """A nameless run straight after a filed run, one or two sheets further on in
     the same level, carries on that student's pile with sheets missing, as long
-    as no other student's next sheet is exactly where this run starts."""
-    if r.get("name") or res["state"] == "auto" or not prev:
+    as no other student could be handing in sheets where this run starts."""
+    if r.get("name") or (res["state"] == "auto" and res["tags"] != ["no_name"]) or not prev:
         return None
     pr, pres = prev
     if not pres["student_id"] or pres["state"] not in ("auto", "confirmed"):
@@ -472,8 +627,8 @@ def _small_gap(r: dict, rs: list[dict], res: dict, prev, sheets: list[dict], stu
     own = next((s["own"] for s in rs if s["own"]), "")
     if own and name_score(own, next((s for s in students if s["id"] == sid), {})) < 0.6:
         return None
-    if any(seq_fit(first, exp.get(s["id"]))[0] >= 0.9 for s in students if s["id"] != sid):
-        return None
+    if any(seq_fit(first, exp.get(s["id"]))[0] >= PLAUSIBLE for s in students if s["id"] != sid):
+        return None  # another student could just as well be handing these in
     return {"student_id": sid, "state": "auto", "reason": "", "suggestions": [], "tags": ["gap"]}
 
 
@@ -482,77 +637,116 @@ def _after(ident: tuple[str, int]) -> tuple[str, int]:
     return next_position(ident[0], ident[1])
 
 
+def _name_scores(r: dict, rs: list[dict], students: list[dict]) -> tuple[dict, list[dict], str, dict | None]:
+    """How well each student fits every name on the pile: the staff name in the
+    margin and the Name line on every sheet. Names that agree count for more.
+    Returns ({student id: score}, each name's own scores, the name to quote, a conflict or None)."""
+    margin = r.get("name") or ""
+    owns = list(dict.fromkeys(x["own"] for x in rs if x["own"]))
+    sources = [{st["id"]: name_score(n, st) for st in students} for n in ([margin] if margin else []) + owns]
+    scores, conflict = {}, None
+    for st in students:
+        m = name_score(margin, st) if margin else 0.0
+        o = max((name_score(x, st) for x in owns), default=0.0)
+        best = max(m, o)
+        if m >= 0.6 and o >= 0.6:
+            best = min(1.0, best + 0.1)  # the margin and the Name line agree
+        scores[st["id"]] = round(best, 3)
+    if margin and owns and students:
+        by_m = max(students, key=lambda st: name_score(margin, st))
+        by_o = max(students, key=lambda st: max(name_score(x, st) for x in owns))
+        if by_m["id"] != by_o["id"] and name_score(margin, by_m) >= 0.85 and max(name_score(x, by_o) for x in owns) >= 0.85 \
+                and name_score(margin, by_o) < 0.6:
+            conflict = {"student_id": None, "state": "unsure",
+                        "reason": f"The margin says “{margin}” but the Name line says “{owns[0]}”.",
+                        "suggestions": _uniq([by_m["id"], by_o["id"]]), "tags": []}
+    return scores, sources, margin or (owns[0] if owns else ""), conflict
+
+
 def _decide(r: dict, rs: list[dict], first: tuple[str, int], students: list[dict], exp: dict) -> dict:
-    name = r.get("name") or ""
-    own = next((s["own"] for s in rs if s["own"]), "")
+    """Who a pile belongs to, weighing every name on it against how its sheet
+    numbers fit each student's position."""
     fits = {s["id"]: seq_fit(first, exp.get(s["id"])) for s in students}
     by_seq = sorted(students, key=lambda s: -fits[s["id"]][0])
-    seq_sugg = [s["id"] for s in by_seq if fits[s["id"]][0] >= 0.4][:2]
+    seq_sugg = [s["id"] for s in by_seq if fits[s["id"]][0] >= PLAUSIBLE][:2]
     here = label(*first)
-    if name:
-        return _by_name(name, students, fits, exp, here, seq_sugg)
-    strong = [s for s in students if fits[s["id"]][0] >= 0.9]
-    possible = [s for s in students if fits[s["id"]][0] >= 0.4]
+    scores, sources, said, conflict = _name_scores(r, rs, students)
+    if conflict:
+        return conflict
+    margin = r.get("name") or ""
     unreadable = False
-    own = rs[0]["own"]  # the Name line on the pile's first sheet: a later sheet's may belong to a pile that joined on
-    if own:
-        # the student's own name on the Name line counts as a name, like one written by staff
-        res = _by_name(own, students, fits, exp, here, seq_sugg)
-        if res["state"] == "auto" and "numbers_differ" in res["tags"]:
-            # a child's handwriting is read less surely than staff's: with the numbers nowhere near, ask
+    if said:
+        res = _by_name(said, scores, students, fits, exp, here, seq_sugg, sources)
+        if not margin and res["state"] == "auto" and "numbers_differ" in res["tags"]:
+            # only the Name line, read less surely than staff writing, and the numbers nowhere near: ask
             best = next(s for s in students if s["id"] == res["student_id"])
             e = exp.get(best["id"])
             why = f"{best['name']} is on {label(*e)} and this pile starts at {here}" if e else f"this pile starts at {here}"
-            return {"student_id": None, "state": "unsure", "reason": f"The Name line reads “{own}”, but {why}.",
+            return {"student_id": None, "state": "unsure", "reason": f"The Name line reads “{said}”, but {why}.",
                     "suggestions": _uniq([best["id"]] + seq_sugg), "tags": []}
-        if res["state"] != "unknown":
+        if res["state"] != "unknown" or margin:
             return res
-        unreadable = True  # it matches no student: go by the sheet numbers, flagged
-    # no name at all: the sheet numbers must point at exactly one student
+        unreadable = True  # a Name line that matches no student: go by the sheet numbers, flagged
+    # no usable name: the sheet numbers must point clearly at one student
     tag = ["name_unclear"] if unreadable else ["no_name"]
-    if "split" in (r.get("tags") or []) and not own:
-        # split off because another student is due here: never guessed
+    if "split" in (r.get("tags") or []) and not unreadable:
+        possible = [s for s in by_seq if fits[s["id"]][0] >= PLAUSIBLE]
         return {"student_id": None, "state": "unsure",
                 "reason": f"These sheets ({here} onward) carry straight on from the pile before, but another student is due to hand in {here}.",
                 "suggestions": _uniq([s["id"] for s in possible[:3]]), "tags": []}
-    if len(strong) == 1 and len(possible) == 1:
-        return {"student_id": strong[0]["id"], "state": "auto", "reason": "", "suggestions": [], "tags": tag}
-    lead = f"The name reads “{own}”, which matches no student" if unreadable else "No name on this pile"
-    if possible:
+    ranked = [s for s in by_seq if fits[s["id"]][0] >= PLAUSIBLE]
+    unplaced = any(fits[s["id"]][0] < 0 for s in students)  # a student with no sheets yet could own any pile
+    if len(ranked) == 1 and (fits[ranked[0]["id"]][0] >= 0.5 or not unplaced):
+        return {"student_id": ranked[0]["id"], "state": "auto", "reason": "", "suggestions": [], "tags": tag}
+    lead = f"The name reads “{said}”, which matches no student" if unreadable else "No name on this pile"
+    if ranked:
         return {"student_id": None, "state": "unsure",
-                "reason": f"{lead}, and its sheets ({here} onward) fit {' and '.join(s['name'] for s in possible[:2])}." if len(possible) > 1
-                else f"{lead}. Its sheets ({here} onward) are closest to {possible[0]['name']}.",
-                "suggestions": _uniq([s["id"] for s in possible[:3]]), "tags": []}
+                "reason": f"{lead}, and its sheets ({here} onward) fit {' and '.join(s['name'] for s in ranked[:2])}." if len(ranked) > 1
+                else f"{lead}. Its sheets ({here} onward) are closest to {ranked[0]['name']}.",
+                "suggestions": _uniq([s["id"] for s in ranked[:3]]), "tags": []}
     out = {"student_id": None, "state": "unknown", "reason": f"{lead}, and its sheets ({here} onward) don't follow on from any student.",
            "suggestions": [], "tags": []}
     if unreadable:
-        out["new_name"] = own
+        out["new_name"] = said
     return out
 
 
-def _by_name(name: str, students: list[dict], fits: dict, exp: dict, here: str, seq_sugg: list) -> dict:
-    """File a named pile with the student whose name fits best. Sheet numbers
+def _by_name(name: str, scores: dict, students: list[dict], fits: dict, exp: dict, here: str, seq_sugg: list,
+             sources: list[dict] | None = None) -> dict:
+    """File a named pile with the student whose names fit best. Sheet numbers
     break a tie between look-alike names, and stop a weak or one-letter match
     when another student fits the numbers and the named one doesn't."""
-    scored = sorted(((name_score(name, s), s) for s in students), key=lambda t: -t[0])
+    scored = sorted(((scores.get(s["id"], 0.0), s) for s in students), key=lambda t: -t[0])
     top = scored[0][0] if scored else 0.0
     if top < 0.5:
         return {"student_id": None, "state": "unknown", "reason": f"The name reads “{name}”, and no student matches it.",
                 "suggestions": seq_sugg, "tags": [], "new_name": name}
     contenders = [s for sc, s in scored if sc >= 0.5 and top - sc < 0.1]
-    fit = lambda s: fits[s["id"]][0]  # -1: no position yet; 0: nowhere near; up to 1: exactly where they left off
+    for src in sources or []:  # each name narrows it down: "Maya P." fits two Mayas, "Maya Patel" only one
+        best_here = max(src.get(c["id"], 0.0) for c in contenders)
+        if len(contenders) > 1 and best_here >= 0.5:
+            contenders = [c for c in contenders if src.get(c["id"], 0.0) >= best_here - 0.1]
+    fit = lambda s: fits[s["id"]][0]  # -1: no position yet; 0: further than three booklets; up to 1: exactly where they left off
     if len(contenders) == 1:
         best = contenders[0]
-        rivals = [s for sc, s in scored[1:] if sc >= 0.5 and fit(s) >= 0.4]
+        rivals = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= PLAUSIBLE]
         if fit(best) == 0 and (rivals or top < 0.8):
             e = exp.get(best["id"])
             why = f"{best['name']} is on {label(*e)} and this pile starts at {here}" if e else f"this pile starts at {here}"
             return {"student_id": None, "state": "unsure", "reason": f"The name reads “{name}”, but {why}.",
                     "suggestions": _uniq([best["id"]] + [s["id"] for s in rivals] + seq_sugg), "tags": []}
-        twins = [s for sc, s in scored[1:] if sc >= 0.5 and fit(best) >= 0.9 and fit(s) >= 0.9]
-        if twins:  # a look-alike name at the very same sheets: one letter is all that tells them apart
+        better = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= CLOSE and fit(s) - max(fit(best), 0) >= 0.3]
+        if better:  # a weak fit for the named student, and a student with a similar name fits the numbers clearly better
+            e = exp.get(best["id"])
+            why = f"{best['name']} is on {label(*e)}" if e else f"{best['name']} has no sheets yet"
             return {"student_id": None, "state": "unsure",
-                    "reason": f"“{name}” is closest to {best['name']}, but {twins[0]['name']} is due to hand in the same sheets.",
+                    "reason": f"The name reads “{name}”, but {why} and {better[0]['name']} is closer to {here}.",
+                    "suggestions": _uniq([best["id"]] + [s["id"] for s in better]), "tags": []}
+        twins = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= CLOSE and fit(s) >= fit(best) - 0.1
+                 and (weak_surname(name) or top - sc < 0.15)]
+        if twins:  # a look-alike name about as close to these sheets: one letter is all that tells them apart
+            return {"student_id": None, "state": "unsure",
+                    "reason": f"“{name}” is closest to {best['name']}, but {twins[0]['name']} is just as close to these sheets.",
                     "suggestions": _uniq([best["id"]] + [s["id"] for s in twins]), "tags": []}
         tags = ["name_unclear"] if top < 0.8 else []
         if fit(best) == 0:
@@ -560,7 +754,7 @@ def _by_name(name: str, students: list[dict], fits: dict, exp: dict, here: str, 
         return {"student_id": best["id"], "state": "auto", "reason": "", "suggestions": [], "tags": tags}
     # look-alike names ("Maya" with two Mayas): the sheet numbers decide
     ranked = sorted(contenders, key=lambda s: -fit(s))
-    if fit(ranked[0]) >= 0.6 and all(fit(s) == 0 for s in ranked[1:]):  # only one of them could have these sheets
+    if fit(ranked[0]) >= 0.5 and all(fit(s) == 0 for s in ranked[1:]):  # only one of them could have these sheets
         return {"student_id": ranked[0]["id"], "state": "auto", "reason": "", "suggestions": [], "tags": ["same_name"]}
     return {"student_id": None, "state": "unsure",
             "reason": f"“{name}” could be {' or '.join(s['name'] for s in contenders[:2])}, and the sheet numbers don't decide.",
