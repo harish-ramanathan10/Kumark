@@ -288,7 +288,7 @@ def _expected(stack_id: int, students: list[dict]) -> dict:
     package from another stack (approved or not) already goes past it."""
     out = {}
     for s in students:
-        best = (s["level"], s["next_sheet"]) if s["level"] else None
+        best = (s["level"], s["next_sheet"]) if s["level"] and s.get("sheet_known", 1) else None
         for r in db.q("""SELECT p.level, MAX(p.sheet_number) n FROM page p JOIN submission sb ON sb.id=p.submission_id
                          WHERE sb.student_id=? AND (sb.stack_id IS NULL OR sb.stack_id<>?) AND p.level<>'' AND p.sheet_number IS NOT NULL
                          GROUP BY p.level""", (s["id"], stack_id)):
@@ -300,7 +300,7 @@ def _expected(stack_id: int, students: list[dict]) -> dict:
 
 
 def _students() -> list[dict]:
-    rows = db.q("SELECT id, name, short_name, level, next_sheet, workload, workload_pos FROM student WHERE active=1")
+    rows = db.q("SELECT id, name, short_name, level, next_sheet, sheet_known, workload, workload_pos FROM student WHERE active=1")
     for r in rows:
         r["workload"] = workloads.parse(_j(r["workload"], []) if (r["workload"] or "").startswith("[") else r["workload"]) if r["workload"] else []
     return rows

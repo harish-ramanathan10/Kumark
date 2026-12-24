@@ -357,12 +357,12 @@ def advance_student(sid: int) -> None:
     if sub["first_sheet"] > last:
         last = sub["first_sheet"]
     level, nxt = next_position(sub["level"], last)
-    st = db.one("SELECT level, next_sheet FROM student WHERE id=?", (sub["student_id"],))
+    st = db.one("SELECT level, next_sheet, sheet_known FROM student WHERE id=?", (sub["student_id"],))
     if st is None:
         return
-    cur = (level_rank(st["level"]), st["next_sheet"] or 0) if st["level"] else (-2, 0)
+    cur = (level_rank(st["level"]), st["next_sheet"] or 0) if st["level"] and st["sheet_known"] else (-2, 0)
     if (level_rank(level), nxt) > cur:
-        db.run("UPDATE student SET level=?, next_sheet=? WHERE id=?", (level, nxt, sub["student_id"]))
+        db.run("UPDATE student SET level=?, next_sheet=?, sheet_known=1 WHERE id=?", (level, nxt, sub["student_id"]))
 
 
 def _refresh_summary(sid: int) -> None:

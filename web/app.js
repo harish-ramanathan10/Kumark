@@ -66,7 +66,7 @@ const sheetsOf = s => {
   const r = s.first_sheet ? (s.sheet_count > 1 ? `${s.first_sheet}–${s.first_sheet + s.sheet_count - 1}` : `${s.first_sheet}`) : '';
   return `${s.level || ''} ${r}`.trim();
 };
-const nextOf = st => st && st.level ? `${st.level} ${st.next_sheet || 1}` : '';
+const levelOf = st => st && st.level ? `Level ${st.level}` : '';
 const busy = st => st === 'queued' || st === 'grading';
 const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Printed', 'ok'], failed: ['Failed', 'red'] };
 const stateHtml = (st, reviewed) => { const [t, c] = st !== 'approved' && reviewed && !busy(st) ? ['Reviewed', 'ind'] : STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
@@ -77,14 +77,14 @@ const stackName = k => { const d = new Date(k.created_at * 1000), today = new Da
 // what each tag on a package or sheet means, in a few words
 const TAG = { part_set: 'Part set', missing: 'Sheets missing', corrected: 'Number corrected', upside_down: 'Upside down', turned: 'Turned over',
   name_later: 'Name on a later sheet', no_name: 'No name written', repeat: 'Repeat', same_name: 'Same short name', reordered: 'Pile was out of order',
-  gap: 'Sheets skipped', name_unclear: 'Name hard to read', merged: 'Joined', split: 'Split', blank: 'Blank', not_worksheet: 'Not a worksheet', left_out: 'Left out' };
+  gap: 'Sheets skipped', numbers_differ: 'Unusual sheets', name_unclear: 'Name hard to read', merged: 'Joined', split: 'Split', blank: 'Blank', not_worksheet: 'Not a worksheet', left_out: 'Left out' };
 const TAG_TIP = { part_set: 'Fewer sheets than this student’s workload set. Join it to the package before if they belong together.',
   missing: 'There is a gap in the sheet numbers.', corrected: 'One sheet number was misread and put right from the sheets around it.',
   upside_down: 'A sheet sat upside down in the stack. Its marks print upside down too, so they land on its questions.',
   turned: 'A sheet was turned over in the stack. Each side still gets its own marks.', name_later: 'The name was written on a later sheet than the first.',
   no_name: 'No name on these sheets, in the margin or on the Name line. Kumark placed them from the sheet numbers.', repeat: 'These sheets come before where the student had got to.',
   same_name: 'Two students share this short name; the sheet numbers decided.', reordered: 'The pile was out of order; Kumark put it back in sheet order.',
-  gap: 'A sheet or two is missing between this pile and the one before.', name_unclear: 'The first name matched but the initial was hard to read.' };
+  gap: 'A sheet or two is missing between this pile and the one before.', numbers_differ: 'The name matched, but these sheets are far from where the student is up to, such as review work.', name_unclear: 'The first name matched but the initial was hard to read.' };
 const tagsHtml = (tags, cls = '') => (tags || []).filter(t => !String(t).startsWith('missing:')).map(t => `<span class="tagp ${cls}" title="${esc(TAG_TIP[t] || '')}">${esc(TAG[t] || t)}</span>`).join('')
   + ((tags || []).filter(t => String(t).startsWith('missing:')).length ? `<span class="tagp" title="Missing sheet numbers">Missing ${esc((tags || []).filter(t => String(t).startsWith('missing:')).map(t => t.slice(8)).join(', '))}</span>` : '');
 // Short form (10, 9, 8 ... or a letter) where space is tight; the printed label (80%, A) where there's room. Never both.
@@ -243,7 +243,7 @@ function drawSide(active) {
     <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan stack</button>
     <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}${k === 'stacks' && o.stacks_to_review ? `<span class="badge">${o.stacks_to_review > 99 ? '99+' : o.stacks_to_review}</span>` : ''}</a>`).join('')}</nav>
     <div class="slab"><span>Students</span><a href="#/students">All</a></div>
-    <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? 'Next ' + esc(nextOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
+    <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? esc(levelOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
     <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
       <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc((S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || (S.me ? S.me.email : ''))}</small></div></button></div>`;
   if (side._h !== html) { side.innerHTML = html; side._h = html; }
@@ -831,7 +831,7 @@ function pickStudent(runId) {
   const list = () => {
     const q = st.q.toLowerCase();
     const items = S.students.filter(s => !q || s.name.toLowerCase().includes(q));
-    let html = items.map(s => `<button class="sopt" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'New student'}</small></div></button>`).join('');
+    let html = items.map(s => `<button class="sopt" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'New student'}</small></div></button>`).join('');
     if (st.q.trim() && !S.students.some(s => s.name.toLowerCase() === q)) html += `<button class="sopt" data-new="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
     $('pklist').innerHTML = html || '<div class="mu" style="padding:12px">Type a name to add a student.</div>';
   };
@@ -1039,7 +1039,7 @@ async function pStudents() {
     <div class="r"><button class="btn p" data-act="addStudent">${ic('plus', 18, 2.6)}Add student</button></div></div>
     <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
       <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b></div></div>
-      <div class="row"><div><small class="mu">Next sheet</small><b>${s.level ? `${esc(s.level)} ${s.next_sheet}` : '–'}</b></div>
+      <div class="row"><div><small class="mu">Level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
         <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}</div>${S.students.length ? '' : '<div class="empty"><span class="seal">K</span><b>No students yet</b></div>'}`);
 }
 async function pStudent(id) {
@@ -1053,7 +1053,7 @@ async function pStudent(id) {
       <div class="meta"><span class="mc">Workload <b>${esc(s.workload_label)}</b></span></div></div>
     <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button></div></div>
     <div class="prof stagger">
-      <div class="card tile red"><small>Next sheet</small><b>${s.level ? esc(s.level) + ' ' + s.next_sheet : '–'}</b></div>
+      <div class="card tile red"><small>Level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
       <div class="card tile"><small>Worksheets</small><b>${st.worksheets || 0}</b></div>
       <div class="card tile"><small>Average score</small><b>${st.avg == null ? '–' : Math.round(st.avg)}<sub>${st.avg == null ? '' : '%'}</sub></b></div>
       <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
@@ -1449,8 +1449,7 @@ function studentDialog(s = null) {
   const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2>
     <form class="form" id="sform">
       <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
-      <div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3"></label>
-        <label class="field"><span>Next sheet</span><input class="inp" name="next_sheet" value="${s && s.level ? s.next_sheet : ''}" inputmode="numeric"></label></div>
+      <label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3"></label>
       <div class="field"><span>Workload</span><div id="wpick"></div></div>
       <div class="ferr" id="serr"></div>
       <div class="acts">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
@@ -1461,9 +1460,7 @@ function studentDialog(s = null) {
     e.preventDefault();
     const data = Object.fromEntries(new FormData(f));
     if (!data.name.trim()) { $('serr').textContent = 'Enter a name'; f.name.focus(); return; }
-    if (data.next_sheet && !/^\d+$/.test(data.next_sheet.trim())) { $('serr').textContent = 'Next sheet must be a whole number'; return; }
     data.workload = picker.value();
-    if (!data.next_sheet) delete data.next_sheet;
     const btn = f.querySelector('button[type=submit]');
     btn.classList.add('busy'); btn.disabled = true;
     try {
@@ -1576,7 +1573,7 @@ async function openPalette() {
     const studs = S.students.filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 6);
     const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
     const cmds = [{ label: 'Scan stack', href: null, act: () => scanStack(), icon: 'plus' }, { label: 'Upload PDFs', href: null, act: () => newStack(), icon: 'up' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
-    st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? 'Next ' + esc(nextOf(s)) : 'Student'}</small></div>` })),
+    st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'Student'}</small></div>` })),
       ...ws.map(s => ({ href: '#/review/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
       ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.icon || 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
     st.i = Math.min(st.i, Math.max(0, st.items.length - 1));

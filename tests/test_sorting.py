@@ -67,7 +67,7 @@ def test_name_written_on_the_second_sheet():
     assert owners(sheets, runs, res) == {0: 1, 1: 1, 2: 1}
     # but not when the sheet before says it's someone else's, or another student starts there
     sheets, runs, res = sort([sheet("C", 130, own="Chloe Nguyen"), sheet("C", 131, "Maya P.")])
-    assert owners(sheets, runs, res)[0] is None
+    assert owners(sheets, runs, res)[0] == 3 and "numbers_differ" in res[0]["tags"]  # her name wins, flagged
 
 
 def test_shuffled_pile_is_kept_together():
@@ -474,3 +474,22 @@ def test_fit_is_graded_by_distance():
     assert f(131) == 1.0 > f(132) > f(140) > f(141) > f(161) > 0 == f(162)
     assert f(130) > f(121) > f(120) > f(101) > 0 == f(100)
     assert sorting.seq_fit(("D", 1), ("C", 200)) == (0.75, "skipped")  # one ahead, across levels
+
+
+def test_a_clear_name_wins_over_far_sheet_numbers():
+    # review work 100 sheets back: the name decides, and the pile is flagged
+    for kw in ({"name": "Maya P."}, {"own": "Maya Patel"}):
+        sheets, runs, res = sort([sheet("C", 31, **kw), sheet("C", 32, **kw)])
+        assert res[0]["student_id"] == 1 and res[0]["state"] == "auto" and "numbers_differ" in res[0]["tags"], kw
+    # a full name still wins when another Maya is due at those very sheets
+    st = STUDENTS + [{"id": 7, "name": "Maya Kim", "short_name": "", "level": "C", "next_sheet": 31}]
+    sheets, runs, res = sort([sheet("C", 31, "Maya Patel")], st)
+    assert res[0]["student_id"] == 1 and "numbers_differ" in res[0]["tags"]
+    # but "Maya P." fits two Maya P.s: then the numbers decide
+    st = STUDENTS + [{"id": 7, "name": "Maya Peters", "short_name": "", "level": "C", "next_sheet": 31}]
+    sheets, runs, res = sort([sheet("C", 31, "Maya P.")], st)
+    assert res[0]["student_id"] == 7 and "same_name" in res[0]["tags"]
+    # and an initial that doesn't fit the student due there is asked about, not trusted
+    st = STUDENTS + [{"id": 7, "name": "Maya Kim", "short_name": "", "level": "C", "next_sheet": 31}]
+    sheets, runs, res = sort([sheet("C", 31, "Maya P.")], st)
+    assert res[0]["state"] == "unsure" and set(res[0]["suggestions"]) == {1, 7}

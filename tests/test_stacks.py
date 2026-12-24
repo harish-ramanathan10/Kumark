@@ -453,3 +453,16 @@ def test_review_feeds_every_stack_in_order(http, monkeypatch):
     http(f"/api/submissions/{a['packages'][0]['id']}/reopen", {})
     assert http(f"/api/stacks/{a['id']}")["status"] == "review"
     assert http(f"/api/review/order?stack={a['id']}")["items"][0]["id"] == a["packages"][0]["id"]
+
+
+def test_a_new_students_sheet_is_learnt_not_guessed(kumark):
+    from station import students as st_mod
+    s = st_mod.create({"name": "Leo Brown", "level": "C"})  # level only: where in C isn't known yet
+    assert s["sheet_known"] == 0
+    rows = stacks._students()
+    assert stacks._expected(0, [r for r in rows if r["id"] == s["id"]]) == {s["id"]: None}
+    s = st_mod.update(s["id"], {"next_sheet": 40})
+    assert s["sheet_known"] == 1
+    s = st_mod.update(s["id"], {"level": "D"})  # moved up a level: the sheet in it is learnt again
+    assert s["sheet_known"] == 0
+    assert st_mod.create({"name": "Mia Kim", "level": "B", "next_sheet": 12})["sheet_known"] == 1

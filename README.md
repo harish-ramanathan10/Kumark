@@ -15,7 +15,7 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
 0. The first time you open Kumark, create an instructor account. Each instructor can
    have their own. Kumark keeps you signed in on that computer for 30 days.
-1. **Students and workloads.** Add each student (name, level, next sheet) and set their
+1. **Students and workloads.** Add each student (name and level) and set their
    **workload** in booklets. With one booklet, click between two sheets on the booklet bar
    to split or join there, or pick *Whole*, *Halves*, *Thirds*, *Quarters* or *Fifths*: a
    *Thirds* student's packages are always sheets 1-3, 4-7 and 8-10. With two to four
@@ -44,7 +44,7 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    on the last one **Finish stack**. The **Review** page in the sidebar keeps feeding workbooks
    from every stack, oldest stack first, and its number is how many are left.
 6. **Print marking.** Once every workbook in the stack is reviewed, one button prints the marks straight onto
-   the sheets in the tray, two-sided and at actual size. Each student's level and next sheet
+   the sheets in the tray, two-sided and at actual size. Each student's level and place
    move forward, and only ever forward. With **One side at a time** printing, Kumark prints
    the first side, then asks you to put the stack back turned over.
 
@@ -65,7 +65,9 @@ number, the same sheet scanned twice, sheets already marked before, and scanner 
 that don't match. Each one either fixes itself from the sheet numbers or lands on the
 Sort out list.
 
-**Sheet numbers.** Kumark knows where each student is up to. The exact next sheet fits
+**Sheet numbers.** Kumark keeps track of where each student is up to from the sheets it
+scans (the screens show only the level; a new student's place is learnt from their first
+stack). The exact next sheet fits
 best, but students also jump ahead (sheets done or marked outside Kumark) or go back to
 repeat, so anything up to 30 sheets (three booklets) either way still fits, less the further
 it is. A pile with no name is filed only when one student is within that range; with two,

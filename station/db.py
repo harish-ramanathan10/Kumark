@@ -198,7 +198,8 @@ def connect() -> sqlite3.Connection:
 
 
 MIGRATIONS = {
-    "student": {"short_name": "TEXT DEFAULT ''", "workload": "TEXT DEFAULT ''", "workload_pos": "INTEGER NOT NULL DEFAULT 0"},
+    "student": {"short_name": "TEXT DEFAULT ''", "workload": "TEXT DEFAULT ''", "workload_pos": "INTEGER NOT NULL DEFAULT 0",
+                "sheet_known": "INTEGER NOT NULL DEFAULT 1"},
     "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER", "grades": "TEXT DEFAULT ''",
                    "kind": "TEXT NOT NULL DEFAULT 'upload'", "stack_id": "INTEGER REFERENCES stack(id) ON DELETE CASCADE",
                    "stack_pos": "INTEGER", "tags": "TEXT DEFAULT '[]'", "workload_index": "INTEGER", "reviewed_at": "REAL"},

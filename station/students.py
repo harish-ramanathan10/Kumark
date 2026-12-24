@@ -121,6 +121,7 @@ def create(data: dict) -> dict:
     sid = db.insert("student", {
         "name": name[:80], "grade": "", "subject": "Math",
         "level": _level(data.get("level")), "next_sheet": _int(data.get("next_sheet"), 1),
+        "sheet_known": 1 if str(data.get("next_sheet") or "").strip() else 0,  # learnt from their first stack otherwise
         "notes": str(data.get("notes", ""))[:2000], "active": 1, "created_at": time.time(),
         "short_name": _short(data.get("short_name")), "workload": json.dumps(workloads.parse(data["workload"]) if "workload" in data else [10]), "workload_pos": 0,
     })
@@ -145,6 +146,12 @@ def update(student_id: int, data: dict) -> dict | None:
             else:
                 v = str(v)
             allowed[k] = v
+    if "next_sheet" in allowed:
+        allowed["sheet_known"] = 1
+    elif "level" in allowed:
+        cur = db.one("SELECT level FROM student WHERE id=?", (student_id,))
+        if cur and cur["level"] != allowed["level"]:
+            allowed["sheet_known"] = 0  # a new level: where in it is learnt from the next stack
     if "name" in allowed:
         allowed["name"] = allowed["name"].strip()[:80]
         if not allowed["name"]:

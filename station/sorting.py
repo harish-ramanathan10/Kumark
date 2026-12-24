@@ -677,13 +677,6 @@ def _decide(r: dict, rs: list[dict], first: tuple[str, int], students: list[dict
     unreadable = False
     if said:
         res = _by_name(said, scores, students, fits, exp, here, seq_sugg, sources)
-        if not margin and res["state"] == "auto" and "numbers_differ" in res["tags"]:
-            # only the Name line, read less surely than staff writing, and the numbers nowhere near: ask
-            best = next(s for s in students if s["id"] == res["student_id"])
-            e = exp.get(best["id"])
-            why = f"{best['name']} is on {label(*e)} and this pile starts at {here}" if e else f"this pile starts at {here}"
-            return {"student_id": None, "state": "unsure", "reason": f"The Name line reads “{said}”, but {why}.",
-                    "suggestions": _uniq([best["id"]] + seq_sugg), "tags": []}
         if res["state"] != "unknown" or margin:
             return res
         unreadable = True  # a Name line that matches no student: go by the sheet numbers, flagged
@@ -729,18 +722,17 @@ def _by_name(name: str, scores: dict, students: list[dict], fits: dict, exp: dic
     fit = lambda s: fits[s["id"]][0]  # -1: no position yet; 0: further than three booklets; up to 1: exactly where they left off
     if len(contenders) == 1:
         best = contenders[0]
-        rivals = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= PLAUSIBLE]
+        rivals = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= PLAUSIBLE
+                  and (weak_surname(name) or top - sc < 0.15)]
         if fit(best) == 0 and (rivals or top < 0.8):
-            e = exp.get(best["id"])
-            why = f"{best['name']} is on {label(*e)} and this pile starts at {here}" if e else f"this pile starts at {here}"
-            return {"student_id": None, "state": "unsure", "reason": f"The name reads “{name}”, but {why}.",
-                    "suggestions": _uniq([best["id"]] + [s["id"] for s in rivals] + seq_sugg), "tags": []}
-        better = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= CLOSE and fit(s) - max(fit(best), 0) >= 0.3]
-        if better:  # a weak fit for the named student, and a student with a similar name fits the numbers clearly better
-            e = exp.get(best["id"])
-            why = f"{best['name']} is on {label(*e)}" if e else f"{best['name']} has no sheets yet"
             return {"student_id": None, "state": "unsure",
-                    "reason": f"The name reads “{name}”, but {why} and {better[0]['name']} is closer to {here}.",
+                    "reason": f"The name reads “{name}”, but these sheets ({here} onward) are far from where {best['name']} is up to.",
+                    "suggestions": _uniq([best["id"]] + [s["id"] for s in rivals] + seq_sugg), "tags": []}
+        better = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= CLOSE and fit(s) - max(fit(best), 0) >= 0.3
+                  and (weak_surname(name) or top - sc < 0.15)]  # a full, clear name wins over the numbers
+        if better:  # a weak fit for the named student, and a student with a similar name fits the numbers clearly better
+            return {"student_id": None, "state": "unsure",
+                    "reason": f"The name reads “{name}”, but these sheets ({here} onward) are closer to where {better[0]['name']} is up to.",
                     "suggestions": _uniq([best["id"]] + [s["id"] for s in better]), "tags": []}
         twins = [s for sc, s in scored if s is not best and sc >= 0.5 and fit(s) >= CLOSE and fit(s) >= fit(best) - 0.1
                  and (weak_surname(name) or top - sc < 0.15)]

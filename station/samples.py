@@ -510,7 +510,7 @@ def test_stack(students: list[dict], opts: dict, mode: str = "one_side") -> tupl
     for s in chosen:
         # start where the student is up to, after anything already scanned for them
         level = s.get("level") or rng.choice(["3A", "2A", "A", "B", "C", "D", "E", "F", "G", "H", "I"])
-        start = int(s.get("next_sheet") or 1) if s.get("level") else rng.randint(1, 150)
+        start = int(s.get("next_sheet") or 1) if s.get("level") and s.get("sheet_known", 1) else rng.randint(1, 150)
         n = rng.randint(lo, hi)
         nums = list(range(start, min(start + n, 201)))
         mix = []
