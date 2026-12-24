@@ -127,7 +127,7 @@ def demo_load(stack_id: int, files: list[tuple[int, int, bytes]]) -> None:
 def scan_feeder(stack_id: int, pass_no: int, both_sides: bool) -> bytes:
     """Scan everything in the feeder and return it as one PDF."""
     s = config.get_settings()
-    if s.scanner_device == DEMO_SCANNER:
+    if stack_id in _DEMO_STACKS or s.scanner_device == DEMO_SCANNER:
         time.sleep(float(_demo_delay()))
         pdf = _DEMO_STACKS.get(stack_id, {}).get(pass_no)
         if pdf is None:
@@ -171,7 +171,7 @@ def scan_feeder(stack_id: int, pass_no: int, both_sides: bool) -> bytes:
 def feeder_ready(stack_id: int, since: float) -> bool | None:
     """True when paper is back in the feeder; None if the scanner can't tell."""
     s = config.get_settings()
-    if s.scanner_device == DEMO_SCANNER:
+    if stack_id in _DEMO_STACKS or s.scanner_device == DEMO_SCANNER:
         return time.time() - since >= float(_demo_flip())
     if not windows():
         return None

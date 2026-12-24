@@ -27,7 +27,8 @@ def wait(http, sid, timeout=120):
     t0 = time.time()
     while time.time() - t0 < timeout:
         s = http(f"/api/stacks/{sid}")
-        if s["status"] not in ("uploading", "reading", "sorting") and not submissions.busy_job("stack", sid) and not submissions.busy_job("summaries", sid):
+        assert not (s.get("scan") or {}).get("step") == "error", s["scan"]
+        if not s.get("scan") and s["status"] not in ("uploading", "reading", "sorting") and not submissions.busy_job("stack", sid) and not submissions.busy_job("summaries", sid):
             return s
         time.sleep(0.2)
     raise AssertionError("stack timed out")
@@ -275,7 +276,9 @@ def test_database_from_2_2_is_upgraded(tmp_path, kumark):
 
 
 @pytest.mark.parametrize("mode", ["one_side", "both_sides"])
-def test_test_stack_generator(http, mode):
+def test_test_stack_generator(http, mode, monkeypatch):
+    monkeypatch.setenv("KUMARK_DEMO_SCAN_DELAY", "0")
+    monkeypatch.setenv("KUMARK_DEMO_FLIP", "0")
     signin(http)
     http("/api/test-stack", {"options": {}, "action": "create"}, expect=400)  # no students yet
     students(http)
@@ -296,7 +299,9 @@ def test_test_stack_generator(http, mode):
     assert "answer_key.txt" in names and len([n for n in names if n.endswith(".pdf")]) == (2 if mode == "one_side" else 1)
 
 
-def test_test_stacks_never_reuse_earlier_sheets(http):
+def test_test_stacks_never_reuse_earlier_sheets(http, monkeypatch):
+    monkeypatch.setenv("KUMARK_DEMO_SCAN_DELAY", "0")
+    monkeypatch.setenv("KUMARK_DEMO_FLIP", "0")
     signin(http)
     students(http)
     neat = {k: 0 for k in ("shuffle", "turned", "upside", "blank", "missing", "repeat", "no_name", "name_later", "name_forms", "misspell", "own_name")}
@@ -379,3 +384,24 @@ def test_print_marking_waits_for_sort_out(http):
     r = http(f"/api/stacks/{sid}/print-marking", {"top": "first", "face": "down"})
     assert r["printed"] is False and r["files"] and r["stack"]["status"] == "printed"  # no printer: a print file to open
     assert all(p["status"] == "approved" for p in r["stack"]["packages"])
+
+
+def test_printer_setup_scans_with_the_scanner(http):
+    signin(http)
+    http("/api/setup/scan-device", {"pass": 1}, expect=400)  # no scanner chosen
+    http("/api/settings", {"scanner_device": "demo", "scanner_mode": "one_side"})
+    http("/api/setup/scan-device", {"pass": 1})
+    http("/api/setup/scan-device", {"pass": 2})
+    assert http("/api/setup/check", {})["ok"]
+
+
+def test_answers_to_check_belong_to_their_stack(http):
+    signin(http)
+    students(http)
+    sid = upload(http, samples.stack_pdfs(PILES, "one_side", second_reversed=True, seed=3))
+    http(f"/api/stacks/{sid}/start", {})
+    wait(http, sid)
+    every = http("/api/review")["items"]
+    mine = http(f"/api/review?stack={sid}")["items"]
+    assert mine and all(i["stack_id"] == sid for i in mine) and len(mine) == len([i for i in every if i["stack_id"] == sid])
+    assert http(f"/api/review?stack={sid + 99}")["items"] == []

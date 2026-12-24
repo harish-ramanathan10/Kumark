@@ -128,12 +128,13 @@ def list_all(student_id: int | None = None, query: str = "", limit: int = 300) -
     return rows
 
 
-def review_queue() -> list[dict]:
+def review_queue(stack_id: int | None = None) -> list[dict]:
+    """Answers the AI wasn't sure about, still to check (for one stack, or all)."""
     rows = db.q(
-        """SELECT q.*, p.page_no, p.sheet_label, p.width, p.height, p.upside_down, s.student_id, st.name student_name
+        """SELECT q.*, p.page_no, p.sheet_label, p.width, p.height, p.upside_down, s.student_id, s.stack_id, st.name student_name
            FROM question q JOIN page p ON p.id=q.page_id JOIN submission s ON s.id=q.submission_id JOIN student st ON st.id=s.student_id
-           WHERE q.needs_review=1 AND q.reviewed_at IS NULL AND s.status IN ('needs_review','graded')
-           ORDER BY s.id, p.page_no, q.position""")
+           WHERE q.needs_review=1 AND q.reviewed_at IS NULL AND s.status IN ('needs_review','graded')"""
+        + (" AND s.stack_id=?" if stack_id else "") + " ORDER BY s.stack_pos, s.id, p.page_no, q.position", (stack_id,) if stack_id else ())
     for r in rows:
         _boxes(r)
     return rows

@@ -37,9 +37,9 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
    numbers agree; anything doubtful goes to the stack's **Sort out** list, usually one click.
    **While it reads, put the stack in the paper tray just as it came out of the scanner**
    (take the blank paper out first).
-5. **Check the stack.** All its packages are on the stack page, marked and graded. Settle the
-   Sort out list, open any package to check flagged answers and change marks with one click
-   (or 1 / H / 0).
+5. **Check the stack.** Everything is on the stack's page, in order: the **Sort out** list,
+   the **Answers to check** (one click each: right, half or wrong), and the packages. Open any
+   package to see its pages and change marks (or press 1 / H / 0).
 6. **Print marking.** One button approves the whole stack and prints the marks straight onto
    the sheets in the tray, two-sided and at actual size. Each student's level and next sheet
    move forward, and only ever forward. With **One side at a time** printing, Kumark prints
@@ -49,8 +49,9 @@ No scanner set up? **Scan stack** opens the upload window instead, and **Stacks 
 PDFs** always works: scan with the printer's own software and drop the PDFs in. Without a
 printer chosen, Print marking gives you a print file to open and print.
 
-**Upload** (on the Worksheets page or a student's page) handles a single worksheet; its
-**Print marking** button approves and prints it the same way.
+Everything goes through this one flow, even a single student's worksheet: scan it as a
+stack of one. The **Stacks** page lists every stack, and the number on it is how many are
+waiting for you. **Worksheets** keeps every marked package for looking back.
 
 ### Mix-ups Kumark handles
 
@@ -88,8 +89,7 @@ falls back to 100 / 90 / 80 / 70 / 69%~ by percentage and says so.
 It contains **only the marks**: no text, no questions, no score, at each page's own
 size. For a stack it has two pages per physical sheet in stack order (blank pages
 included, so the paper stays in step); a sheet that sat upside down in the stack gets
-its marks upside down too. For a one-student upload it matches the uploaded PDF page
-for page.
+its marks upside down too.
 
 - A page where every answer is right gets **one large tick** across the page.
 - Otherwise each question gets a mark **right over its question number**: a **cross**
@@ -99,8 +99,8 @@ for page.
 - The sheet's grade is **circled** in the grade box on its front page.
 - The worksheet screen shows exactly what will print.
 
-Also included: student profiles, a review queue, insights (AI grading accuracy, time
-saved, where marks are lost) and CSV export.
+Also included: student profiles, insights (AI grading accuracy, time saved, where marks
+are lost) and CSV export.
 
 ## Set up on Windows
 
@@ -178,7 +178,8 @@ Pick how many students and sheets, and how scrambled the stack should be (*Neat*
 *Messy* or *Chaos*). **Fine-tune** sets the chance of each mix-up: shuffled piles, sheets
 turned over or upside down, blank pages, missing sheets, a sheet done twice, no name, the name on the
 second sheet, names written other ways or misspelt, and the student's own name on later
-sheets. **Make stack** reads and sorts it straight away. **Download PDFs** gives you the
+sheets. **Make stack** runs it through the same steps as paper: scanning, turning over,
+reading and sorting. **Download PDFs** gives you the
 scanner files and an answer key, to scan through a real setup or upload later.
 
 Every page is generated fresh: laid out like a Kumon worksheet (level and sheet number in

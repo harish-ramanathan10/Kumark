@@ -545,7 +545,7 @@ def test_stack(students: list[dict], opts: dict, mode: str = "one_side") -> tupl
         notes["students"].append({"name": s["name"], "sheets": label_range(level, sorted(set(nums))), "written": write or "(none)", "mixups": mix})
         notes["mixups"] += len(mix)
     files = stack_parts(piles, mode, second_reversed=bool(opts.get("second_reversed", True)),
-                        second_upside_down=bool(opts.get("second_upside_down", False)), seed=rng.randrange(10 ** 6))
+                        second_upside_down=bool(opts.get("second_upside_down", False)), seed=rng.randrange(10 ** 6), per_part=int(opts.get("per_part") or 50))
     notes["sheets"] = sum(pl["count"] + (1 if pl["blank_after"] else 0) for pl in piles)
     return files, notes
 

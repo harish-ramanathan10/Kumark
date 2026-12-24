@@ -70,6 +70,9 @@ def overview() -> dict:
         "pending_review": db.one(f"""SELECT COUNT(*) n FROM question q JOIN submission s ON s.id=q.submission_id
                                      WHERE q.needs_review=1 AND q.reviewed_at IS NULL AND s.status IN ('needs_review','graded')""")["n"],
         "to_review": db.one("SELECT COUNT(*) n FROM submission WHERE status IN ('needs_review','graded')")["n"],
+        # stacks waiting for someone: piles to sort out, packages to check, or passes to rescan
+        "stacks_to_review": db.one("SELECT COUNT(*) n FROM stack WHERE status IN ('sort','review','blocked','ready')")["n"]
+        + db.one("SELECT COUNT(*) n FROM submission WHERE stack_id IS NULL AND status IN ('needs_review','graded')")["n"],
         "marked_today": sum(1 for x in subs if (x["graded_at"] or x["created_at"]) > now - _since_midnight(now)),
         "in_progress": db.one("SELECT COUNT(*) n FROM submission WHERE status IN ('queued','grading')")["n"],
         "students": db.one("SELECT COUNT(*) n FROM student WHERE active=1")["n"],

@@ -371,7 +371,8 @@ def api_question(req, qid):
 
 @route("GET", "/api/review")
 def api_review(req):
-    return {"items": submissions.review_queue(), "threshold": config.get_settings().review_threshold}
+    sid = req.query.get("stack")
+    return {"items": submissions.review_queue(_int(sid, "stack") if sid else None)}
 
 
 # ------------------------------------------------------------------ stacks
@@ -526,32 +527,21 @@ def api_test_stack(req):
     """A test stack made from your students, scrambled as you choose."""
     b = req.json()
     opts = b.get("options") or {}
-    roster = students.list_all()
-    if not roster:
-        raise ApiError("Add some students first")
     mode = config.get_settings().scanner_mode
-    # each pile starts after the student's last sheet in any stack or upload, so nothing repeats old scans
-    where = stacks._expected(0, roster)
-    roster = [{**s, "level": where[s["id"]][0], "next_sheet": where[s["id"]][1]} if where.get(s["id"]) else s for s in roster]
-    files, notes = samples.test_stack(roster, opts, mode)
-    if b.get("action") == "download":
-        import io
-        import zipfile
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
-            for part, pass_no, pdf in files:
-                z.writestr(f"test_stack_part{part}" + ("" if pass_no == 0 else f"_pass{pass_no}") + ".pdf", pdf)
-            lines = ["Kumark test stack: what to expect", ""]
-            for st in notes["students"]:
-                lines.append(f"{st['name']}: {st['sheets']}, written \"{st['written']}\"" + (f" ({', '.join(st['mixups'])})" if st["mixups"] else ""))
-            z.writestr("answer_key.txt", "\n".join(lines) + "\n")
-        return Raw(buf.getvalue(), "application/zip", "Kumark test stack.zip", download=True)
-    st = stacks.create(req.account["id"])
-    for part, pass_no, pdf in files:
-        stacks.add_file(st["id"], part, pass_no, pdf, f"test_stack_part{part}_pass{pass_no}.pdf")
-    out = stacks.start(st["id"])
-    out["notes"] = notes
-    return out
+    config.update_settings({"test_options": json.dumps(opts)})
+    if b.get("action") != "download":  # made through the same steps as a scanned stack
+        return scanflow.start(req.account["id"], opts)
+    files, notes = scanflow.test_files(opts, mode)  # each pile starts after the student's last scanned sheet
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for part, pass_no, pdf in files:
+            z.writestr(f"test_stack_part{part}" + ("" if pass_no == 0 else f"_pass{pass_no}") + ".pdf", pdf)
+        lines = ["Kumark test stack: what to expect", ""]
+        for st in notes["students"]:
+            lines.append(f"{st['name']}: {st['sheets']}, written \"{st['written']}\"" + (f" ({', '.join(st['mixups'])})" if st["mixups"] else ""))
+        z.writestr("answer_key.txt", "\n".join(lines) + "\n")
+    return Raw(buf.getvalue(), "application/zip", "Kumark test stack.zip", download=True)
 
 
 # ------------------------------------------------------------------ setup
@@ -563,6 +553,21 @@ def api_setup_sheets(req):
 @route("POST", "/api/setup/scan")
 def api_setup_scan(req):
     return setup.save_scan(_int(req.query.get("pass", "0"), "pass"), req.raw())
+
+
+@route("POST", "/api/setup/scan-device")
+def api_setup_scan_device(req):
+    """Printer setup: scan the test sheets with the chosen scanner."""
+    p = _int(req.json().get("pass", 1), "pass")
+    s = config.get_settings()
+    if not devices.scanner_ready():
+        raise ApiError("Choose a scanner in Settings first")
+    if s.scanner_device == devices.DEMO_SCANNER:
+        pdf = dict(setup.simulated_scan(s.scanner_mode)).get(p)
+    else:
+        pdf = devices.scan_feeder(-1, p, s.scanner_mode == "both_sides")
+    setup.save_scan(p, pdf)
+    return {"ok": True}
 
 
 @route("POST", "/api/setup/simulate")
@@ -582,9 +587,20 @@ def api_setup_check(req):
 
 @route("POST", "/api/setup/marks")
 def api_setup_marks(req):
-    attempt = 2 if str(req.json().get("attempt")) == "2" else 1
+    b = req.json()
+    attempt = 2 if str(b.get("attempt")) == "2" else 1
     files = setup.overlay(attempt)
-    return {"files": [{"part": part, "url": f"/api/setup/marks/{path.name}"} for part, path in files], "mode": config.get_settings().print_mode}
+    s = config.get_settings()
+    printed = False
+    if devices.printer_ready():  # straight to the printer: both sides, or the side asked for
+        if s.print_mode == "duplex":
+            devices.print_pdfs([path for _, path in files], duplex=True)
+            printed = True
+        else:
+            side = "second" if b.get("side") == "second" else "first"
+            devices.print_pdfs([path for part, path in files if part == side], duplex=False)
+            printed = side
+    return {"files": [{"part": part, "url": f"/api/setup/marks/{path.name}"} for part, path in files], "mode": s.print_mode, "printed": printed}
 
 
 @route("GET", "/api/setup/marks/{name}")

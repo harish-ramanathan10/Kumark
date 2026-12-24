@@ -54,7 +54,7 @@ def _row(stack_id: int) -> dict:
     return st
 
 
-def add_file(stack_id: int, part: int, pass_no: int, pdf: bytes, filename: str) -> dict:
+def add_file(stack_id: int, part: int, pass_no: int, pdf: bytes, filename: str, max_pages: int = MAX_PAGES_PER_FILE) -> dict:
     """Add one scanned PDF. pass_no 1 = up faces, 2 = down faces, 0 = both in
     one file (interleaved for a two-sided scanner; up faces then down faces
     for a one-sided scanner's two passes saved together)."""
@@ -78,7 +78,7 @@ def add_file(stack_id: int, part: int, pass_no: int, pdf: bytes, filename: str) 
     path.write_bytes(pdf)
     out_dir = d["pages"] / f"stack_{stack_id}"
     try:
-        pages = pdfio.rasterize(path, out_dir, config.get_settings().page_dpi, MAX_PAGES_PER_FILE, prefix=f"p{part}s{pass_no}")
+        pages = pdfio.rasterize(path, out_dir, config.get_settings().page_dpi, max_pages, prefix=f"p{part}s{pass_no}")
     except pdfio.PdfError as e:
         path.unlink(missing_ok=True)
         raise StackError(str(e)) from e
