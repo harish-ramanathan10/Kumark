@@ -1,24 +1,22 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="office">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Kumark</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='16' fill='%23E5402A'/%3E%3Cpath d='M9.5 16.5l4.2 4.2L22.5 11' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600;9..40,700&family=Noto+Sans+JP:wght@500;700;900&family=Montserrat:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<div class="app">
-  <aside class="sidebar" id="sidebar"></aside>
-  <div class="main-wrap">
-    <header class="topbar" id="topbar"></header>
-    <main id="main"><div class="page"><div class="empty"><span class="spin"></span></div></div></main>
-  </div>
-</div>
-<div class="scrim" id="scrim" data-act="closeAll"></div>
-<div class="drawer" id="drawer"></div>
-<div class="modal" id="modal"></div>
-<div id="toasts"></div>
-<script src="/icons.js"></script>
+<div id="root"></div>
+<div class="scrim" id="scrim"></div>
+<div class="dialog" id="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle"></div>
+<div class="palette" id="palette" role="dialog" aria-modal="true" aria-label="Search"></div>
+<div class="dropall" id="dropall"><div class="dropsun"><span></span></div><b id="droptext">Drop to scan</b></div>
+<div id="snacks" aria-live="polite"></div>
 <script src="/app.js"></script>
 </body>
 </html>

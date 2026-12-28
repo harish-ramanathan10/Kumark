@@ -1,756 +1,1779 @@
-/* Kumark web app: talks to the station API on this laptop. */
+/* Kumark · web app */
 'use strict';
 
-const S = {
-  view: 'home', status: null, students: [], recent: [],
-  batch: null, step: 1, flow: null, scanSide: 'a', printPage: 0, printOrder: [],
-  review: [], rIdx: 0, level: null, q: '', poll: null, tpl: null,
+/* ============================================================ icons */
+const P = {
+  home: '<path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1z"/>',
+  sheets: '<path d="M6 2.8h8.5L19 7.3V21H6z"/><path d="M14 3v5h5"/>',
+  review: '<circle cx="12" cy="12" r="8.2"/><path d="m8.5 12.3 2.4 2.4 4.7-5"/>',
+  users: '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20.5c.6-3.6 3.3-5.8 6.5-5.8s5.9 2.2 6.5 5.8"/><path d="M16 4.6a3.5 3.5 0 0 1 0 6.8M18.4 14.9c1.8.9 2.8 2.8 3.1 5.6"/>',
+  chart: '<path d="M5 20V12M12 20V5M19 20v-8"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.2M12 19.3v2.2M4.6 4.6l1.6 1.6M17.8 17.8l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.6 19.4l1.6-1.6M17.8 6.2l1.6-1.6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4-4"/>',
+  up: '<path d="M12 18V6M6.5 11.5 12 6l5.5 5.5"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  tick: '<path d="M4.6 12.4 9.4 17.2 19.6 6.8"/>',
+  cross: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+  tri: '<path d="M12 4.6 20 18.6H4z"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  back: '<path d="M19 12H5M11 6l-6 6 6 6"/>',
+  more: '<circle cx="12" cy="5.5" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="12" cy="18.5" r="1.5"/>',
+  pdf: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>',
+  print: '<path d="M7 9V3.5h10V9M7 17H5a1.5 1.5 0 0 1-1.5-1.5v-5A1.5 1.5 0 0 1 5 9h14a1.5 1.5 0 0 1 1.5 1.5v5A1.5 1.5 0 0 1 19 17h-2"/><path d="M7 14h10v6.5H7z"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  refresh: '<path d="M20 11a8 8 0 0 0-14.9-3.5M4 4v4h4M4 13a8 8 0 0 0 14.9 3.5M20 20v-4h-4"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>',
+  open: '<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  next: '<path d="m9 6 6 6-6 6"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  eyeoff: '<path d="M3 3l18 18M10.6 5.6A9.6 9.6 0 0 1 12 5.5c6 0 9.5 6.5 9.5 6.5a17 17 0 0 1-3 3.8M6.6 6.6C4 8.3 2.5 12 2.5 12S6 18.5 12 18.5a9.3 9.3 0 0 0 4.4-1.1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
+  out: '<path d="M15 4h3.5A1.5 1.5 0 0 1 20 5.5v13a1.5 1.5 0 0 1-1.5 1.5H15M10 16l-4-4 4-4M6 12h10"/>',
+  download: '<path d="M12 4v11M7.5 10.5 12 15l4.5-4.5"/><path d="M4 15v3.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V15"/>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  alert: '<path d="M12 8.5v4.5M12 16.5h.01"/><circle cx="12" cy="12" r="9"/>',
+  clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+  stack: '<path d="M12 3.5 21 8l-9 4.5L3 8z"/><path d="m3 12 9 4.5 9-4.5"/><path d="m3 16 9 4.5 9-4.5"/>',
+  scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><path d="M4 12h16"/>',
+  split: '<path d="M4 12h16"/><path d="M8 7l-4 5 4 5M16 7l4 5-4 5"/>',
+  join: '<path d="M4 12h16"/><path d="M8 7l4 5-4 5M16 7l-4 5 4 5"/>',
+  person: '<circle cx="12" cy="8" r="3.8"/><path d="M4.5 20.5c.8-4 3.8-6.3 7.5-6.3s6.7 2.3 7.5 6.3"/>',
+  flip: '<path d="M12 4v16"/><path d="M8 8 4 12l4 4M16 8l4 4-4 4"/>',
 };
-const $ = id => document.getElementById(id);
-const main = $('main');
-const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const disp = sid => esc(String(sid || '').replace(/-/g, ' '));
-const pct = v => v == null ? '—' : `${Math.round(v * 1000) / 10}%`;
-const ini = n => String(n || '?').split(/\s+/).map(w => w[0]).join('').slice(0, 2).toUpperCase();
-const hue = n => [...String(n)].reduce((a, c) => a + c.charCodeAt(0), 0) % 360;
-const avatar = (name, cls = '') => `<span class="av ${cls}" style="--h:${hue(name)}">${esc(ini(name))}</span>`;
-const scorePill = v => v == null ? '<span class="pill neutral">—</span>' : `<span class="pill ${v >= 90 ? 'ok' : v >= 75 ? 'warn' : 'bad'}">${v}</span>`;
-const STATUS = {
-  setup: ['Set up', 'neutral'], scanning: ['Scanning', 'info'], scanned_a: ['Fronts scanned', 'info'], scanned_b: ['Scanned', 'info'],
-  grading: ['Grading', 'info'], review: ['Needs review', 'accent'], ready_to_print: ['Ready to print', 'warn'],
-  printing: ['Printing', 'info'], done: ['Printed', 'ok'], cancelled: ['Cancelled', 'neutral'],
-};
-const statusPill = s => { const [t, c] = STATUS[s] || [s, 'neutral']; return `<span class="pill ${c}">${t}</span>`; };
-const ago = t => { if (!t) return ''; const m = Math.round((Date.now() / 1000 - t) / 60); return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`; };
+const ic = (n, s = 20, w = 2) => `<svg class="ic" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[n] || ''}</svg>`;
+const MARK_IC = { 1: 'tick', 0.5: 'tri', 0: 'cross' };
 
+/* ============================================================ helpers */
+const $ = id => document.getElementById(id);
+const root = $('root');
+const S = { me: null, ov: null, students: [], subs: null, ws: null, pi: 0, sel: null, open: new Set(), timer: null, dlg: null, upl: null, route: '', settings: {} };
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fm = v => v == null || v === '' || isNaN(+v) ? '–' : (Number.isInteger(+v) ? String(+v) : String(+(+v).toFixed(1)).replace(/\.5$/, '½').replace(/^0½$/, '½'));
+const num1 = v => v == null ? '–' : String(+(+v).toFixed(1));
+const pct = (s, m) => m ? Math.round(1000 * s / m) / 10 : null;
+const ini = n => String(n || '?').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+const ago = t => {
+  if (!t) return '';
+  const m = (Date.now() / 1000 - t) / 60;
+  return m < 1 ? 'just now' : m < 60 ? `${Math.round(m)} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : m < 10080 ? `${Math.round(m / 1440)} d ago` : new Date(t * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+const sheetsOf = s => {
+  if (!s.level && !s.first_sheet) return '';
+  const r = s.first_sheet ? (s.sheet_count > 1 ? `${s.first_sheet}–${s.first_sheet + s.sheet_count - 1}` : `${s.first_sheet}`) : '';
+  return `${s.level || ''} ${r}`.trim();
+};
+const levelOf = st => st && st.level ? `Level ${st.level}` : '';
+const busy = st => st === 'queued' || st === 'grading';
+const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Printed', 'ok'], failed: ['Failed', 'red'] };
+const stateHtml = (st, reviewed) => { const [t, c] = st !== 'approved' && reviewed && !busy(st) ? ['Reviewed', 'ind'] : STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
+const KSTATE = { uploading: ['Not started', ''], reading: ['Reading', 'live'], sorting: ['Sorting', 'live'], sort: ['Sort out', 'red'], blocked: ['Rescan needed', 'red'], review: ['To review', 'red'], ready: ['Ready to print', 'ok'], printed: ['Printed', 'ok'], failed: ['Failed', 'red'] };
+const kstateHtml = st => { const [t, c] = KSTATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
+const kbusy = st => st === 'reading' || st === 'sorting';
+const stackName = k => { const d = new Date(k.created_at * 1000), today = new Date().toDateString() === d.toDateString(); return `Stack from ${today ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', '}${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; };
+// what each tag on a package or sheet means, in a few words
+const TAG = { part_set: 'Part set', missing: 'Sheets missing', corrected: 'Number corrected', upside_down: 'Upside down', turned: 'Turned over',
+  name_later: 'Name on a later sheet', no_name: 'No name written', repeat: 'Repeat', same_name: 'Same short name', reordered: 'Pile was out of order',
+  gap: 'Sheets skipped', numbers_differ: 'Unusual sheets', name_unclear: 'Name hard to read', merged: 'Joined', split: 'Split', blank: 'Blank', not_worksheet: 'Not a worksheet', left_out: 'Left out' };
+const TAG_TIP = { part_set: 'Fewer sheets than this student’s workload set. Join it to the package before if they belong together.',
+  missing: 'There is a gap in the sheet numbers.', corrected: 'One sheet number was misread and put right from the sheets around it.',
+  upside_down: 'A sheet sat upside down in the stack. Its marks print upside down too, so they land on its questions.',
+  turned: 'A sheet was turned over in the stack. Each side still gets its own marks.', name_later: 'The name was written on a later sheet than the first.',
+  no_name: 'No name on these sheets, in the margin or on the Name line. Kumark placed them from the sheet numbers.', repeat: 'These sheets come before where the student had got to.',
+  same_name: 'Two students share this short name; the sheet numbers decided.', reordered: 'The pile was out of order; Kumark put it back in sheet order.',
+  gap: 'A sheet or two is missing between this pile and the one before.', numbers_differ: 'The name matched, but these sheets are far from where the student is up to, such as review work.', name_unclear: 'The first name matched but the initial was hard to read.' };
+const tagsHtml = (tags, cls = '') => (tags || []).filter(t => !String(t).startsWith('missing:')).map(t => `<span class="tagp ${cls}" title="${esc(TAG_TIP[t] || '')}">${esc(TAG[t] || t)}</span>`).join('')
+  + ((tags || []).filter(t => String(t).startsWith('missing:')).length ? `<span class="tagp" title="Missing sheet numbers">Missing ${esc((tags || []).filter(t => String(t).startsWith('missing:')).map(t => t.slice(8)).join(', '))}</span>` : '');
+// Short form (10, 9, 8 ... or a letter) where space is tight; the printed label (80%, A) where there's room. Never both.
+const gradeShort = g => !g ? '' : g.points ? String(g.points) : String(g.grade).replace(/^~\s*/, '');
+const gradeLong = g => !g ? '' : String(g.grade).replace(/^~\s*/, '');
+const gradeCls = g => g && g.points === 10 ? 'top' : g && g.points != null && g.points <= 6 ? 'low' : '';
+const gradePills = (gs, max = 3) => `<span class="gpills">${gs.slice(0, max).map(g => `<span class="gp ${gradeCls(g)}" title="${esc(g.label)}: ${esc(gradeLong(g))}, ${g.mistakes} mistake${g.mistakes === 1 ? '' : 's'}">${esc(gradeShort(g))}</span>`).join('')}${gs.length > max ? `<span class="gp more">+${gs.length - max}</span>` : ''}</span>`;
+const scoreHtml = s => (s.grades || []).length ? gradePills(s.grades)
+  : s.max_score ? `<span class="sc ${s.status === 'needs_review' || s.status === 'graded' ? 'red' : ''}">${fm(s.score)}/${fm(s.max_score)}</span>` : '<span class="sc mu">—</span>';
+const typing = e => { const t = e.target; return t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable); };
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
+document.documentElement.dataset.theme = 'office';
+
+class SignedOut extends Error {}
 async function api(path, body) {
-  const opt = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
-  const r = await fetch(path, opt);
+  const init = body === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  let r;
+  try { r = await fetch(path, init); } catch (e) { throw new Error('Kumark isn’t running. Start it with run.bat, then refresh.'); }
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.error || `${r.status} ${r.statusText}`);
+  if (r.status === 401 && d.signed_out) { signedOut(); throw new SignedOut('Signed out'); }
+  if (!r.ok) throw new Error(d.error || `Something went wrong (${r.status})`);
   return d;
 }
 const post = (p, b = {}) => api(p, b);
 
-function toast(msg, bad = false) {
-  const t = document.createElement('div');
-  t.className = 'toast';
-  if (bad) t.style.background = 'var(--bad)';
-  t.innerHTML = ic(bad ? 'x' : 'check', 16, 2.4) + esc(msg);
-  $('toasts').appendChild(t);
-  setTimeout(() => t.remove(), bad ? 6000 : 2600);
+function snack(msg, err = false) {
+  const box = $('snacks'), el = document.createElement('div');
+  el.className = 'snack' + (err ? ' err' : '');
+  el.innerHTML = (err ? ic('alert', 18) : ic('check', 18, 2.4)) + `<span>${esc(msg)}</span>`;
+  box.appendChild(el);
+  while (box.children.length > 3) box.firstChild.remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, err ? 6000 : 2800);
 }
-const fail = e => toast(e.message || String(e), true);
-
-/* ------------------------------------------------------------ shell */
-const NAV = [['home', 'Home', 'home'], ['grade', 'Grade a batch', 'scan'], ['review', 'Review', 'review'], ['students', 'Students', 'users'],
-  ['worksheets', 'Worksheets', 'folder'], ['insights', 'Insights', 'chart'], ['devices', 'Devices & settings', 'settings']];
-
-async function refreshStatus() {
-  try {
-    const [st, rb] = await Promise.all([api('/api/status'), api('/api/batches?limit=6')]);
-    S.status = st; S.recent = rb.batches;
-  } catch (e) { fail(e); }
-}
-
-function renderShell() {
-  const st = S.status || {}; const k = st.kpis || {}; const set = st.settings || {}; const dev = st.device || {};
-  $('sidebar').innerHTML = `
-  <div class="brand"><div class="logo">${ic('check', 17, 2.4)}</div><b>Kumark</b></div>
-  <button class="new-btn" data-act="newBatch">${ic('plus', 17)} New grading batch <kbd>N</kbd></button>
-  <nav class="nav">${NAV.map(([v, l, i]) => `<button class="${S.view === v ? 'on' : ''}" data-act="nav" data-arg="${v}">${ic(i)} ${l}${v === 'review' && k.pending_review ? `<span class="badge">${k.pending_review}</span>` : ''}</button>`).join('')}</nav>
-  <div class="side-h">Recent batches</div>
-  <div class="recent">${(S.recent || []).map(b => `<button data-act="openBatch" data-arg="${b.id}">${esc(b.display_name)} · ${esc(b.level)} ${b.first_sheet}–${b.first_sheet + b.count - 1}<small>${STATUS[b.status]?.[0] || b.status}</small></button>`).join('') || '<div class="faint" style="padding:6px 10px;font-size:12.5px">No batches yet</div>'}</div>
-  <div class="side-foot">
-    <button class="dev-pill" data-act="nav" data-arg="devices"><span class="dot ${dev.ok ? '' : 'warn'}"></span><div><b style="font-weight:500">DCP-L2550DW</b><div class="muted" style="font-size:11.5px">${set.device_mode === 'simulated' ? 'Simulated devices' : esc(dev.message || '')}</div></div></button>
-    <div class="me"><span class="av" style="--h:250">${ic('building', 15)}</span><div style="line-height:1.25"><b style="font-weight:500">${esc(set.centre_name || 'Kumark station')}</b><div class="faint" style="font-size:12px">AI: ${set.demo_mode ? 'demo (offline)' : esc(set.ai_provider || '')}</div></div></div>
-  </div>`;
-  const label = (NAV.find(n => n[0] === S.view) || [, ''])[1];
-  $('topbar').innerHTML = `
-   <button class="icon-btn menu-btn" data-act="menu" aria-label="Menu">${ic('menu')}</button>
-   <div class="crumb"><span>${esc(set.centre_name || '')} /</span>${label}</div>
-   <div style="flex:1"></div>
-   <div class="top-r">
-     ${set.device_mode === 'simulated' ? '<span class="tag">Simulated devices</span>' : ''}
-     ${set.demo_mode ? '<span class="tag">Demo mode</span>' : ''}
-     <button class="icon-btn" data-act="theme" aria-label="Theme">${ic(document.documentElement.dataset.theme === 'dark' ? 'sun' : 'moon')}</button>
-   </div>`;
-}
-
-function stopPoll() { if (S.poll) { clearTimeout(S.poll); S.poll = null; } }
-
-async function go(view, keep) {
-  stopPoll();
-  S.view = view;
-  closeAll();
-  if (!keep) main.scrollTop = 0;
-  await refreshStatus();
-  renderShell();
-  try { await V[view](); } catch (e) { main.innerHTML = `<div class="page"><div class="err">${esc(e.message)}</div></div>`; }
-}
-const page = html => { main.innerHTML = `<div class="page">${html}</div>`; };
-
-/* ------------------------------------------------------------ views */
-const V = {};
-
-V.home = async () => {
-  const st = S.status; const k = st.kpis; const set = st.settings; const dev = st.device;
-  S.students = (await api('/api/students')).students;
-  const cal = st.calibration || {};
-  const calTxt = cal.a ? `X ${cal.a.dx_mm > 0 ? '+' : ''}${cal.a.dx_mm} · Y ${cal.a.dy_mm > 0 ? '+' : ''}${cal.a.dy_mm} mm` : 'Not calibrated yet';
-  const hour = new Date().getHours();
-  page(`
-  ${st.templates === 0 ? `<div class="note" style="display:flex;align-items:center;gap:12px;justify-content:space-between"><span>No worksheets are set up yet. Install the sample sheets to try the whole flow, or add real blank sheets on the Worksheets screen.</span><button class="btn btn-dark" data-act="installSamples">Install sample sheets</button></div>` : ''}
-  <section class="hero">
-    <div class="eyebrow"><span class="dot ${dev.ok ? '' : 'warn'}"></span> ${set.device_mode === 'simulated' ? 'Simulated printer and scanner' : esc(dev.message)}</div>
-    <h1 class="serif">Good ${hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'}</h1>
-    <p class="sub">${k.pending_review ? `${k.pending_review} answer${k.pending_review > 1 ? 's' : ''} need a quick look.` : 'Nothing waiting for review.'}</p>
-    <div class="composer">
-      <div class="composer-row">${ic('search', 19)}<input id="homeSearch" placeholder="Who are you grading? Type a student's name and press Enter" autocomplete="off"></div>
-      <div class="composer-foot">
-        <div class="chips">${S.students.slice(0, 5).map(s => `<button class="chip" data-act="newBatch" data-arg="${s.id}">${avatar(s.display_name, 'sm')}${esc(s.display_name)} · ${esc(s.level)} ${s.next_sheet}</button>`).join('') || '<span class="faint" style="font-size:13px">Add students on the Students screen</span>'}</div>
-        <button class="send" data-act="newBatch" aria-label="Start batch">${ic('arrowUp', 18, 2.2)}</button>
-      </div>
-    </div>
-  </section>
-  <section class="kpis">
-    ${kpi('sparkle', 'Auto-graded answers', pct(k.auto_rate), 'Sent to review: ' + (k.auto_rate == null ? '—' : pct(1 - k.auto_rate)), (k.auto_rate || 0) * 100, 'accent')}
-    ${kpi('target', 'Tutor agreement with AI', k.override_rate == null ? '—' : pct(1 - k.override_rate), `${k.reviewed || 0} answers reviewed`, k.override_rate == null ? 0 : (1 - k.override_rate) * 100, 'ok')}
-    ${kpi('file', 'Sheet sides marked', k.sheets_marked || 0, `${k.batches_this_week || 0} batches this week`, Math.min(100, (k.sheets_marked || 0)), '')}
-    ${kpi('clock', 'Marking time saved', k.time_saved == null ? '—' : pct(k.time_saved), k.manual_minutes_per_sheet ? `vs ${k.manual_minutes_per_sheet} min/side by hand` : 'Set the manual baseline in Insights', (k.time_saved || 0) * 100, 'ok')}
-  </section>
-  <section class="grid-2">
-    <div class="card">
-      <div class="card-h"><h3>Recent batches</h3><button class="btn btn-ghost" data-act="nav" data-arg="insights">Insights ${ic('chevR', 15)}</button></div>
-      ${S.recent.length ? `<table class="tbl"><thead><tr><th>Student</th><th>Sheets</th><th>Status</th><th>When</th></tr></thead><tbody>
-      ${S.recent.map(b => `<tr data-act="openBatch" data-arg="${b.id}"><td><div class="who">${avatar(b.display_name)}<div>${esc(b.display_name)}</div></div></td><td>${esc(b.level)} ${b.first_sheet}–${b.first_sheet + b.count - 1}</td><td>${statusPill(b.status)}</td><td class="muted">${ago(b.started_at)}</td></tr>`).join('')}
-      </tbody></table>` : '<div class="empty">No batches yet. Start one above.</div>'}
-    </div>
-    <div class="card">
-      <div class="card-h"><h3>Printer</h3><span class="pill ${dev.ok ? 'ok' : 'warn'}">${dev.ok ? 'Ready' : 'Check'}</span></div>
-      <div style="padding:6px 20px 8px">
-        <div class="kv"><span>Model</span><span>Brother DCP-L2550DW</span></div>
-        <div class="kv"><span>Mode</span><span>${set.device_mode === 'simulated' ? 'Simulated' : 'USB (NAPS2 + SumatraPDF)'}</span></div>
-        <div class="kv"><span>Printer name</span><span>${esc(set.printer_name)}</span></div>
-        <div class="kv"><span>Calibration</span><span>${calTxt}</span></div>
-      </div>
-      <div class="row" style="padding:12px 20px 20px"><button class="btn btn-line w100" data-act="nav" data-arg="devices">${ic('grid', 16)} Calibrate</button><button class="btn btn-dark w100" data-act="newBatch">${ic('scan', 16)} Start</button></div>
-    </div>
-  </section>`);
-  const i = $('homeSearch');
-  i.addEventListener('keydown', e => {
-    if (e.key !== 'Enter') return;
-    const m = S.students.find(s => s.display_name.toLowerCase().includes(i.value.toLowerCase().trim()));
-    m ? startNew(m.id) : toast(`No student matches "${i.value}"`, true);
-  });
-};
-function kpi(icon, label, num, foot, p, cls) {
-  return `<div class="card kpi"><div class="lbl">${ic(icon, 15)} ${label}</div><div class="num">${num}</div><div class="bar ${cls}"><i style="width:${Math.max(0, Math.min(100, p))}%"></i></div><div class="foot"><span>${foot}</span></div></div>`;
-}
-
-/* ---- grade flow ---- */
-const STEPS = ['Student & sheets', 'Scan fronts', 'Scan backs', 'AI grading', 'Print marks'];
-async function startNew(studentId) {
-  S.batch = null; S.step = 1;
-  S.flow = { studentId: studentId ? +studentId : null, count: 10, sides: 2, level: null, first: null };
-  await go('grade');
-}
-async function openBatch(id) {
-  S.batch = await api(`/api/batches/${id}`);
-  const st = S.batch.status;
-  S.step = st === 'setup' ? 2 : st === 'scanning' ? 2 : st === 'scanned_a' ? (S.batch.sides === 2 ? 3 : 4) : st === 'scanned_b' ? 4
-    : ['grading', 'review', 'ready_to_print'].includes(st) ? 4 : st === 'printing' ? 5 : st === 'done' ? 6 : 1;
-  if (st === 'scanned_a' && S.batch.sides === 2) S.step = 2;
-  await go('grade');
-}
-
-V.grade = async () => {
-  if (S.step === 1 || !S.batch) return gradeStep1();
-  const b = S.batch;
-  const stepper = `<div class="stepper">${STEPS.map((t, i) => {
-    const n = i + 1, c = n < S.step ? 'done' : n === S.step ? 'on' : '';
-    const skip = b.sides === 1 && n === 3;
-    return `${i ? `<div class="st-line ${n <= S.step ? 'done' : ''}"></div>` : ''}<div class="st ${c}" style="${skip ? 'opacity:.4' : ''}"><span class="n">${n < S.step ? ic('check', 14, 2.5) : n}</span>${t}</div>`;
-  }).join('')}</div>`;
-  const head = `<div class="page-h"><div><h2 class="serif">${esc(b.student.display_name)} · ${esc(b.level)} ${b.first_sheet}–${b.first_sheet + b.count - 1}</h2><p>Batch ${b.id} · ${b.sides === 2 ? 'double-sided' : 'single-sided'} · ${statusPill(b.status)}</p></div>${S.step < 6 && b.status !== 'done' ? `<button class="btn btn-line" data-act="cancelBatch">${ic('x', 15)} Cancel batch</button>` : ''}</div>`;
-  const err = b.error ? `<div class="err">${esc(b.error)}</div>` : '';
-  let body = '';
-  if (S.step === 2 || S.step === 3) body = await stepScan(b, S.step === 2 ? 'a' : 'b');
-  else if (S.step === 4) body = await stepGrade(b);
-  else if (S.step === 5) body = await stepPrint(b);
-  else body = stepDone(b);
-  page(head + (S.step < 6 ? stepper : '') + err + body);
-  if (b.running || ['scanning', 'grading', 'printing'].includes(b.status)) {
-    S.poll = setTimeout(async () => {
-      if (S.view !== 'grade' || !S.batch || S.batch.id !== b.id) return;
-      try {
-        S.batch = await api(`/api/batches/${b.id}`);
-        if (S.batch.status === 'done' && S.step === 5) S.step = 6;
-        await refreshStatus(); renderShell(); await V.grade();
-      } catch (e) { fail(e); }
-    }, 800);
-  }
-};
-
-async function gradeStep1() {
-  S.students = (await api('/api/students')).students;
-  const f = S.flow || (S.flow = { studentId: null, count: 10, sides: 2 });
-  if (!f.studentId && S.students[0]) f.studentId = S.students[0].id;
-  const s = S.students.find(x => x.id === f.studentId);
-  if (s && (f.level == null || f._sid !== s.id)) { f.level = s.level; f.first = s.next_sheet; f._sid = s.id; }
-  page(`<div class="page-h"><div><h2 class="serif">Grade a batch</h2><p>One student at a time keeps every mark on the right sheet.</p></div></div>
-  <div class="flow-grid">
-    <div class="card pad">
-      <div class="field" style="margin-bottom:10px"><label>Student</label></div>
-      ${S.students.length ? `<div style="display:flex;flex-direction:column;gap:4px;max-height:300px;overflow-y:auto;margin:-6px -8px 18px">
-        ${S.students.map(x => `<button class="pick ${x.id === f.studentId ? 'on' : ''}" data-act="pickStudent" data-arg="${x.id}">${avatar(x.display_name)}<div><b style="font-weight:500">${esc(x.display_name)}</b><div class="faint" style="font-size:12px">Next sheet ${esc(x.level)} ${x.next_sheet}</div></div><span class="radio"></span></button>`).join('')}
-      </div>` : `<div class="note">No students yet. <button class="btn btn-line" data-act="addStudent">Add a student</button></div>`}
-      <div class="form-grid">
-        <div class="field"><label>Level</label><input class="input" id="fLevel" value="${esc(f.level || '')}"></div>
-        <div class="field"><label>First sheet number</label><input class="input" id="fFirst" type="number" min="1" value="${f.first || 1}"></div>
-        <div class="field"><label>Number of sheets</label><div class="seg">${[5, 10, 20].map(n => `<button class="${f.count === n ? 'on' : ''}" data-act="fCount" data-arg="${n}">${n}</button>`).join('')}</div></div>
-        <div class="field"><label>Sheet sides</label><div class="seg"><button class="${f.sides === 2 ? 'on' : ''}" data-act="fSides" data-arg="2">Double-sided</button><button class="${f.sides === 1 ? 'on' : ''}" data-act="fSides" data-arg="1">Single</button></div></div>
-      </div>
-    </div>
-    <aside class="card">
-      <div class="sum-top">${s ? avatar(s.display_name, 'lg') : ''}<div><b>${s ? esc(s.display_name) : 'Pick a student'}</b><span class="muted">${s ? esc(s.grade || '') : ''}</span></div></div>
-      <div style="padding:6px 20px 4px">
-        <div class="kv"><span>Worksheets</span><span>Math · ${esc(f.level || '')} ${f.first}–${(+f.first || 0) + f.count - 1}</span></div>
-        <div class="kv"><span>Pages to scan</span><span>${f.count * f.sides} (${f.sides} pass${f.sides > 1 ? 'es' : ''})</span></div>
-        <div class="kv"><span>Printer</span><span>${S.status.device.ok ? 'Ready' : 'Check Devices'}</span></div>
-      </div>
-      <div style="padding:14px 20px 20px"><button class="btn btn-dark btn-lg w100" data-act="createBatch" ${s ? '' : 'disabled'}>Continue to scanning ${ic('arrowR', 17)}</button></div>
-    </aside>
-  </div>`);
-}
-
-async function stepScan(b, side) {
-  const expected = side === 'a' ? b.expected_a : b.expected_b;
-  const pages = b.pages.filter(p => p.side === side);
-  const scanning = b.status === 'scanning' && S.scanSide === side;
-  const done = pages.length > 0 && !scanning;
-  const matched = pages.filter(p => p.sheet_id && p.status !== 'failed');
-  const rows = done ? pages.map(p => `<div class="page-row">${p.sheet_id && p.status !== 'failed' ? `<img src="/api/pages/${p.id}/preview.png?marks=0" alt="">` : `<span class="thumb" style="width:54px">?</span>`}
-      <div style="flex:1"><b style="font-weight:500">${p.sheet_id ? disp(p.sheet_id) : 'Not recognised'}</b><div class="faint" style="font-size:12px">Feed position ${p.scan_index + 1}${p.match_score != null ? ` · match ${Math.round(p.match_score * 100)}%` : ''}</div></div>
-      ${p.status === 'failed' ? '<span class="pill bad">Failed</span>' : p.status === 'low_match' ? '<span class="pill warn">Check</span>' : '<span class="pill ok">OK</span>'}</div>`).join('') : '';
-  const next = side === 'a' && b.sides === 2 ? 'Next: scan the backs' : 'Grade with AI';
-  return `<div class="flow-grid">
-    <div class="card pad">
-      <div class="pill ${done ? 'ok' : 'neutral'}">${side === 'a' ? `Pass 1 of ${b.sides}` : 'Pass 2 of 2'}</div>
-      <p class="instr serif">${done ? (side === 'a' ? 'Fronts scanned.' : 'Backs scanned and paired with their fronts.') : side === 'b' ? 'Take the stack from the output tray, flip it over, and load it again. Keep the order.' : `Load ${b.count} sheets face-up in the document feeder, top edge first.`}</p>
-      <p class="muted" style="margin:0 0 16px">${done ? `${matched.length} of ${expected.length} sheets recognised.` : 'Remove staples and flatten folded corners first. Only this student\'s sheets.'}</p>
-      ${scanning ? `<div class="row between" style="font-size:13px;margin-bottom:8px"><span class="muted"><span class="spin"></span> ${esc(b.message)}</span></div><div class="bar"><i style="width:${(b.progress || 0) * 100}%"></i></div>` : ''}
-      <div class="row" style="margin-top:18px;flex-wrap:wrap">
-        ${done ? `<button class="btn btn-line" data-act="scan" data-arg="${side}">${ic('refresh', 16)} Scan again</button><button class="btn btn-dark btn-lg" style="flex:1" data-act="scanContinue" data-arg="${side}" ${matched.length ? '' : 'disabled'}>${next} ${ic('arrowR', 17)}</button>`
-          : `<button class="btn btn-dark btn-lg w100" data-act="scan" data-arg="${side}" ${scanning ? 'disabled' : ''}>${ic(side === 'b' ? 'flip' : 'scan', 17)} ${scanning ? 'Scanning…' : side === 'b' ? 'Scan the backs' : 'Start scanning fronts'}</button>`}
-      </div>
-      ${scanning ? '' : `<p class="faint" style="font-size:12px;margin:14px 0 0">Scanner not cooperating? <label style="text-decoration:underline;cursor:pointer">upload page images instead<input type="file" accept="image/*" multiple hidden data-upload="${side}"></label></p>`}
-    </div>
-    <div class="card"><div class="card-h"><h3>Scanned pages</h3><span class="muted" style="font-size:12.5px">expected ${expected.length}</span></div>
-      <div class="page-list">${rows || `<div class="empty">${scanning ? '<span class="spin"></span>' : 'Nothing scanned yet'}</div>`}</div></div>
-  </div>`;
-}
-
-async function stepGrade(b) {
-  const grading = b.status === 'grading';
-  const items = grading ? [] : (await api('/api/review')).items.filter(i => i.batch_id === b.id);
-  const pages = b.pages.filter(p => p.sheet_id && p.status !== 'failed').sort((x, y) => (x.sheet_id > y.sheet_id ? 1 : -1));
-  const list = pages.map(p => `<div class="gr-row"><b style="font-weight:500">${disp(p.sheet_id)}</b><div class="bar ${p.score != null ? 'ok' : ''}"><i style="width:${grading ? 0 : 100}%"></i></div><div style="text-align:right">${grading ? '<span class="faint" style="font-size:12px">Queued</span>' : p.score != null ? scorePill(p.score) : '<span class="pill accent">to check</span>'}</div></div>`).join('');
-  const flagged = items.map(it => `
-    <div class="card" style="margin-top:14px">
-      <div class="card-h"><h3>${disp(it.sheet_id)} · Question ${it.question_no}</h3><span class="pill accent">${Math.round((it.confidence || 0) * 100)}% sure</span></div>
-      <div class="pad">
-        <img class="crop-img" src="/api/answers/${it.id}/crop.png" alt="answer">
-        <div class="kv" style="margin-top:12px"><span>AI read</span><b>${esc(it.read_text || '(nothing)')}</b></div>
-        <div class="kv"><span>Answer key</span><b>${esc(it.key_text)}</b></div>
-        <div class="kv"><span>Why it's here</span><span>${esc(it.review_reason)}</span></div>
-        <div class="row" style="margin-top:12px"><button class="btn btn-ok btn-lg w100" data-act="decide" data-arg="${it.id}|correct">${ic('check', 17, 2.2)} Correct</button><button class="btn btn-bad btn-lg w100" data-act="decide" data-arg="${it.id}|wrong">${ic('x', 17, 2.2)} Wrong</button></div>
-      </div>
-    </div>`).join('');
-  const ready = b.status === 'ready_to_print';
-  return `<div class="flow-grid">
-    <div>
-      <div class="card"><div class="card-h"><h3>${grading ? 'Grading with AI' : 'Grading complete'}</h3><span class="muted" style="font-size:12.5px">${grading ? esc(b.message) : `${b.answers.auto} of ${b.answers.total} auto-graded · ${b.answers.pending} to check`}</span></div>
-        ${grading ? `<div class="pad"><div class="bar"><i style="width:${(b.progress || 0) * 100}%"></i></div></div>` : list}</div>
-      ${flagged}
-    </div>
-    <aside class="card pad">
-      <p class="instr serif" style="margin-top:0">${grading ? 'Reading answers…' : ready ? 'Every answer is graded.' : `${b.answers.pending} answer${b.answers.pending !== 1 ? 's' : ''} need you.`}</p>
-      <p class="muted">${grading ? 'Each answer box is read by AI, then checked against the answer key.' : ready ? 'Next, print the marks onto the same sheets.' : 'Look at each flagged answer and tap Correct or Wrong.'}</p>
-      <button class="btn btn-dark btn-lg w100" data-act="toPrint" ${ready ? '' : 'disabled'}>Continue to printing ${ic('arrowR', 17)}</button>
-      ${!grading ? `<button class="btn btn-ghost w100" style="margin-top:8px" data-act="regrade">${ic('refresh', 15)} Grade again</button>` : ''}
-    </aside>
-  </div>`;
-}
-
-async function stepPrint(b) {
-  const set = S.status.settings;
-  if (!S.printOrder.length || S.printOrder._bid !== b.id) {
-    S.printOrder = (await api(`/api/batches/${b.id}/preview-order`)).pages.filter(Boolean);
-    S.printOrder._bid = b.id; S.printPage = 0;
-  }
-  const p = S.printOrder[S.printPage];
-  const printing = b.status === 'printing';
-  return `<div class="flow-grid">
-    <div class="card pad">
-      <p class="instr serif" style="margin-top:0">Put the stack in the paper tray as your calibration showed: written side down, top edge toward the back.</p>
-      <p class="muted">Kumark orders the pages to match the stack (${esc(set.print_stack_order)} order).</p>
-      <div class="kv"><span>2-sided printing</span><span>${set.duplex_print && b.sides === 2 ? 'On (' + esc(set.duplex_edge) + ')' : 'Off'}</span></div>
-      <div class="kv"><span>Scale</span><span>100%, locked</span></div>
-      ${printing ? `<div class="row" style="margin:14px 0 8px;font-size:13px"><span class="spin"></span><span class="muted">${esc(b.message)}</span></div>` : ''}
-      <button class="btn btn-dark btn-lg w100" style="margin-top:16px" data-act="print" ${printing ? 'disabled' : ''}>${ic('printer', 17)} ${printing ? 'Printing…' : `Print marks on ${b.count} sheets`}</button>
-      ${b.status === 'done' ? `<a class="btn btn-ghost w100" style="margin-top:8px" href="/api/batches/${b.id}/pdf" target="_blank">Open the marks PDF</a>` : ''}
-    </div>
-    <div class="card">
-      <div class="card-h"><h3>Print preview</h3><div class="row" style="gap:6px"><button class="icon-btn" data-act="pp" data-arg="-1">${ic('chevL')}</button><span class="muted" style="font-size:12.5px;min-width:70px;text-align:center">${p ? disp(p.sheet_id) : ''}</span><button class="icon-btn" data-act="pp" data-arg="1">${ic('chevR')}</button></div></div>
-      <div class="pad"><div class="sheet-wrap" style="padding:14px">${p ? `<img class="preview-img" src="/api/pages/${p.id}/preview.png?marks=1" alt="">` : 'No pages'}</div>
-      <p class="faint" style="font-size:12px;margin:10px 0 0">Marks shown in red here. The printer prints them in black.</p></div>
-    </div>
-  </div>`;
-}
-
-function stepDone(b) {
-  const secs = Math.max(0, Math.round((b.finished_at || Date.now() / 1000) - b.started_at));
-  return `<div class="card done-hero">
-    <div class="big-check">${ic('check', 34, 2.4)}</div>
-    <h2 class="serif">${esc(b.student.display_name)}'s batch is done</h2>
-    <p class="muted">${esc(b.level)} ${b.first_sheet}–${b.first_sheet + b.count - 1} graded and printed.</p>
-    <div class="stats3"><div><b>${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}</b><span>Total time</span></div><div><b>${b.answers.auto}/${b.answers.total}</b><span>Answers auto-graded</span></div><div><b>${b.pages.filter(p => p.score != null).length}</b><span>Sides scored</span></div></div>
-    <div class="row" style="justify-content:center;flex-wrap:wrap"><button class="btn btn-line btn-lg" data-act="openStudent" data-arg="${b.student_id}">View progress</button><a class="btn btn-line btn-lg" href="/api/batches/${b.id}/pdf" target="_blank">Marks PDF</a><button class="btn btn-dark btn-lg" data-act="newBatch">Next student ${ic('arrowR', 17)}</button></div>
-  </div>`;
-}
-
-/* ---- review ---- */
-V.review = async () => {
-  const r = await api('/api/review');
-  S.review = r.items;
-  if (!S.review.length) {
-    return page(`<div class="page-h"><div><h2 class="serif">Review</h2><p>Answers the AI wasn't sure about land here.</p></div></div><div class="card empty"><div class="big-check" style="width:56px;height:56px">${ic('check', 26, 2.4)}</div><h3 style="margin:0 0 4px">All caught up</h3><p style="margin:0 0 16px">Every answer has been graded.</p><button class="btn btn-dark" data-act="newBatch">Start a new batch</button></div>`);
-  }
-  S.rIdx = Math.min(S.rIdx, S.review.length - 1);
-  const it = S.review[S.rIdx];
-  page(`<div class="page-h"><div><h2 class="serif">Review</h2><p>${S.review.length} answer${S.review.length > 1 ? 's' : ''} below the ${Math.round(r.threshold * 100)}% confidence threshold or unclear. Press <kbd>C</kbd> for correct, <kbd>W</kbd> for wrong.</p></div></div>
-  <div class="review-grid">
-    <div class="card" style="overflow:hidden">
-      <div class="card-h"><h3>Queue</h3><span class="badge">${S.review.length}</span></div>
-      ${S.review.map((x, i) => `<button class="q-item ${i === S.rIdx ? 'on' : ''}" data-act="rPick" data-arg="${i}"><img src="/api/answers/${x.id}/crop.png" style="width:56px;height:40px;object-fit:contain;border:1px solid var(--line);border-radius:8px;background:#fff" alt=""><div style="flex:1;min-width:0"><b style="font-weight:500;font-size:13px">${esc(x.display_name)}</b><div class="faint" style="font-size:12px">${disp(x.sheet_id)} · Q${x.question_no}</div><div class="conf"><span class="bar accent"><i style="width:${Math.round((x.confidence || 0) * 100)}%"></i></span>${Math.round((x.confidence || 0) * 100)}%</div></div></button>`).join('')}
-    </div>
-    <div class="card">
-      <div class="card-h"><h3>${disp(it.sheet_id)} · ${esc(it.display_name)}</h3><button class="btn btn-ghost" data-act="openBatch" data-arg="${it.batch_id}">Open batch</button></div>
-      <div class="pad"><div class="sheet-wrap"><img class="preview-img" src="/api/pages/${it.page_id}/preview.png?marks=0&q=${it.question_no}" alt=""></div></div>
-    </div>
-    <div class="card">
-      <div class="card-h"><h3>Question ${it.question_no}</h3><span class="pill accent">${Math.round((it.confidence || 0) * 100)}% sure</span></div>
-      <div class="pad">
-        <img class="crop-img" src="/api/answers/${it.id}/crop.png" alt="answer">
-        <div style="margin:14px 0 4px">
-          <div class="kv"><span>AI read</span><b>${esc(it.read_text || '(nothing)')}</b></div>
-          <div class="kv"><span>Answer key</span><b>${esc(it.key_text)}</b></div>
-          <div class="kv"><span>Why it's here</span><span style="text-align:right">${esc(it.review_reason)}</span></div>
-        </div>
-        <div class="field" style="margin-top:10px"><label>What the student wrote (optional fix)</label><input class="input" id="fixText" value="${esc(it.read_text || '')}"></div>
-        <div class="stack" style="gap:10px;margin-top:14px">
-          <button class="btn btn-ok btn-lg w100" data-act="decide" data-arg="${it.id}|correct">${ic('check', 17, 2.2)} Correct</button>
-          <button class="btn btn-bad btn-lg w100" data-act="decide" data-arg="${it.id}|wrong">${ic('x', 17, 2.2)} Wrong</button>
-        </div>
-      </div>
-    </div>
-  </div>`);
-};
-
-/* ---- students ---- */
-V.students = async () => {
-  S.students = (await api('/api/students')).students;
-  page(`<div class="page-h"><div><h2 class="serif">Students</h2><p>${S.students.length} students. First name and last initial only.</p></div><button class="btn btn-dark" data-act="addStudent">${ic('plus', 16)} Add student</button></div>
-  <div class="card"><div class="toolbar"><div class="search-in">${ic('search', 16)}<input id="stuSearch" placeholder="Search students" value="${esc(S.q)}"></div></div>
-  <table class="tbl"><thead><tr><th>Student</th><th>Next sheet</th><th>Last scores</th><th></th></tr></thead><tbody id="stuBody">${studentRows()}</tbody></table></div>`);
-  $('stuSearch').addEventListener('input', e => { S.q = e.target.value; $('stuBody').innerHTML = studentRows(); });
-};
-function spark(vals) {
-  if (!vals || vals.length < 2) return vals && vals.length ? scorePill(vals[0]) : '<span class="faint">—</span>';
-  const w = 96, h = 26, st = w / (vals.length - 1);
-  const pts = vals.map((v, i) => `${(i * st).toFixed(1)},${(h - 3 - (Math.max(50, v) - 50) / 50 * (h - 6)).toFixed(1)}`).join(' ');
-  const col = vals.at(-1) >= vals.at(-2) ? 'var(--ok)' : 'var(--bad)';
-  return `<svg width="${w}" height="${h}" fill="none"><polyline points="${pts}" stroke="${col}" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-}
-function studentRows() {
-  const q = S.q.toLowerCase();
-  const list = S.students.filter(s => s.display_name.toLowerCase().includes(q));
-  if (!list.length) return `<tr><td colspan="4" class="empty">No students${q ? ' match' : ' yet'}.</td></tr>`;
-  return list.map(s => `<tr data-act="openStudent" data-arg="${s.id}"><td><div class="who">${avatar(s.display_name)}<div>${esc(s.display_name)}<small>${esc(s.grade || '')}</small></div></div></td><td>${esc(s.subject)} · ${esc(s.level)} ${s.next_sheet}</td><td>${spark(s.recent_scores)}</td><td style="text-align:right"><button class="btn btn-line" data-act="newBatch" data-arg="${s.id}">Grade</button></td></tr>`).join('');
-}
-async function openStudent(id) {
-  const s = await api(`/api/students/${id}`);
-  $('drawer').innerHTML = `
-   <div class="drawer-h">${avatar(s.display_name, 'lg')}<div style="flex:1"><b style="font-size:18px">${esc(s.display_name)}</b><div class="muted">${esc(s.grade || '')} · ${esc(s.subject)} Level ${esc(s.level)}</div></div><button class="icon-btn" data-act="closeAll">${ic('x')}</button></div>
-   <div class="drawer-b">
-     <div class="form-grid" style="margin-bottom:18px">
-       <div class="field"><label>Level</label><input class="input" id="sLevel" value="${esc(s.level)}"></div>
-       <div class="field"><label>Next sheet</label><input class="input" id="sNext" type="number" value="${s.next_sheet}"></div>
-       <div class="field full"><button class="btn btn-line" data-act="saveStudent" data-arg="${s.id}">Save changes</button></div>
-     </div>
-     <div class="section-h">Recent sheet sides</div>
-     <div class="card" style="box-shadow:none;margin-bottom:18px">${s.sheets.length ? s.sheets.slice(0, 12).map(x => `<div class="list-row"><b style="font-weight:500;flex:1">${disp(x.sheet_id)}</b>${scorePill(x.score)}</div>`).join('') : '<div class="empty">No graded sheets yet</div>'}</div>
-     <div class="section-h">Recent mistakes</div>
-     <div class="card" style="box-shadow:none;margin-bottom:18px">${s.often_wrong.length ? s.often_wrong.map(x => `<div class="list-row"><span style="flex:1">${disp(x.sheet_id)} · Q${x.question_no}</span><span class="muted">wrote ${esc(x.read_text || '—')}, key ${esc(x.key_text)}</span></div>`).join('') : '<div class="empty">None recorded</div>'}</div>
-     <button class="btn btn-dark btn-lg w100" data-act="newBatch" data-arg="${s.id}">${ic('scan', 17)} Grade a batch for ${esc(s.display_name)}</button>
-   </div>`;
-  openDrawer();
-}
-function addStudentModal() {
-  openModal(`<h3 style="margin:0 0 14px">Add a student</h3>
-   <div class="form-grid">
-     <div class="field full"><label>Name (first name + last initial)</label><input class="input" id="nName" placeholder="Maya P."></div>
-     <div class="field"><label>Level</label><input class="input" id="nLevel" placeholder="C"></div>
-     <div class="field"><label>Next sheet number</label><input class="input" id="nNext" type="number" value="1"></div>
-     <div class="field full"><label>Grade (optional)</label><input class="input" id="nGrade" placeholder="Grade 3"></div>
-   </div>
-   <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn btn-ghost" data-act="closeAll">Cancel</button><button class="btn btn-dark" data-act="createStudent">Add student</button></div>`);
-  setTimeout(() => $('nName').focus(), 50);
-}
-
-/* ---- worksheets ---- */
-V.worksheets = async () => {
-  const all = (await api('/api/templates')).templates;
-  const levels = [...new Set(all.map(t => t.level))].sort();
-  if (!S.level || !levels.includes(S.level)) S.level = levels[0] || null;
-  const inLevel = all.filter(t => t.level === S.level);
-  page(`<div class="page-h"><div><h2 class="serif">Worksheets</h2><p>Each sheet side needs a blank template, answer boxes and an answer key before it can be graded.</p></div>
-    <div class="row" style="flex-wrap:wrap"><button class="btn btn-line" data-act="importKeys">Import answer keys</button><button class="btn btn-line" data-act="uploadBlank">${ic('upload', 16)} Upload blank image</button><button class="btn btn-dark" data-act="scanBlanks">${ic('scan', 16)} Scan blank sheets</button></div></div>
-  ${all.length ? `<div class="section-h">Levels</div>
-  <div class="folders">${levels.map(l => { const ts = all.filter(t => t.level === l); const r = ts.filter(t => t.key_ready).length; return `<button class="folder ${l === S.level ? 'on' : ''}" data-act="level" data-arg="${esc(l)}"><span class="fi">${ic('folder', 18)}</span><div><b>Level ${esc(l)}</b><div class="faint" style="font-size:12px">${r} of ${ts.length} ready</div></div><div class="bar ${r === ts.length ? 'ok' : ''}"><i style="width:${r / ts.length * 100}%"></i></div></button>`; }).join('')}</div>
-  <div class="section-h"><span>Level ${esc(S.level)} · ${inLevel.length} sheet sides</span></div>
-  <div class="files">${inLevel.map(t => `<button class="file" data-act="openTemplate" data-arg="${esc(t.sheet_id)}"><div class="prev"><img src="/api/templates/${encodeURIComponent(t.sheet_id)}/blank.png?scale=0.12" style="width:78%;align-self:flex-start;box-shadow:0 1px 4px rgba(0,0,0,.1);border-radius:3px" loading="lazy" alt=""></div><div class="meta"><b>${disp(t.sheet_id)}</b>${t.key_ready ? `<span class="pill ok">${ic('check', 11, 2.6)} Ready</span>` : `<span class="pill warn">${t.questions ? 'Needs key' : 'Needs boxes'}</span>`}</div></button>`).join('')}</div>`
-    : `<div class="card empty"><p>No worksheets yet.</p><div class="row" style="justify-content:center"><button class="btn btn-line" data-act="installSamples">Install sample sheets</button><button class="btn btn-dark" data-act="scanBlanks">Scan blank sheets</button></div></div>`}`);
-};
-
-async function openTemplate(sid) {
-  const d = await api(`/api/templates/${encodeURIComponent(sid)}`);
-  const all = (await api('/api/templates')).templates;
-  S.tpl = { sid, t: d.template, key: d.key, mode: 'box', others: all.filter(x => x.sheet_id !== sid && x.questions > 0) };
-  renderTemplate();
-  openDrawer(true);
-}
-function renderTemplate() {
-  const { sid, t, key, mode, others } = S.tpl;
-  $('drawer').innerHTML = `
-   <div class="drawer-h"><span class="fi" style="width:44px;height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center">${ic('file', 20)}</span><div style="flex:1"><b style="font-size:18px">${disp(sid)}</b><div class="muted">${t.regions.length} answer boxes · ${esc(t.title || '')}</div></div><button class="icon-btn" data-act="closeAll">${ic('x')}</button></div>
-   <div class="drawer-b">
-     <div class="row" style="margin-bottom:10px;flex-wrap:wrap">
-       <div class="seg"><button class="${mode === 'box' ? 'on' : ''}" data-act="tMode" data-arg="box">Draw answer boxes</button><button class="${mode === 'score' ? 'on' : ''}" data-act="tMode" data-arg="score">Place score</button></div>
-       ${others.length ? `<select class="input" id="copyFrom" style="width:auto"><option value="">Copy boxes from…</option>${others.map(o => `<option value="${esc(o.sheet_id)}">${disp(o.sheet_id)}</option>`).join('')}</select>` : ''}
-     </div>
-     <p class="faint" style="font-size:12px;margin:0 0 10px">${mode === 'box' ? 'Drag a box over each answer space, in question order. Click × to remove one.' : 'Click where the score should be printed.'}</p>
-     <div class="editor" id="editor"><img id="tImg" src="/api/templates/${encodeURIComponent(sid)}/blank.png?scale=0.4" alt="" draggable="false"></div>
-     <div class="section-h" style="margin-top:18px">Answer key</div>
-     <div class="key-grid">${t.regions.map(r => `<div class="field"><label>Q${r.q}</label><input class="input" style="text-align:center" data-key="${r.q}" value="${esc(key.answers[String(r.q)] || '')}"></div>`).join('') || '<span class="faint">Draw the answer boxes first.</span>'}</div>
-     <div class="card" style="box-shadow:none;margin:16px 0">
-       <div class="set-row"><div><b>Accept equivalent forms</b><small>e.g. 4 R2 and 4 r 2, 1,000 and 1000</small></div><button class="toggle ${key.rules.equivalent_forms ? 'on' : ''}" data-act="tRule" data-arg="equivalent_forms"></button></div>
-       <div class="set-row"><div><b>Exact fraction form</b><small>Fractions must be in lowest terms; 0.5 is not 1/2</small></div><button class="toggle ${key.rules.exact_fraction ? 'on' : ''}" data-act="tRule" data-arg="exact_fraction"></button></div>
-     </div>
-     <div class="field"><label>Checked by</label><input class="input" id="checkedBy" value="${esc(key.checked_by || '')}" placeholder="Name of the person who checked this key"></div>
-     <button class="btn btn-dark btn-lg w100" data-act="saveTemplate">Save template and key</button>
-   </div>`;
-  const img = $('tImg');
-  const draw = () => drawRegions();
-  img.complete ? draw() : img.addEventListener('load', draw);
-  bindEditor();
-  const cf = $('copyFrom');
-  if (cf) cf.addEventListener('change', async () => {
-    if (!cf.value) return;
-    try {
-      S.tpl.t = await post(`/api/templates/${encodeURIComponent(sid)}/copy-regions`, { from: cf.value });
-      toast('Boxes copied'); renderTemplate();
-    } catch (e) { fail(e); }
-  });
-}
-function drawRegions() {
-  const ed = $('editor'), img = $('tImg');
-  if (!ed || !img) return;
-  ed.querySelectorAll('.reg,.score').forEach(n => n.remove());
-  const f = img.clientWidth / S.tpl.t.width_px;
-  S.tpl.t.regions.forEach((r, i) => {
-    const d = document.createElement('div');
-    d.className = 'reg';
-    Object.assign(d.style, { left: r.x * f + 'px', top: r.y * f + 'px', width: r.w * f + 'px', height: r.h * f + 'px' });
-    d.innerHTML = `<span>Q${r.q}</span><button data-act="tDel" data-arg="${i}">×</button>`;
-    ed.appendChild(d);
-  });
-  const sb = S.tpl.t.score_box;
-  if (sb) { const d = document.createElement('div'); d.className = 'score'; Object.assign(d.style, { left: sb.x * f + 'px', top: sb.y * f + 'px' }); ed.appendChild(d); }
-}
-function bindEditor() {
-  const ed = $('editor'), img = $('tImg');
-  let start = null, ghost = null;
-  const pos = e => { const r = img.getBoundingClientRect(); return [Math.max(0, Math.min(r.width, e.clientX - r.left)), Math.max(0, Math.min(r.height, e.clientY - r.top))]; };
-  ed.addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return;
-    const f = S.tpl.t.width_px / img.clientWidth;
-    if (S.tpl.mode === 'score') {
-      const [x, y] = pos(e); S.tpl.t.score_box = { x: Math.round(x * f), y: Math.round(y * f) }; drawRegions(); return;
-    }
-    start = pos(e);
-    ghost = document.createElement('div'); ghost.className = 'reg'; ed.appendChild(ghost);
-  });
-  ed.addEventListener('pointermove', e => {
-    if (!start) return;
-    const [x, y] = pos(e);
-    Object.assign(ghost.style, { left: Math.min(x, start[0]) + 'px', top: Math.min(y, start[1]) + 'px', width: Math.abs(x - start[0]) + 'px', height: Math.abs(y - start[1]) + 'px' });
-  });
-  const end = e => {
-    if (!start) return;
-    const [x, y] = pos(e); const f = S.tpl.t.width_px / img.clientWidth;
-    const w = Math.abs(x - start[0]), h = Math.abs(y - start[1]);
-    if (w > 8 && h > 8) {
-      const q = S.tpl.t.regions.reduce((m, r) => Math.max(m, r.q), 0) + 1;
-      S.tpl.t.regions.push({ q, x: Math.round(Math.min(x, start[0]) * f), y: Math.round(Math.min(y, start[1]) * f), w: Math.round(w * f), h: Math.round(h * f) });
-    }
-    start = null; ghost && ghost.remove(); ghost = null;
-    syncKeyInputs(); renderTemplate();
+const fail = e => { if (!(e instanceof SignedOut)) snack(e && e.message ? e.message : String(e), true); };
+function withBusy(btn, fn) {
+  return async (...a) => {
+    if (btn) { if (btn.classList.contains('busy')) return; btn.classList.add('busy'); btn.disabled = true; }
+    try { return await fn(...a); } catch (e) { fail(e); } finally { if (btn && btn.isConnected) { btn.classList.remove('busy'); btn.disabled = false; } }
   };
-  ed.addEventListener('pointerup', end);
-  ed.addEventListener('pointerleave', end);
 }
-function syncKeyInputs() {
-  document.querySelectorAll('[data-key]').forEach(i => { S.tpl.key.answers[i.dataset.key] = i.value; });
-}
-
-/* ---- insights ---- */
-V.insights = async () => {
-  const k = await api('/api/kpis');
-  const recent = (await api('/api/batches?limit=30')).batches;
-  page(`<div class="page-h"><div><h2 class="serif">Insights</h2><p>Live numbers from this station, for the project's three objectives.</p></div></div>
-  <div class="grid-2e" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">
-    ${obj('target', 'Tutor agreement with AI', k.override_rate == null ? '—' : pct(1 - k.override_rate), `${k.reviewed} reviewed answers · target over 95% accuracy`, 'Accuracy needs an audit: have a tutor check a sample of auto-graded sheets too.')}
-    ${obj('clock', 'Marking time saved', k.time_saved == null ? '—' : pct(k.time_saved), 'Target at least 50%', k.minutes_per_sheet == null ? 'Finish a batch to measure.' : `${k.minutes_per_sheet} min per side with Kumark`)}
-    ${obj('sparkle', 'Auto-graded answers', pct(k.auto_rate), `${k.answers} answers read`, `${k.pending_review} waiting for review`)}
-  </div>
-  <div class="grid-2e">
-    <div class="card"><div class="card-h"><h3>Manual baseline</h3></div><div class="pad">
-      <p class="muted" style="margin-top:0">From the time study: average minutes a tutor spends marking one sheet side by hand.</p>
-      <div class="row"><input class="input" id="baseline" type="number" step="0.05" min="0" value="${k.manual_minutes_per_sheet || ''}" placeholder="e.g. 0.4" style="max-width:160px"><button class="btn btn-dark" data-act="saveBaseline">Save</button></div>
-    </div></div>
-    <div class="card"><div class="card-h"><h3>Totals</h3></div><div style="padding:4px 20px 12px">
-      <div class="kv"><span>Batches printed</span><span>${k.batches_done}</span></div>
-      <div class="kv"><span>Sheet sides marked</span><span>${k.sheets_marked}</span></div>
-      <div class="kv"><span>Answers read</span><span>${k.answers}</span></div>
-      <div class="kv"><span>Tutor overrides</span><span>${k.override_rate == null ? '—' : pct(k.override_rate)}</span></div>
-    </div></div>
-  </div>
-  <div class="card" style="margin-top:18px"><div class="card-h"><h3>Batches</h3></div>
-    ${recent.length ? `<table class="tbl"><thead><tr><th>Student</th><th>Sheets</th><th>Status</th><th>Minutes</th></tr></thead><tbody>${recent.map(b => `<tr data-act="openBatch" data-arg="${b.id}"><td>${esc(b.display_name)}</td><td>${esc(b.level)} ${b.first_sheet}–${b.first_sheet + b.count - 1}</td><td>${statusPill(b.status)}</td><td class="muted">${b.finished_at ? ((b.finished_at - b.started_at) / 60).toFixed(1) : '—'}</td></tr>`).join('')}</tbody></table>` : '<div class="empty">No batches yet</div>'}
-  </div>`);
-};
-function obj(icon, label, big, tgt, note) {
-  return `<div class="card obj"><div class="muted" style="display:flex;gap:8px;align-items:center;font-weight:500;font-size:13px">${ic(icon, 16)} ${label}</div><div class="big" style="margin:10px 0 2px">${big}</div><div class="tgt">${tgt}</div><div class="faint" style="font-size:12px;margin-top:10px">${note}</div></div>`;
+function stagger(el) { el.querySelectorAll('.stagger').forEach(g => [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12)))); }
+function chips(n, total, cls) {
+  const out = [];
+  for (let i = 0; i < total; i++) out.push(`<i class="${i < n ? cls : ''}" style="--i:${i}"></i>`);
+  return out.join('');
 }
 
-/* ---- devices ---- */
-V.devices = async () => {
-  const set = await api('/api/settings');
-  const cal = await api('/api/calibration');
-  const calRow = (side, c) => c ? `<div class="kv"><span>Side ${side}</span><span>X ${c.dx_mm > 0 ? '+' : ''}${c.dx_mm} · Y ${c.dy_mm > 0 ? '+' : ''}${c.dy_mm} mm · scale ${c.scale} · fit ±${c.rms_mm} mm</span></div>` : `<div class="kv"><span>Side ${side}</span><span class="muted">not calibrated</span></div>`;
-  const inp = (name, label, val, help = '', type = 'text') => `<div class="field"><label>${label}</label><input class="input" name="${name}" type="${type}" value="${esc(val)}">${help ? `<small class="faint">${help}</small>` : ''}</div>`;
-  const sel = (name, label, val, opts) => `<div class="field"><label>${label}</label><select class="input" name="${name}">${opts.map(([v, l]) => `<option value="${v}" ${String(val) === String(v) ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
-  page(`<div class="page-h"><div><h2 class="serif">Devices & settings</h2><p>Printer, scanner, AI and calibration for this station.</p></div><button class="btn btn-dark" data-act="saveSettings">Save settings</button></div>
-  <div class="grid-2e" id="settingsForm">
-    <div class="stack">
-      <div class="card"><div class="card-h"><h3>Printer and scanner</h3></div><div class="pad form-grid">
-        ${sel('device_mode', 'Device mode', set.device_mode, [['simulated', 'Simulated (no printer needed)'], ['real', 'Real printer by USB']])}
-        <div class="field"><label>Printer name in Windows</label><input class="input" name="printer_name" value="${esc(set.printer_name)}" list="printerList"><datalist id="printerList"></datalist><small class="faint"><a href="#" data-act="findPrinters">Find printers</a></small></div>
-        ${sel('scanner_driver', 'Scanner driver', set.scanner_driver, [['wia', 'WIA (try first)'], ['twain', 'TWAIN']])}
-        ${inp('scanner_device', 'Scanner name (partial)', set.scanner_device, '<a href="#" data-act="findScanners">List scanners</a>')}
-        <div class="full">${inp('naps2_path', 'NAPS2.Console.exe path', set.naps2_path)}</div>
-        <div class="full">${inp('sumatra_path', 'SumatraPDF.exe path', set.sumatra_path)}</div>
-        ${sel('scan_dpi', 'Scan resolution', set.scan_dpi, [[200, '200 dpi'], [300, '300 dpi (recommended)'], [600, '600 dpi']])}
-        ${sel('scan_mode', 'Colour', set.scan_mode, [['gray', 'Grayscale (recommended)'], ['bw', 'Black & white'], ['color', 'Colour']])}
-        ${sel('duplex_print', '2-sided printing', set.duplex_print, [['true', 'On'], ['false', 'Off']])}
-        ${sel('duplex_edge', 'Duplex flip edge', set.duplex_edge, [['duplexlong', 'Long edge'], ['duplexshort', 'Short edge']])}
-        ${sel('print_stack_order', 'Page order for the tray', set.print_stack_order, [['same', 'Same as sheet order'], ['reverse', 'Reversed']])}
-        ${inp('centre_name', 'Centre name', set.centre_name)}
-      </div></div>
-      <div class="card"><div class="card-h"><h3>AI grading</h3><span class="pill ${set.gemini_key_set ? 'ok' : 'warn'}">${set.gemini_key_set ? 'Gemini key saved' : 'No Gemini key'}</span></div><div class="pad form-grid">
-        ${sel('ai_provider', 'AI provider', set.ai_provider, [['gemini', 'Gemini (Google)'], ['simulated', 'Simulated (sample sheets only)'], ['none', 'None (every answer to review)']])}
-        ${inp('gemini_model', 'Gemini model', set.gemini_model, 'Free-tier models include gemini-2.5-flash')}
-        <div class="field full"><label>Gemini API key</label><input class="input" name="gemini_api_key_new" type="password" placeholder="${set.gemini_key_set ? 'Saved. Paste a new key to replace it.' : 'Paste your key from Google AI Studio'}"><small class="faint">Stored only in the .env file on this laptop.</small></div>
-        <div class="field"><label>Review threshold: <b id="thrV">${Math.round(set.review_threshold * 100)}%</b></label><input type="range" min="50" max="99" name="review_threshold" value="${Math.round(set.review_threshold * 100)}" style="width:100%"></div>
-        ${sel('demo_mode', 'Demo mode (offline)', set.demo_mode, [['false', 'Off'], ['true', 'On: use saved AI readings only']])}
-        <div class="field full"><button class="btn btn-line" data-act="testGemini">${ic('sparkle', 16)} Test Gemini connection</button></div>
-      </div></div>
-    </div>
-    <div class="stack">
-      <div class="card"><div class="card-h"><h3>Print alignment</h3></div><div class="pad">
-        ${calRow('a (fronts)', cal.a)}${calRow('b (backs)', cal.b)}
-        <ol class="muted" style="font-size:13px;padding-left:18px;line-height:1.7">
-          <li>Print the calibration sheet (2-sided).</li>
-          <li>Put it in the document feeder like a worksheet and scan side a.</li>
-          <li>Flip it, put it back, and scan side b.</li>
-        </ol>
-        <div class="row" style="flex-wrap:wrap"><button class="btn btn-line" data-act="calPrint">${ic('printer', 16)} Print sheet</button><a class="btn btn-ghost" href="/api/calibration/pdf" target="_blank">Open PDF</a><button class="btn btn-dark" data-act="calScan" data-arg="a">Scan side a</button><button class="btn btn-dark" data-act="calScan" data-arg="b">Scan side b</button></div>
-      </div></div>
-      <div class="card"><div class="card-h"><h3>Station</h3></div><div style="padding:4px 20px 12px">
-        <div class="kv"><span>Address</span><span>${esc(location.host)} (this laptop only)</span></div>
-        <div class="kv"><span>Device status</span><span>${esc(S.status.device.message)}</span></div>
-        <div class="kv"><span>Templates</span><span>${S.status.templates}</span></div>
-      </div></div>
-    </div>
-  </div>`);
-  const r = document.querySelector('[name=review_threshold]');
-  r.addEventListener('input', () => { $('thrV').textContent = r.value + '%'; });
-};
-
-/* ------------------------------------------------------------ overlays */
-function openDrawer(wide) { $('drawer').style.width = wide ? 'min(760px,96vw)' : ''; $('drawer').classList.add('show'); $('scrim').classList.add('show'); }
-function openModal(html) { $('modal').innerHTML = html; $('modal').classList.add('show'); $('scrim').classList.add('show'); }
-function closeAll() { ['drawer', 'modal'].forEach(i => $(i).classList.remove('show')); $('scrim').classList.remove('show'); $('sidebar').classList.remove('open'); }
-const fileToB64 = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
-
-/* ------------------------------------------------------------ actions */
-const A = {
-  nav: a => go(a),
-  newBatch: a => startNew(a ? +a : null),
-  openBatch: a => openBatch(+a),
-  openStudent: a => { closeAll(); openStudent(+a); },
-  pickStudent: a => { S.flow.studentId = +a; S.flow.level = null; gradeStep1(); },
-  fCount: a => { readFlowInputs(); S.flow.count = +a; gradeStep1(); },
-  fSides: a => { readFlowInputs(); S.flow.sides = +a; gradeStep1(); },
-  createBatch: async () => {
-    readFlowInputs();
-    const f = S.flow;
-    try {
-      S.batch = await post('/api/batches', { student_id: f.studentId, level: f.level, first_sheet: +f.first, count: f.count, sides: f.sides });
-      S.step = 2; S.printOrder = []; await go('grade');
-    } catch (e) { fail(e); }
-  },
-  scan: async side => {
-    try { S.scanSide = side; S.batch = await post(`/api/batches/${S.batch.id}/scan`, { side }); S.step = side === 'a' ? 2 : 3; await V.grade(); } catch (e) { fail(e); }
-  },
-  scanContinue: async side => {
-    if (side === 'a' && S.batch.sides === 2) { S.step = 3; return V.grade(); }
-    try { S.batch = await post(`/api/batches/${S.batch.id}/grade`); S.step = 4; await V.grade(); } catch (e) { fail(e); }
-  },
-  regrade: async () => { try { S.batch = await post(`/api/batches/${S.batch.id}/grade`); await V.grade(); } catch (e) { fail(e); } },
-  toPrint: async () => { S.step = 5; S.printOrder = []; await V.grade(); },
-  print: async () => { try { S.batch = await post(`/api/batches/${S.batch.id}/print`); await V.grade(); } catch (e) { fail(e); } },
-  pp: a => { S.printPage = Math.max(0, Math.min(S.printOrder.length - 1, S.printPage + +a)); V.grade(); },
-  cancelBatch: async () => { try { await post(`/api/batches/${S.batch.id}/cancel`); S.batch = null; toast('Batch cancelled'); go('home'); } catch (e) { fail(e); } },
-  decide: async a => {
-    const [id, verdict] = a.split('|');
-    const fix = $('fixText');
-    try {
-      await post(`/api/answers/${id}/verdict`, { verdict, text: fix && S.view === 'review' ? fix.value : undefined });
-      toast(`Marked ${verdict}`);
-      if (S.view === 'grade') { S.batch = await api(`/api/batches/${S.batch.id}`); await refreshStatus(); renderShell(); await V.grade(); }
-      else go('review', true);
-    } catch (e) { fail(e); }
-  },
-  rPick: a => { S.rIdx = +a; V.review(); },
-  addStudent: () => addStudentModal(),
-  createStudent: async () => {
-    try {
-      const s = await post('/api/students', { display_name: $('nName').value, level: $('nLevel').value || 'A', next_sheet: +$('nNext').value || 1, grade: $('nGrade').value });
-      closeAll(); toast(`${s.display_name} added`); go(S.view, true);
-    } catch (e) { fail(e); }
-  },
-  saveStudent: async a => { try { await post(`/api/students/${a}`, { level: $('sLevel').value, next_sheet: +$('sNext').value }); toast('Saved'); closeAll(); go(S.view, true); } catch (e) { fail(e); } },
-  level: a => { S.level = a; V.worksheets(); },
-  openTemplate: a => openTemplate(a),
-  tMode: a => { syncKeyInputs(); S.tpl.mode = a; renderTemplate(); },
-  tDel: a => { syncKeyInputs(); S.tpl.t.regions.splice(+a, 1); S.tpl.t.regions.forEach((r, i) => { r.q = i + 1; }); renderTemplate(); },
-  tRule: (a, el) => { S.tpl.key.rules[a] = !S.tpl.key.rules[a]; el.classList.toggle('on'); },
-  saveTemplate: async () => {
-    syncKeyInputs();
-    const { sid, t, key } = S.tpl;
-    try {
-      await post(`/api/templates/${encodeURIComponent(sid)}`, { regions: t.regions, score_box: t.score_box, title: t.title });
-      await post(`/api/templates/${encodeURIComponent(sid)}/key`, { answers: key.answers, rules: key.rules, checked_by: $('checkedBy').value });
-      toast('Template saved'); closeAll(); V.worksheets();
-    } catch (e) { fail(e); }
-  },
-  installSamples: async () => { try { const r = await post('/api/samples/install', {}); toast(`${r.created} sample sheet sides installed`); go(S.view, true); } catch (e) { fail(e); } },
-  scanBlanks: () => openModal(`<h3 style="margin:0 0 6px">Scan blank sheets</h3><p class="muted" style="margin:0 0 14px">Load unfilled sheets in order (same side up). Each page becomes one template.</p>
-    <div class="form-grid"><div class="field"><label>Level</label><input class="input" id="bLevel" placeholder="C"></div><div class="field"><label>First sheet number</label><input class="input" id="bFirst" type="number" value="1"></div>
-    <div class="field"><label>Side</label><select class="input" id="bSide"><option value="a">a (front)</option><option value="b">b (back)</option></select></div><div class="field"><label>Sheets (simulated mode)</label><input class="input" id="bCount" type="number" value="5"></div></div>
-    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn btn-ghost" data-act="closeAll">Cancel</button><button class="btn btn-dark" data-act="doScanBlanks">Scan</button></div>`),
-  doScanBlanks: async () => {
-    try {
-      const r = await post('/api/templates/scan-blanks', { level: $('bLevel').value, first: +$('bFirst').value, side: $('bSide').value, count: +$('bCount').value });
-      closeAll(); toast(`${r.created.length} templates created${r.note ? ' (simulated)' : ''}. Now draw their answer boxes.`); S.level = $('bLevel')?.value?.toUpperCase(); V.worksheets();
-    } catch (e) { fail(e); }
-  },
-  uploadBlank: () => openModal(`<h3 style="margin:0 0 6px">Upload a blank sheet image</h3><p class="muted" style="margin:0 0 14px">A 300 dpi scan of the unfilled sheet side.</p>
-    <div class="form-grid"><div class="field"><label>Sheet id</label><input class="input" id="uSid" placeholder="C-131-a"></div><div class="field"><label>Image</label><input class="input" id="uFile" type="file" accept="image/*"></div></div>
-    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn btn-ghost" data-act="closeAll">Cancel</button><button class="btn btn-dark" data-act="doUploadBlank">Upload</button></div>`),
-  doUploadBlank: async () => {
-    const f = $('uFile').files[0];
-    if (!f) return toast('Choose an image first', true);
-    try { const t = await post('/api/templates/upload-blank', { sheet_id: $('uSid').value, data: await fileToB64(f) }); closeAll(); toast('Uploaded'); S.level = t.level; await V.worksheets(); openTemplate(t.sheet_id); } catch (e) { fail(e); }
-  },
-  importKeys: () => openModal(`<h3 style="margin:0 0 6px">Import answer keys</h3><p class="muted" style="margin:0 0 10px">CSV with a header row: <code>sheet_id,q1,q2,…</code> (sheet_id like C-131-a).</p>
-    <textarea class="input" id="csvText" rows="8" placeholder="sheet_id,q1,q2,q3&#10;C-131-a,9,4,7"></textarea>
-    <div class="row" style="margin-top:10px"><input type="file" id="csvFile" accept=".csv,text/csv"></div>
-    <div class="row" style="margin-top:16px;justify-content:flex-end"><button class="btn btn-ghost" data-act="closeAll">Cancel</button><button class="btn btn-dark" data-act="doImportKeys">Import</button></div>`),
-  doImportKeys: async () => {
-    let text = $('csvText').value;
-    const f = $('csvFile').files[0];
-    if (f) text = await f.text();
-    try { const r = await post('/api/keys/import', { csv: text }); closeAll(); toast(`${r.saved.length} keys saved${r.errors.length ? `, ${r.errors.length} rows skipped` : ''}`); if (r.errors.length) fail(new Error(r.errors.slice(0, 3).join(' · '))); V.worksheets(); } catch (e) { fail(e); }
-  },
-  saveBaseline: async () => { try { await post('/api/settings', { manual_minutes_per_sheet: +$('baseline').value || 0 }); toast('Baseline saved'); V.insights(); } catch (e) { fail(e); } },
-  saveSettings: async () => {
-    const body = {};
-    document.querySelectorAll('#settingsForm [name]').forEach(el => {
-      let v = el.value;
-      if (el.name === 'review_threshold') v = +v / 100;
-      else if (['duplex_print', 'demo_mode'].includes(el.name)) v = v === 'true';
-      else if (el.name === 'scan_dpi') v = +v;
-      if (el.name === 'gemini_api_key_new' && !v) return;
-      body[el.name] = v;
-    });
-    try { await post('/api/settings', body); toast('Settings saved'); go('devices', true); } catch (e) { fail(e); }
-  },
-  findPrinters: async () => { try { const r = await api('/api/devices/printers'); $('printerList').innerHTML = r.printers.map(p => `<option value="${esc(p)}">`).join(''); toast(r.printers.length ? `Found: ${r.printers.join(', ')}` : 'No printers found (Windows only)'); } catch (e) { fail(e); } },
-  findScanners: async () => { try { const r = await api('/api/devices/scanners'); toast(r.scanners.length ? `Scanners: ${r.scanners.join(', ')}` : 'No scanners found'); } catch (e) { fail(e); } },
-  testGemini: async () => { try { toast('Asking Gemini…'); const r = await post('/api/gemini/test'); toast(`Gemini read "${r.read}" (${Math.round(r.confidence * 100)}% sure) with ${r.model}`); } catch (e) { fail(e); } },
-  calPrint: async () => { try { const r = await post('/api/calibration/print'); toast(`Calibration sheet: ${r.result}`); } catch (e) { fail(e); } },
-  calScan: async a => { try { toast('Scanning calibration sheet…'); const r = await post('/api/calibration/scan', { side: a }); toast(`Side ${a}: X ${r.dx_mm} mm, Y ${r.dy_mm} mm, fit ±${r.rms_mm} mm`); go('devices', true); } catch (e) { fail(e); } },
-  theme: () => { const d = document.documentElement; d.dataset.theme = d.dataset.theme === 'dark' ? 'light' : 'dark'; try { localStorage.setItem('kumark-theme', d.dataset.theme); } catch (e) {} renderShell(); },
-  closeAll: () => closeAll(),
-  menu: () => { $('sidebar').classList.toggle('open'); $('scrim').classList.toggle('show'); },
-};
-function readFlowInputs() {
-  const l = $('fLevel'), f = $('fFirst');
-  if (l) S.flow.level = l.value.trim().toUpperCase();
-  if (f) S.flow.first = +f.value || 1;
+/* ============================================================ boot & auth */
+async function boot() {
+  root.innerHTML = '<div class="loading"><span class="seal">K</span></div>';
+  let st;
+  try { st = await api('/api/auth/status'); } catch (e) { root.innerHTML = `<div class="loading"><div class="empty"><span class="seal">K</span><b>Kumark isn’t running</b>Start it with run.bat, then refresh this page.</div></div>`; return; }
+  S.centre = st.centre_name;
+  S.canCreate = st.can_create !== false;
+  if (!st.signed_in) return renderAuth(st.has_accounts || !S.canCreate ? 'signin' : 'signup', !st.has_accounts);
+  S.me = st.account;
+  await enterApp();
 }
 
-document.addEventListener('click', e => {
-  const el = e.target.closest('[data-act]');
-  if (!el || el.disabled) return;
-  const fn = A[el.dataset.act];
-  if (fn) { e.preventDefault(); fn(el.dataset.arg, el, e); }
-});
-document.addEventListener('change', async e => {
-  const side = e.target.dataset && e.target.dataset.upload;
-  if (!side || !e.target.files.length) return;
+function signedOut() {
+  if (!S.me) return;
+  S.me = null;
+  clearTimer();
+  closeAll();
+  renderAuth('signin', false, 'You were signed out. Sign in again to continue.');
+}
+
+function renderAuth(mode, firstRun, note = '') {
+  clearTimer();
+  closeAll();
+  S.me = null;
+  document.title = 'Sign in · Kumark';
+  root.innerHTML = `<div class="auth">
+    <div class="art"><div class="ring2"></div><div class="bigsun"></div>
+      <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
+      <h1>Marking, streamlined.</h1><p>Scan, check, print.</p></div>
+    <div class="formside"><div class="box" id="authbox"></div></div></div>`;
+  drawAuthForm(mode, firstRun, note);
+}
+
+function drawAuthForm(mode, firstRun, note = '') {
+  const up = mode === 'signup';
+  $('authbox').innerHTML = `
+    <h2>${up ? (firstRun ? 'Set up Kumark' : 'Create an account') : 'Welcome back'}</h2>
+    ${note && !up ? `<div class="sub">${esc(note)}</div>` : ''}
+    ${S.canCreate === false ? '' : `<div class="seg2 ${up ? 'right' : ''}"><span class="knob"></span><button type="button" class="${up ? '' : 'on'}" data-mode="signin">Sign in</button><button type="button" class="${up ? 'on' : ''}" data-mode="signup">Create account</button></div>`}
+    <form class="form" id="authform" novalidate>
+      ${up && firstRun ? '<label class="field"><span>Centre name</span><input class="inp" name="centre_name" autocomplete="organization" maxlength="80"></label>' : ''}
+      ${up ? '<label class="field"><span>Your name</span><input class="inp" name="name" autocomplete="name" maxlength="60"></label>' : ''}
+      <label class="field"><span>Email</span><input class="inp" name="email" type="email" autocomplete="${up ? 'email' : 'username'}"></label>
+      <label class="field"><span>Password</span><div class="pw"><input class="inp" name="password" type="password" autocomplete="${up ? 'new-password' : 'current-password'}" placeholder="${up ? 'At least 8 characters' : ''}"><button type="button" data-act="pw" aria-label="Show password">${ic('eye', 18)}</button></div></label>
+      <div class="ferr" id="autherr"></div>
+      <button class="btn p" type="submit">${up ? 'Create account' : 'Sign in'}</button>
+    </form>
+    <div class="fine">Stays signed in for 30 days</div>`;
+  const form = $('authform');
+  setTimeout(() => form.querySelector('input').focus(), 60);
+  $('authbox').querySelectorAll('[data-mode]').forEach(b => b.onclick = () => { if (b.dataset.mode !== mode) drawAuthForm(b.dataset.mode, firstRun); });
+  form.querySelector('[data-act=pw]').onclick = e => {
+    const i = form.password, show = i.type === 'password';
+    i.type = show ? 'text' : 'password';
+    e.currentTarget.innerHTML = ic(show ? 'eyeoff' : 'eye', 18);
+  };
+  form.onsubmit = async e => {
+    e.preventDefault();
+    const btn = form.querySelector('button[type=submit]'), err = $('autherr');
+    const data = Object.fromEntries(new FormData(form));
+    form.querySelectorAll('.inp').forEach(i => i.classList.remove('err'));
+    const bad = (name, msg) => { err.textContent = msg; const i = form[name]; if (i) { i.classList.add('err'); i.focus(); } };
+    if (up && firstRun && !String(data.centre_name || '').trim()) return bad('centre_name', 'Enter your centre’s name');
+    if (up && !String(data.name || '').trim()) return bad('name', 'Enter your name');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(data.email || '').trim())) return bad('email', 'Enter a valid email address');
+    if (up && String(data.password || '').length < 8) return bad('password', 'Use a password of at least 8 characters');
+    if (!data.password) return bad('password', 'Enter your password');
+    err.textContent = '';
+    btn.classList.add('busy'); btn.disabled = true;
+    try {
+      const r = await post(up ? '/api/auth/signup' : '/api/auth/signin', data);
+      S.me = r.account;
+      await enterApp();
+      snack(up ? `Welcome to Kumark, ${first(r.account.name)}` : `Signed in as ${r.account.name}`);
+    } catch (ex) {
+      err.textContent = ex.message;
+      btn.classList.remove('busy'); btn.disabled = false;
+    }
+  };
+}
+
+async function signOut() {
+  try { await post('/api/auth/signout'); } catch (e) { /* signing out anyway */ }
+  S.me = null;
+  renderAuth('signin', false, 'You’re signed out.');
+}
+
+/* ============================================================ shell */
+async function enterApp() {
+  root.innerHTML = `<div class="app" id="app">
+    <aside class="side" id="side"></aside><div class="scrim2" id="scrim2"></div>
+    <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">K</span><b>Kumark</b><button class="icb" data-act="newStack" aria-label="Scan a stack">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
+  $('scrim2').onclick = () => $('app').classList.remove('menu-open');
+  await Promise.all([loadMeta(), loadStudents()]);
+  route();
+}
+async function loadMeta() { try { S.ov = await api('/api/overview'); S.settings = S.ov.settings || {}; } catch (e) { fail(e); S.ov = S.ov || {}; } }
+async function loadStudents() { try { S.students = (await api('/api/students')).students; } catch (e) { fail(e); } }
+
+function drawSide(active) {
+  const side = $('side');
+  if (!side) return;
+  const o = S.ov || {};
+  const recent = [...S.students].sort((a, b) => (b.last_at || b.created_at || 0) - (a.last_at || a.created_at || 0)).slice(0, 6);
+  const nav = [['today', 'Today', 'home', '#/'], ['stacks', 'Stacks', 'stack', '#/stacks'], ['review', 'Review', 'review', '#/review'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
+  const html = `
+    <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
+    <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan stack</button>
+    <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}${k === 'stacks' && o.stacks_to_review ? `<span class="badge">${o.stacks_to_review > 99 ? '99+' : o.stacks_to_review}</span>` : ''}</a>`).join('')}</nav>
+    <div class="slab"><span>Students</span><a href="#/students">All</a></div>
+    <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? esc(levelOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
+    <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
+      <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc((S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || (S.me ? S.me.email : ''))}</small></div></button></div>`;
+  if (side._h !== html) { side.innerHTML = html; side._h = html; }
+}
+function crumbs(list) {
+  if (list.length < 2) return '';  // top-level pages need no trail
+  return `<nav class="crumbs" aria-label="Breadcrumb"><a href="#/">Home</a>${list.map(([t, h]) => `${ic('next', 12)}${h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`}`).join('')}</nav>`;
+}
+const WHEAD = `<div class="wr whead" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
+
+function render(html) {
+  const v = $('view');
+  if (!v) return;
+  v.innerHTML = `<div class="page">${html}</div>`;
+  stagger(v);
+}
+
+/* ============================================================ router */
+const ROUTES = [
+  [/^#?\/?$/, () => pToday(), 'today'],
+  [/^#\/stacks$/, () => pStacks(), 'stacks'],
+  [/^#\/stacks\/(\d+)$/, m => pStack(+m[1]), 'stacks'],
+  [/^#\/review$/, () => pReview(), 'review'],
+  [/^#\/review\/(\d+)$/, m => pWorksheet(+m[1]), 'review'],
+  [/^#\/w\/(\d+)$/, m => { location.replace('#/review/' + m[1]); }, 'review'],
+  [/^#\/worksheets$/, () => { location.replace('#/review'); }, 'review'],
+  [/^#\/students$/, () => pStudents(), 'students'],
+  [/^#\/students\/(\d+)$/, m => pStudent(+m[1]), 'students'],
+  [/^#\/insights$/, () => pInsights(), 'insights'],
+  [/^#\/settings$/, () => pSettings(), 'settings'],
+];
+function clearTimer() { if (S.timer) { clearTimeout(S.timer); S.timer = null; } }
+async function route() {
+  if (!S.me || !$('view')) return;
+  clearTimer();
+  closeMenu();
+  const h = location.hash || '#/';
+  const app = $('app');
+  if (app) app.classList.remove('menu-open');
+  for (const [rx, fn, nav] of ROUTES) {
+    const m = h.match(rx);
+    if (m) {
+      S.route = h;
+      drawSide(nav);
+      const main = $('main');
+      if (main) main.scrollTop = 0;
+      try { await fn(m); } catch (e) { fail(e); }
+      return;
+    }
+  }
+  location.hash = '#/';
+}
+window.addEventListener('hashchange', route);
+
+/* ============================================================ TODAY */
+async function pToday() {
+  document.title = 'Today · Kumark';
+  await Promise.all([loadMeta(), loadSubs()]);
+  if (!/^#?\/?$/.test(location.hash || '#/')) return;
+  drawSide('today');
+  render(crumbs([['Today']]) + `
+    <div class="phead"><div class="t"><h1>Today</h1></div>
+      <div class="r only-search"><button class="search-pill" data-act="palette">${ic('search', 18)}<span>Search students and sheets</span></button></div></div>
+    <div class="card stats four stagger" id="stats"></div>
+    <div class="card" id="recentStacks"></div>`);
+  drawToday();
+  pollToday();
+}
+async function loadSubs() { try { S.subs = (await api('/api/submissions')).submissions; } catch (e) { fail(e); S.subs = S.subs || []; } }
+function drawToday() {
+  const o = S.ov || {}, subs = S.subs || [];
+  const ks = $('recentStacks');
+  if (ks) {
+    const list = o.stacks || [];
+    ks.innerHTML = `<div class="lh"><h2>Recent stacks</h2><a href="#/stacks">All stacks</a></div>` + (list.length ? KHEAD + list.map(krow).join('')
+      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan stack</button></div>`);
+  }
+  const wk = o.worksheets_week || 0, tr = o.to_review || 0;
+  const st = $('stats');
+  if (st) st.innerHTML = `
+    <div class="st"><small>Marked this week</small><b>${wk}</b></div>
+    <div class="st"><small>Average score</small><b>${o.avg_score == null ? '–' : Math.round(o.avg_score)}<sub>${o.avg_score == null ? '' : '%'}</sub></b></div>
+    <div class="st"><small>AI grading accuracy</small><b>${o.agreement == null ? '–' : num1(o.agreement)}<sub>${o.agreement == null ? '' : '%'}</sub></b></div>
+    <a class="st" href="#/review"><small>To review</small><b class="${tr ? 'red' : ''}">${tr}</b></a>`;
+}
+function wrow(s, byDate = false) {
+  const lead = byDate
+    ? `<span class="nm"><span class="av">${ic(s.stack_id ? 'stack' : 'sheets', 15)}</span><span>${esc(new Date(s.created_at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span></span>`
+    : `<span class="nm"><span class="av">${esc(ini(s.student_name))}</span><span>${esc(s.student_name)}</span></span>`;
+  return `<div class="wr" data-href="#/review/${s.id}" role="link" tabindex="0">${lead}
+    <span class="mu">${esc(sheetsOf(s) || (s.page_count ? s.page_count + ' pages' : ''))}${s.minutes ? ' · ' + num1(s.minutes) + ' min' : ''}</span>${stateHtml(s.status, s.reviewed_at)}${busy(s.status) || s.status === 'failed' ? '<span class="sc mu">—</span>' : scoreHtml(s)}</div>`;
+}
+const KHEAD = `<div class="wr whead krow" aria-hidden="true"><span>Stack</span><span>Students</span><span>Status</span><span>Packages</span></div>`;
+function krow(k) {
+  const names = (k.names || []).map(first).join(', ') + (k.students > (k.names || []).length ? ` +${k.students - k.names.length}` : '');
+  return `<div class="wr krow" data-href="#/stacks/${k.id}" role="link" tabindex="0"><span class="nm"><span class="av">${ic('stack', 15)}</span><span>${esc(stackName(k))}</span></span>
+    <span class="mu">${esc(names || (k.sheet_count ? k.sheet_count + ' sheets' : k.page_count + ' pages'))}</span>${kstateHtml(k.status)}<span class="sc">${k.packages ? `${k.approved}/${k.packages}` : '—'}</span></div>`;
+}
+function pollToday() {
+  const live = (S.ov && S.ov.in_progress) || (S.subs || []).some(s => busy(s.status)) || ((S.ov && S.ov.stacks) || []).some(k => kbusy(k.status));
+  if (!live) return;
+  S.timer = setTimeout(async () => {
+    if (!/^#?\/?$/.test(location.hash || '#/')) return;
+    const before = JSON.stringify([S.ov && S.ov.recent, S.ov && S.ov.stacks, S.subs]);
+    await Promise.all([loadMeta(), loadSubs()]);
+    if (!/^#?\/?$/.test(location.hash || '#/')) return;
+    if (JSON.stringify([S.ov && S.ov.recent, S.ov && S.ov.stacks, S.subs]) !== before) { drawToday(); drawSide('today'); }
+    pollToday();
+  }, 2500);
+}
+
+/* ============================================================ WORKSHEETS */
+async function pReview() {
+  render(`<div class="phead"><div class="t"><h1>Review</h1></div></div><div class="card grading"><div class="sun"><span>${ic('review', 26)}</span></div></div>`);
+  let r;
+  try { r = await api('/api/review/order'); } catch (e) { fail(e); return; }
+  if (location.hash !== '#/review') return;
+  if (r.items.length) { location.replace('#/review/' + r.items[0].id); return; }
+  render(`<div class="phead"><div class="t"><h1>Review</h1></div></div>
+    <div class="card empty big"><span class="seal">${ic('check', 22, 2.6)}</span><b>All caught up</b><a class="btn s" href="#/stacks" style="margin-top:14px">${ic('stack', 18)}Stacks</a></div>`);
+}
+async function pWorksheet(id) {
+  S.ws = null; S.pi = 0; S.sel = null; S.open = new Set();
+  render(`<div class="phead"><div class="t"><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('up', 26, 2.6)}</span></div></div>`);
+  let s;
+  try { s = await api('/api/submissions/' + id); } catch (e) {
+    if (e instanceof SignedOut) return;
+    render(`<div class="card empty"><span class="seal">K</span><b>Workbook not found</b><a class="link" href="#/review">Review</a></div>`);
+    return;
+  }
+  if (location.hash !== '#/review/' + id) return;
+  S.ws = s;
+  S.wsOpened = Date.now();
+  try { S.rq = (await api('/api/review/order')).items; } catch (e) { S.rq = []; }
+  if (location.hash !== '#/review/' + id) return;
+  const firstWrong = s.pages.findIndex(p => p.questions.some(q => q.mark < 1));
+  S.pi = firstWrong >= 0 ? firstWrong : 0;
+  drawWorksheet();
+  if (busy(s.status)) pollWs(id);
+}
+function pollWs(id) {
+  clearTimer();
+  S.timer = setTimeout(async () => {
+    if (location.hash !== '#/review/' + id) return;
+    let s;
+    try { s = await api('/api/submissions/' + id); } catch (e) { fail(e); return; }
+    if (location.hash !== '#/review/' + id) return;
+    const was = S.ws.status;
+    S.ws = s;
+    if (busy(s.status)) { drawGradingProgress(); pollWs(id); }
+    else {
+      const firstWrong = s.pages.findIndex(p => p.questions.some(q => q.mark < 1));
+      S.pi = firstWrong >= 0 ? firstWrong : 0;
+      drawWorksheet();
+      Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('worksheets'));
+      if (busy(was) && s.status !== 'failed') snack(`Marked: ${fm(s.score)} of ${fm(s.max_score)}`);
+    }
+  }, 1400);
+}
+
+function wsHeader(s) {
+  const t0 = s.pages.find(p => p.time_start), t1 = s.pages.slice().reverse().find(p => p.time_end);
+  const range = (s.sheet_count || 1) === 1 && t0 && t1 ? ` · ${esc(t0.time_start)}–${esc(t1.time_end)}` : '';
+  const minutes = s.minutes != null ? `<span class="mc">Worked <b>${num1(s.minutes)} min</b>${range}</span>` : '';
+  const done = !busy(s.status) && s.status !== 'failed';
+  const home = reviewSpot(s) || !s.stack_id ? ['Review', '#/review'] : ['Stacks', '#/stacks'];
+  const trail = s.stack_id ? [home, [stackName({ created_at: s.stack_created_at }), `#/stacks/${s.stack_id}`]] : [home];
+  return crumbs([...trail, [s.student_name + (sheetsOf(s) ? ' · ' + sheetsOf(s) : '')]]) + `<div class="phead">
+    <div class="t"><h1 class="sm">${esc(s.student_name)}</h1>
+      <div class="meta" id="metachips">${metaChips(s, minutes, done)}</div></div>
+    <div class="r" id="wsacts">${wsActions(s)}</div></div>`;
+}
+function reviewSpot(s) {
+  const q = S.rq || [], i = q.findIndex(x => x.id === s.id);
+  if (i < 0) return null;
+  const next = q[i + 1] || null, left = q.filter(x => x.stack_id === s.stack_id).length;
+  const label = !next || next.stack_id !== s.stack_id ? (s.stack_id ? 'Finish stack' : 'Done') : next.student_id === s.student_id ? 'Next workbook' : 'Next student';
+  return { next, left, label };
+}
+function metaChips(s, minutes, done) {
+  const spot = reviewSpot(s);
+  return [
+    spot ? `<span class="mc"><b>${spot.left}</b> to review${s.stack_id ? ' in this stack' : ''}</span>` : '',
+    s.level && s.first_sheet ? `<span class="mc"><b>${esc(sheetsOf(s))}</b></span>` : (done ? '<span class="mc miss" data-act="details">Level and sheet?</span>' : ''),
+    minutes || (done ? '<span class="mc miss" data-act="details">Minutes?</span>' : ''),
+    tagsHtml((s.tags || []).filter(t => FLAG.has(t) || String(t).startsWith('missing:')), 'mc'),
+  ].join('');
+}
+function wsActions(s) {
+  const more = `<button class="icb" data-act="wsmenu" aria-label="More">${ic('more', 20)}</button>`;
+  if (busy(s.status)) return more;
+  if (s.status === 'failed') return more;
+  const spot = reviewSpot(s);
+  if (spot) return `<button class="btn p" data-act="nextWb">${esc(spot.label)}${ic('next', 18, 2.4)}</button>${more}`;
+  if (s.status === 'approved') return `<span class="mc approved-chip">${ic('check', 16, 2.6)}Printed</span>${s.stack_id ? '' : `<button class="btn s" data-act="printWs">${ic('print', 18)}Print again</button>`}${more}`;
+  if (s.reviewed_at) return `<span class="mc approved-chip">${ic('check', 16, 2.6)}Reviewed</span>${s.stack_id ? `<a class="btn s" href="#/stacks/${s.stack_id}">${ic('stack', 18)}Open stack</a>` : `<button class="btn p" data-act="printWs">${ic('print', 18)}Print marking</button>`}${more}`;
+  return more;
+}
+
+function drawWorksheet() {
+  const s = S.ws;
+  document.title = `${s.student_name} · Kumark`;
+  if (busy(s.status)) {
+    render(wsHeader(s) + `<div class="card grading" id="grading"></div>`);
+    drawGradingProgress();
+    return;
+  }
+  if (s.status === 'failed') {
+    render(wsHeader(s) + `<div class="card failbox"><span class="seal">!</span><div><h2>Marking stopped</h2><p>${esc(s.error || 'Something went wrong.')}</p><button class="btn p" data-act="retry">${ic('refresh', 18)}Try again</button> <a class="btn g" href="#/settings">Check settings</a></div></div>`);
+    return;
+  }
+  const miss = s.missing || [];
+  render(wsHeader(s) + (miss.length ? missingBanner(miss) : '') + `
+    <div class="wg">
+      <div class="desk"><div class="tabs" id="tabs"></div><div class="sheet" id="sheet"></div>
+        <div class="legend"><span>${ic('cross', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Wrong</span><span>${ic('tri', 15, 2.4).replace('class="ic"', 'class="ic" style="color:var(--red)"')}Half</span><span>${ic('tick', 15, 2.6).replace('class="ic"', 'class="ic" style="color:var(--red)"')}${S.settings.overlay_correct ? 'Correct' : 'Whole page correct'}</span><span><svg class="ic" width="18" height="13" viewBox="0 0 18 13" aria-hidden="true"><ellipse cx="9" cy="6.5" rx="7.6" ry="5.2" fill="none" stroke="var(--red)" stroke-width="2"/></svg>Sheet grade</span><span class="mu">What you see is what prints</span></div></div>
+      <div class="panel"><div class="card scorecard" id="scorecard"></div><div class="card qcard" id="qcard"></div></div>
+    </div>`);
+  drawTabs(); drawSheet(true); drawScore(false); drawQuestions();
+}
+function missingBanner(miss) {
+  const lab = { level: 'Level', sheet: 'First sheet', minutes: 'Minutes' };
+  return `<form class="banner" id="missform">${ic('alert', 20)}<div class="grow"><b>Kumark couldn’t read ${miss.map(m => lab[m].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' or $1')}.</b> Add ${miss.length > 1 ? 'them' : 'it'} to keep the student’s progress right.</div>
+    ${miss.map(m => `<input class="inp" name="${m === 'sheet' ? 'first_sheet' : m}" placeholder="${lab[m]}" ${m === 'level' ? 'maxlength="3"' : 'inputmode="decimal"'} aria-label="${lab[m]}">`).join('')}<button class="btn p sm" type="submit">Save</button></form>`;
+}
+function drawGradingProgress() {
+  const s = S.ws, g = $('grading');
+  if (!g) return;
+  const doneN = s.pages.filter(p => p.status === 'graded').length;
+  const k = s.status === 'queued' ? 0 : Math.max(s.progress || 0, doneN / Math.max(1, s.pages.length));
+  const html = `<div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
+    <div><h2>${s.status === 'queued' ? (s.queue_position > 1 ? `Waiting in line · ${s.queue_position - 1} ahead` : 'Starting…') : esc(s.message || 'Marking…')}</h2><div class="mu" style="margin-top:4px">${s.status === 'queued' ? 'Worksheets are marked one at a time.' : 'You can leave this page; marking carries on.'}</div></div>
+    <div class="bar"><i style="width:${Math.round(k * 100)}%"></i></div>
+    <div class="thumbs">${s.pages.map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (s.status === 'grading' && i === doneN ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
+  if (!g.innerHTML) { g.innerHTML = html; return; }
+  // update in place so the animation does not restart
+  const h2 = g.querySelector('h2'), bar = g.querySelector('.bar i');
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  if (h2 && h2.textContent !== tmp.querySelector('h2').textContent) h2.textContent = tmp.querySelector('h2').textContent;
+  if (bar) bar.style.width = Math.round(k * 100) + '%';
+  g.querySelectorAll('.thumb').forEach((t, i) => { const n = tmp.querySelectorAll('.thumb')[i]; if (n && t.className !== n.className) t.className = n.className; });
+}
+const curPage = () => (S.ws && S.ws.pages[S.pi]) || null;
+function sheetOf(pageId) { return (S.ws.sheets || []).find(sh => sh.page_ids.includes(pageId)) || null; }
+function drawTabs() {
+  const el = $('tabs');
+  if (!el) return;
+  const pages = S.ws.pages, sheets = S.ws.sheets || [];
+  const done = new Set();
+  const parts = [];
+  for (const sh of sheets) {
+    const idx = sh.page_ids.map(id => pages.findIndex(p => p.id === id)).filter(i => i >= 0);
+    idx.forEach(i => done.add(i));
+    const on = idx.includes(S.pi);
+    const pseg = idx.length > 1 ? `<span class="pseg">${idx.map(i => `<button class="${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}" aria-label="Page ${esc(pages[i].side || pages[i].page_no)}">${esc(pages[i].side || pages[i].page_no)}</button>`).join('')}</span>` : '';
+    parts.push(`<div class="tgroup ${on ? 'on' : ''}" data-act="page" data-i="${on ? S.pi : idx[0]}" role="button" tabindex="0" title="${esc(sh.label)}: ${esc(gradeLong(sh))}, ${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}"><span class="tgrade ${gradeCls(sh)}">${esc(gradeShort(sh))}</span><span class="tglab">${esc(sh.label)}</span>${pseg}</div>`);
+  }
+  pages.forEach((p, i) => { if (!done.has(i)) parts.push(`<button class="tab ${i === S.pi ? 'on' : ''}" data-act="page" data-i="${i}">${esc(p.sheet_label || 'Page ' + p.page_no)}</button>`); });
+  el.innerHTML = parts.join('');
+}
+function markPath(m, W, H) {
+  if (m.kind === 'circle') {
+    const cx = m.x * W, cy = m.y * H, rx = m.w * W / 2, ry = m.h * H / 2;
+    return { d: `M${(cx - rx).toFixed(2)} ${cy.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 1 ${(cx + rx).toFixed(2)} ${cy.toFixed(2)} A${rx.toFixed(2)} ${ry.toFixed(2)} 0 1 1 ${(cx - rx).toFixed(2)} ${cy.toFixed(2)}`, w: Math.max(Math.min(rx, ry) * 0.12, 2.2) };
+  }
+  const k = m.rot === 180 ? -1 : 1;
+  const cx = m.x * W, cy = m.y * H, s = m.size * W, pt = ([a, b]) => `${(cx + k * a * s).toFixed(2)} ${(cy + k * b * s).toFixed(2)}`;
+  if (m.kind === 'tick' || m.kind === 'page_tick') return { d: `M${pt([-0.42, 0.02])} L${pt([-0.12, 0.34])} L${pt([0.46, -0.40])}`, w: Math.max(s * (m.kind === 'page_tick' ? 0.045 : 0.11), 2.2) };
+  if (m.kind === 'cross') return { d: `M${pt([-0.34, -0.34])} L${pt([0.34, 0.34])} M${pt([0.34, -0.34])} L${pt([-0.34, 0.34])}`, w: Math.max(s * 0.11, 2.2) };
+  return { d: `M${pt([0, -0.40])} L${pt([0.42, 0.33])} L${pt([-0.42, 0.33])} Z`, w: Math.max(s * 0.10, 2.0) };
+}
+function drawSheet(newPage, animateQ = null) {
+  const p = curPage(), el = $('sheet');
+  if (!p || !el) return;
+  const W = p.width_pt || p.width || 612, H = p.height_pt || p.height || 792;
+  el.classList.toggle('flip', !!p.upside_down);  // shown the right way up; marks turn with it
+  let img = el.querySelector('img');
+  if (newPage || !img || img.dataset.pid !== String(p.id)) {
+    el.innerHTML = `<img alt="Page ${p.page_no}" data-pid="${p.id}" width="${p.width || 1275}" height="${p.height || 1650}"><svg class="ov" id="ov"></svg><div id="hits"></div>`;
+    img = el.querySelector('img');
+    img.onload = () => img.classList.add('ld');
+    img.src = `/api/pages/${p.id}/image.png`;
+    if (img.complete) img.classList.add('ld');
+  }
+  const ov = $('ov');
+  ov.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  ov.setAttribute('preserveAspectRatio', 'none');
+  const marks = p.marks || [];
+  const hl = [];
+  const sel = p.questions.find(q => q.id === S.sel);
+  if (sel) {
+    for (const b of [sel.box, sel.number_box]) if (b && b.length === 4) hl.push(`<rect class="hl on" x="${b[1] / 1000 * W - 3}" y="${b[0] / 1000 * H - 3}" width="${(b[3] - b[1]) / 1000 * W + 6}" height="${(b[2] - b[0]) / 1000 * H + 6}" rx="6"/>`);
+  }
+  ov.innerHTML = hl.join('') + marks.map((m, i) => {
+    const { d, w } = markPath(m, W, H);
+    const anim = newPage || (animateQ != null && (m.question_id === animateQ || m.kind === 'page_tick' || m.kind === 'circle'));
+    return `<path class="mk ${anim ? 'draw' : ''}" d="${d}" stroke-width="${w.toFixed(2)}" style="--i:${newPage ? i : 0}"/>`;
+  }).join('');
+  ov.querySelectorAll('.mk.draw').forEach(pth => { try { pth.style.setProperty('--len', Math.ceil(pth.getTotalLength() + 2)); } catch (e) { pth.classList.remove('draw'); } });
+  $('hits').innerHTML = p.questions.map(q => {
+    const b = q.number_box && q.number_box.length === 4 ? q.number_box : q.box;
+    if (!b || b.length !== 4) return '';
+    const x0 = Math.min(b[1], q.box && q.box.length === 4 ? q.box[1] : b[1]), x1 = Math.max(b[3], q.box && q.box.length === 4 ? q.box[3] : b[3]);
+    const y0 = Math.min(b[0], q.box && q.box.length === 4 ? q.box[0] : b[0]), y1 = Math.max(b[2], q.box && q.box.length === 4 ? q.box[2] : b[2]);
+    return `<span class="hit" data-act="qpick" data-q="${q.id}" title="Question ${esc(q.number)}" style="left:${x0 / 10}%;top:${y0 / 10}%;width:${(x1 - x0) / 10}%;height:${(y1 - y0) / 10}%"></span>`;
+  }).join('');
+}
+function drawScore(justApproved) {
+  const s = S.ws, el = $('scorecard');
+  if (!el) return;
+  const sm = s.summary || {};
+  const text = sm.overall_comment || (sm.error ? 'The AI summary isn’t available right now. The marks are still correct.' : '');
+  el.classList.toggle('open', !!S.sumOpen && !!text);
+  el.innerHTML = `<div class="sctop"><div class="bigseal ${s.status === 'approved' ? 'done' : ''} ${justApproved ? 'stamped' : ''}" id="seal"><div><b>${fm(s.score)}</b><small>OF ${fm(s.max_score)}</small></div></div>
+      <div style="min-width:0"><h2>${esc(sm.headline || (pct(s.score, s.max_score) >= 90 ? 'Strong work' : 'Marked'))}</h2>
+        ${text ? `<button class="sumtoggle" data-act="summary" aria-expanded="${!!S.sumOpen}">${S.sumOpen ? 'Hide summary' : 'Booklet summary'}${ic('chev', 16)}</button>` : ''}</div></div>
+    ${text ? `<div class="sumbody"><div><p>${esc(text)}</p></div></div>` : ''}
+    ${(s.sheets || []).length ? `<div class="sgrades">${s.sheets.map(sh => `<div class="sg ${gradeCls(sh)}"><small>${esc(sh.label)}</small><b>${esc(gradeLong(sh))}</b><span>${sh.mistakes} mistake${sh.mistakes === 1 ? '' : 's'}${sh.grade_from_box ? '' : ' · grade box not found'}</span></div>`).join('')}</div>` : ''}`;
+}
+function drawQuestions() {
+  const p = curPage(), el = $('qcard');
+  if (!p || !el) return;
+  const locked = S.ws.status === 'approved';
+  const sh = sheetOf(p.id);
+  el.innerHTML = `<div class="qh"><h2>${esc(p.sheet_label || 'Page ' + p.page_no)}</h2><small>${fm(p.score)}/${fm(p.max_score)}${sh ? ` · ${esc(gradeLong(sh))}` : ''}${p.upside_down ? ' · upside down' : ''}${p.corrected ? ' · ' + esc(p.corrected) : ''}</small></div>
+    ${p.questions.length ? p.questions.map(q => qrow(q, locked)).join('') : '<div class="empty" style="padding:20px">No questions were found on this page.</div>'}`;
+}
+function qrow(q, locked) {
+  const wrong = q.mark < 1, unsure = q.needs_review && !q.reviewed_at;
+  return `<div class="q ${q.id === S.sel ? 'sel' : ''} ${wrong && S.open.has(q.id) ? 'open' : ''}" data-q="${q.id}">
+    <div class="qr" data-act="qtoggle"><span class="n">${esc(q.number)}</span>
+      <span class="t"><span>${esc(q.question_text)}</span><span class="sa">${q.student_answer ? esc(q.student_answer) : '<i class="mu">blank</i>'}</span>${wrong ? `<span class="ca">→ ${esc(q.correct_answer)}</span>${ic('chev', 16).replace('class="ic"', 'class="ic chev"')}` : ''}${unsure ? '<span class="unsure">Check</span>' : ''}</span>
+      <span class="marks ${locked ? 'locked' : ''}">${[1, 0.5, 0].map(v => `<button class="${q.mark === v ? 'on' + (v === 1 ? ' ok' : '') : ''}" data-act="mark" data-v="${v}" ${locked ? 'disabled' : ''} aria-label="${v === 1 ? 'Correct' : v ? 'Half' : 'Wrong'}" title="${v === 1 ? 'Correct (1)' : v ? 'Half (H)' : 'Wrong (0)'}">${ic(MARK_IC[v], 15, 2.6)}</button>`).join('')}</span></div>
+    ${wrong ? `<div class="exp"><div><p>${esc(q.feedback || 'No explanation was given for this one.')}</p></div></div>` : ''}</div>`;
+}
+function selectQ(qid, { scroll = true, toggle = false } = {}) {
+  const p = curPage();
+  if (!p) return;
+  const q = p.questions.find(x => x.id === qid);
+  if (!q) return;
+  if (toggle && q.mark < 1) { if (S.open.has(qid)) S.open.delete(qid); else S.open.add(qid); }
+  S.sel = qid;
+  document.querySelectorAll('#qcard .q').forEach(r => {
+    const id = +r.dataset.q;
+    r.classList.toggle('sel', id === qid);
+    r.classList.toggle('open', S.open.has(id));
+  });
+  drawSheet(false);
+  if (scroll) { const r = document.querySelector(`#qcard .q[data-q="${qid}"]`); if (r) r.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+}
+async function setMark(qid, v) {
+  const s = S.ws;
+  if (!s || s.status === 'approved') return;
+  const q = s.pages.flatMap(p => p.questions).find(x => x.id === qid);
+  if (!q || q.mark === v) return;
+  const old = q.mark;
+  q.mark = v; // optimistic
+  if (v < 1) S.open.add(qid); else S.open.delete(qid);
+  const row = document.querySelector(`#qcard .q[data-q="${qid}"]`);
+  if (row) row.outerHTML = qrow({ ...q, reviewed_at: Date.now() }, false);
   try {
-    const files = await Promise.all([...e.target.files].sort((a, b) => a.name.localeCompare(b.name)).map(async f => ({ name: f.name, data: await fileToB64(f) })));
-    S.scanSide = side;
-    S.batch = await post(`/api/batches/${S.batch.id}/upload`, { side, files });
-    toast(`${files.length} images uploaded`);
-    V.grade();
-  } catch (err) { fail(err); }
+    const r = await post('/api/questions/' + qid, { mark: v });
+    S.ws = r;
+    S.sel = qid;
+    drawTabs(); drawSheet(false, qid); drawScore(false); drawQuestions();
+    $('wsacts').innerHTML = wsActions(r);
+  } catch (e) {
+    q.mark = old;
+    drawQuestions();
+    fail(e);
+  }
+}
+async function printWs(btn) {
+  const s = S.ws, direct = S.settings && S.settings.printer_ready;
+  const tab = direct ? null : window.open('', '_blank');  // opened now, so the browser doesn't block it
+  return withBusy(btn, async () => {
+    let r;
+    try { r = await post(`/api/submissions/${s.id}/print-marking`, { tutor_seconds: Math.round((Date.now() - (S.wsOpened || Date.now())) / 1000) }); } catch (er) { if (tab) tab.close(); throw er; }
+    if (tab) tab.location = r.url;
+    if (!S.ws || S.ws.id !== r.submission.id) return;
+    const was = S.ws.status;
+    S.ws = r.submission;
+    $('wsacts').innerHTML = wsActions(r.submission);
+    refreshMeta();
+    if (was !== 'approved') { drawScore(true); drawQuestions(); }
+    snack(r.printed ? 'Printing' : 'Marking ready to print');
+    await Promise.all([loadMeta(), loadStudents()]);
+    drawSide('worksheets');
+  })();
+}
+function refreshMeta() {
+  const s = S.ws, el = $('metachips');
+  if (!el) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = wsHeader(s);
+  el.innerHTML = tmp.querySelector('#metachips').innerHTML;
+}
+
+/* ============================================================ REVIEW */
+const FLAG = new Set(['corrected', 'part_set', 'missing', 'name_later', 'no_name', 'same_name', 'reordered', 'gap', 'name_unclear', 'merged']);
+function stackPackages(k) {
+  return `<div class="card" id="kpk"><div class="lh"><h2>Packages</h2></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : 'Settle the Sort out list to make packages.'}</div>`}</div>`;
+}
+function unsureCard(it) {
+  return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px" data-uq="${it.id}">
+    ${cropHtml(it)}
+    <div style="display:flex;align-items:center;gap:10px"><div style="min-width:0;flex:1"><b style="display:block">${esc(first(it.student_name))} · Q${esc(it.number)}</b><small class="mu">${esc(it.sheet_label || 'Page ' + it.page_no)} · answer ${esc(it.correct_answer)}</small></div>
+      <span class="marks">${[1, 0.5, 0].map(v => `<button class="${it.mark === v ? 'on' + (v === 1 ? ' ok' : '') : ''}" data-act="umark" data-v="${v}" aria-label="${v === 1 ? 'Correct' : v ? 'Half' : 'Wrong'}">${ic(MARK_IC[v], 15, 2.6)}</button>`).join('')}</span></div>
+    <a class="link" href="#/review/${it.submission_id}">Open worksheet</a></div>`;
+}
+
+/* ============================================================ STACKS */
+async function pStacks() {
+  document.title = 'Stacks · Kumark';
+  render(crumbs([['Stacks']]) + `<div class="phead"><div class="t"><h1>Stacks</h1></div><div class="r"><button class="btn s" data-act="uploadStack">${ic('up', 18, 2.6)}Upload PDFs</button></div></div>
+    <div class="card" id="klist"><div class="empty">Loading…</div></div>`);
+  const draw = async () => {
+    let r;
+    try { r = await api('/api/stacks'); } catch (e) { fail(e); return; }
+    if (location.hash !== '#/stacks' || !$('klist')) return;
+    $('klist').innerHTML = r.stacks.length ? KHEAD + `<div class="stagger">${r.stacks.map(krow).join('')}</div>`
+      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan a stack</button></div>`;
+    stagger($('klist'));
+    if (r.stacks.some(k => kbusy(k.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/stacks') draw(); }, 2500); }
+  };
+  draw();
+}
+
+async function pStack(id, quiet = false) {
+  if (!quiet) render(`<div class="phead"><div class="t"><h1 class="sm">&nbsp;</h1></div></div><div class="card grading"><div class="sun"><span>${ic('stack', 26)}</span></div></div>`);
+  let k;
+  try { k = await api('/api/stacks/' + id); } catch (e) {
+    if (e instanceof SignedOut) return;
+    render(`<div class="card empty"><span class="seal">K</span><b>Stack not found</b><a class="link" href="#/stacks">Back to stacks</a></div>`);
+    return;
+  }
+  if (location.hash !== '#/stacks/' + id) return;
+  S.stack = k;
+  drawStack();
+  if (kbusy(k.status) || k.scan) pollStack(id);
+}
+function pollStack(id) {
+  clearTimer();
+  S.timer = setTimeout(async () => {
+    if (location.hash !== '#/stacks/' + id) return;
+    let k;
+    try { k = await api('/api/stacks/' + id); } catch (e) { fail(e); return; }
+    if (location.hash !== '#/stacks/' + id) return;
+    const was = S.stack.status, wasScan = S.stack.scan;
+    S.stack = k;
+    if (k.scan) {
+      if (!wasScan || wasScan.step !== k.scan.step || wasScan.side !== k.scan.side) drawStack();
+      if (k.scan.step !== 'error') pollStack(id);
+      return;
+    }
+    if (kbusy(k.status)) { if (wasScan || !$('grading')) drawStack(); else drawStackProgress(); pollStack(id); return; }
+    drawStack();
+    Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('stacks'));
+    if (kbusy(was)) snack(k.status === 'sort' ? 'Read. Some piles need a name.' : k.status === 'blocked' ? 'Scanner passes don’t match' : k.status === 'failed' ? 'Reading stopped' : `Sorted into ${k.counts.packages} package${k.counts.packages === 1 ? '' : 's'}`, k.status === 'failed' || k.status === 'blocked');
+  }, 1500);
+}
+function stackHeader(k) {
+  const c = k.counts || {};
+  const mode = k.scanner_mode === 'both_sides' ? 'Both sides in one pass' : 'One side per pass';
+  return crumbs([['Stacks', '#/stacks'], [stackName(k)]]) + `<div class="phead">
+    <div class="t"><h1 class="sm">${esc(stackName(k))}</h1>
+      <div class="meta">${k.scan ? `<span class="state ${k.scan.step === 'error' ? 'red' : 'live'}"><i></i>${k.scan.step === 'error' ? 'Scanning stopped' : 'Scanning'}</span>` : kstateHtml(k.status)
+        + (c.sheets ? `<span class="mc"><b>${c.sheets}</b> sheet${c.sheets === 1 ? '' : 's'}</span>` : `<span class="mc"><b>${k.page_count}</b> pages</span>`)
+        + (c.students ? `<span class="mc"><b>${c.students}</b> student${c.students === 1 ? '' : 's'}</span>` : '')
+}</div></div>
+    <div class="r" id="kacts">${stackActions(k)}</div></div>`;
+}
+function stackActions(k) {
+  const more = `<button class="icb" data-act="kmenu" aria-label="More">${ic('more', 20)}</button>`;
+  if (kbusy(k.status) || k.status === 'uploading') return more;
+  if (k.scan || k.status === 'printed' || k.status === 'sort' || kbusy(k.status)) return more;
+  if (k.counts && k.counts.to_review) return `<button class="btn p" data-act="reviewStack">${ic('review', 18)}Review stack</button>${more}`;
+  return `<button class="btn ${k.can_print ? 'p' : 's'}" data-act="printMarking" ${k.can_print ? '' : `title="${esc(k.print_reason)}"`}>${ic('print', 18)}Print marking</button>${more}`;
+}
+function drawStack() {
+  const k = S.stack;
+  document.title = `${stackName(k)} · Kumark`;
+  if (k.scan) { render(stackHeader(k) + scanCard(k)); return; }
+  if (kbusy(k.status)) { render(stackHeader(k) + `<div class="card grading" id="grading"></div>`); drawStackProgress(); return; }
+  if (k.status === 'failed') {
+    render(stackHeader(k) + `<div class="card failbox"><span class="seal">!</span><div><h2>Reading stopped</h2><p>${esc(k.error || 'Something went wrong.')}</p><button class="btn p" data-act="kretry">${ic('refresh', 18)}Try again</button> <a class="btn g" href="#/settings">Check settings</a></div></div>`);
+    return;
+  }
+  if (k.status === 'uploading') {
+    render(stackHeader(k) + `<div class="card failbox"><span class="seal">!</span><div><h2>This stack was never started</h2><p>${k.page_count ? `${k.page_count} pages were added but the stack wasn’t read.` : 'No pages were added.'}</p>${k.page_count ? `<button class="btn p" data-act="kretry">${ic('refresh', 18)}Read it now</button>` : ''} <button class="btn g" data-act="kdelete">Delete it</button></div></div>`);
+    return;
+  }
+  const items = k.items || [];
+  render(stackHeader(k)
+    + (k.problem ? `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(k.problem.message)}</div><button class="btn p sm" data-act="rescan" data-part="${k.problem.part}">Scan part ${k.problem.part} again</button></div>` : '')
+    + (items.filter(i => i.kind !== 'count').length ? `<div class="card sortout"><div class="lh"><h2>Sort out</h2></div>${items.filter(i => i.kind !== 'count').map(sortItem).join('')}</div>` : '')
+    + stackPackages(k)
+    + (k.sheets.length ? `<div class="card"><div class="lh"><h2>Sheets</h2></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : ''));
+}
+function drawStackProgress() {
+  const k = S.stack, g = $('grading');
+  if (!g) return;
+  const done = k.pages_read || 0, total = k.page_count || 1;
+  const pct = Math.round(Math.max(k.progress || 0, done / total * 0.94) * 100);
+  const head = k.status === 'sorting' ? 'Sorting the stack…' : k.queue_position > 1 ? `Waiting in line · ${k.queue_position - 1} ahead` : esc(k.message || 'Reading…');
+  const html = `<div class="sun"><span>${ic('stack', 26)}</span></div>
+    <div><h2>${head}</h2><div class="mu" style="margin-top:4px">${S.settings && S.settings.scanner_ready ? 'While it reads, put the stack in the paper tray just as it came out.' : 'You can leave this page while it reads.'}</div></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>
+    <div class="thumbs">${(k.page_thumbs || []).map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (i === done ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
+  if (!g.innerHTML) { g.innerHTML = html; return; }
+  const tmp = document.createElement('div'); tmp.innerHTML = html;
+  const h2 = g.querySelector('h2'); if (h2.textContent !== tmp.querySelector('h2').textContent) h2.textContent = tmp.querySelector('h2').textContent;
+  g.querySelector('.bar i').style.width = pct + '%';
+  g.querySelectorAll('.thumb').forEach((t, i) => { const n = tmp.querySelectorAll('.thumb')[i]; if (n && t.className !== n.className) t.className = n.className; });
+}
+const PHEAD = `<div class="wr whead prow" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
+function prow(p) {
+  return `<div class="wr prow" data-href="#/review/${p.id}" role="link" tabindex="0"><span class="nm"><span class="av pc${p.color ?? ''}">${esc(ini(p.student_name))}</span><span>${esc(p.student_name)}</span></span>
+    <span class="mu">${esc(sheetsOf(p))}${p.pending_review ? ` · <span class="flag">${p.pending_review} unsure</span>` : ''}${p.reviewed_at || p.status === 'approved' ? '' : `<span class="tags">${tagsHtml(p.tags)}</span>`}</span>${stateHtml(p.status, p.reviewed_at)}${scoreHtml(p)}</div>`;
+}
+function sortItem(it) {
+  const k = S.stack;
+  if (it.kind === 'run') {
+    const r = k.runs.find(x => x.id === it.run_id) || {};
+    const span = r.start === r.end ? `Sheet ${r.start + 1}` : `Sheets ${r.start + 1}–${r.end + 1}`;
+    const first = k.sheets.find(sh => sh.idx === r.start);
+    const opts = (it.suggestions || []).map(sg => sg.new
+      ? `<button class="btn s sm" data-act="assignNew" data-run="${it.run_id}" data-name="${esc(sg.new)}">${ic('plus', 15, 2.4)}Add “${esc(sg.new)}”</button>`
+      : `<button class="btn s sm" data-act="assign" data-run="${it.run_id}" data-sid="${sg.id}">${esc(sg.name)}</button>`).join('');
+    return `<div class="sitem" data-run="${it.run_id}">${first && first.up ? `<img class="sthumb ${first.tags.includes('upside_down') ? 'flip' : ''}" src="/api/pages/${first.up.id}/image.png?w=160" alt="">` : ''}
+      <div class="grow"><b>${span}${first ? ` · ${esc(first.label)}` : ''}</b><p>${esc(it.message)}</p>
+        <div class="opts">${opts}<button class="btn g sm" data-act="assignPick" data-run="${it.run_id}">${ic('person', 15)}Someone else</button><button class="btn g sm" data-act="showRun" data-run="${it.run_id}">Show</button></div></div></div>`;
+  }
+  return `<div class="sitem ${it.blocking ? '' : 'info'}"><span class="seal sm">${it.blocking ? '?' : 'i'}</span><div class="grow"><b>Sheet ${it.sheet + 1}</b><p>${esc(it.message)}</p>
+    <div class="opts">${(it.choices || []).map(([v, l]) => `<button class="btn s sm" data-act="decide" data-kind="${it.kind}" data-sheet="${it.sheet}" data-choice="${v}">${esc(l)}</button>`).join('')}</div></div></div>`;
+}
+function stripHtml(k) {
+  const out = [];
+  let run = null;
+  for (const sh of k.sheets) {
+    const r = k.runs.find(x => x.start <= sh.idx && sh.idx <= x.end) || null;
+    if (r !== run) {
+      if (run !== undefined && out.length) out.push('</div></div>');
+      run = r;
+      const who = r ? (r.student_name ? esc(r.student_name) : r.state === 'unknown' || r.state === 'unsure' ? 'Whose is this?' : '') : 'Other';
+      const cls = r ? (r.student_name ? `pc${r.color}` : 'unk') : 'none';
+      out.push(`<div class="pile ${cls}"><div class="ph"><span class="dot"></span><b>${who}</b></div><div class="psheets">`);
+    }
+    const up = sh.up || {};
+    out.push(`<button class="sht ${sh.tags.includes('left_out') ? 'out' : ''}" data-act="sheetMenu" data-idx="${sh.idx}" title="Sheet ${sh.idx + 1}${sh.label ? ': ' + esc(sh.label) : ''}">
+      <span class="im ${sh.tags.includes('upside_down') ? 'flip' : ''}" style="background-image:url('/api/pages/${up.id}/image.png?w=160')"></span>
+      <span class="lb">${esc(sh.label || (sh.tags.includes('blank') ? 'Blank' : 'No number'))}</span>${sh.name ? `<span class="nmk">${esc(sh.name)}</span>` : ''}
+      ${sh.tags.filter(t => t !== 'blank').length ? `<span class="tgs">${sh.tags.filter(t => t !== 'blank').map(t => `<i title="${esc(TAG_TIP[t] || TAG[t] || t)}">${esc(TAG[t] || t)}</i>`).join('')}</span>` : ''}</button>`);
+  }
+  if (out.length) out.push('</div></div>');
+  return out.join('');
+}
+function sheetMenu(anchor, idx) {
+  const k = S.stack, r = k.runs.find(x => x.start <= idx && idx <= x.end);
+  const items = [];
+  if (r && r.start < idx) items.push({ icon: 'split', label: 'Start a new pile at this sheet', fn: () => stackAct('split', { sheet: idx }, 'New pile started') });
+  if (r && k.runs.indexOf(r) > 0) items.push({ icon: 'join', label: 'Join this pile to the one before', fn: () => stackAct('join', { run_id: r.id }, 'Piles joined') });
+  if (r) items.push({ icon: 'person', label: r.student_name ? 'Give this pile to someone else…' : 'Say whose pile this is…', fn: () => pickStudent(r.id) });
+  const sh = k.sheets.find(x => x.idx === idx);
+  if (sh && sh.package_id) items.push({ icon: 'open', label: 'Open its package', fn: () => { location.hash = '#/review/' + sh.package_id; } });
+  if (!items.length) items.push({ icon: 'alert', label: 'This sheet isn’t a worksheet', fn: () => {} });
+  openMenu(anchor, items);
+}
+async function stackAct(path, body, msg) {
+  const k = S.stack;
+  try {
+    const r = await post(`/api/stacks/${k.id}/${path}`, body);
+    if (!S.stack || S.stack.id !== r.id) return r;
+    S.stack = r;
+    drawStack();
+    loadMeta().then(() => drawSide('stacks'));
+    if (msg) snack(msg);
+    return r;
+  } catch (e) { fail(e); return null; }
+}
+function pickStudent(runId) {
+  const st = { q: '' };
+  const d = openDialog(`<h2 id="dlgTitle">Whose pile is this?</h2>    <div class="search-pill" style="width:100%;cursor:text">${ic('search', 18)}<input id="pkq" placeholder="Find or add a student" autocomplete="off" style="border:0;background:none;outline:none;flex:1;height:100%;min-width:0" aria-label="Student"></div>
+    <div class="slist" id="pklist"></div>`, { wide: true });
+  const list = () => {
+    const q = st.q.toLowerCase();
+    const items = S.students.filter(s => !q || s.name.toLowerCase().includes(q));
+    let html = items.map(s => `<button class="sopt" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'New student'}</small></div></button>`).join('');
+    if (st.q.trim() && !S.students.some(s => s.name.toLowerCase() === q)) html += `<button class="sopt" data-new="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
+    $('pklist').innerHTML = html || '<div class="mu" style="padding:12px">Type a name to add a student.</div>';
+  };
+  $('pkq').addEventListener('input', e => { st.q = e.target.value; list(); });
+  $('pklist').addEventListener('click', async e => {
+    const b = e.target.closest('.sopt');
+    if (!b || b.classList.contains('busy')) return;
+    b.classList.add('busy');
+    const body = b.dataset.new ? { run_id: runId, new_name: st.q.trim() } : { run_id: runId, student_id: +b.dataset.sid };
+    const r = await stackAct('assign', body, 'Pile filed');
+    if (r) { closeDialog(); if (b.dataset.new) loadStudents().then(() => drawSide('stacks')); } else b.classList.remove('busy');
+  });
+  list();
+}
+function stackMenu(anchor) {
+  const k = S.stack;
+  const items = [];
+  if (k.status === 'printed') items.push({ icon: 'print', label: 'Print the marking again', fn: () => printDialog({}) });
+  items.push({ icon: 'settings', label: 'Scanner and printer settings', fn: () => { location.hash = '#/settings'; } });
+  items.push('-');
+  items.push({ icon: 'trash', label: 'Delete stack', danger: true, fn: () => confirmDialog('Delete this stack?', 'Its scans, packages, marks and corrections are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${k.id}/delete`); await loadMeta(); location.hash = '#/stacks'; snack('Deleted'); }) });
+  openMenu(anchor, items);
+}
+
+/* ---- scanning a stack ---- */
+async function scanStack() {
+  if (!S.me) return;
+  if (!(S.settings && S.settings.scanner_ready)) { newStack(); return; }
+  try {
+    const k = await post('/api/stacks/scan', {});
+    S.stack = k;
+    loadMeta().then(() => drawSide('stacks'));
+    if (location.hash === '#/stacks/' + k.id) { drawStack(); pollStack(k.id); } else location.hash = '#/stacks/' + k.id;
+  } catch (er) { fail(er); }
+}
+function scanCard(k) {
+  const sc = k.scan, both = k.scanner_mode === 'both_sides';
+  if (sc.step === 'error') return `<div class="card scanbox err"><div class="sun"><span>${ic('alert', 26)}</span></div><div class="grow"><h2>${esc(sc.message)}</h2>
+    <div class="opts"><button class="btn p" data-act="scanRetry">${ic('refresh', 18)}Try again</button><button class="btn s" data-act="uploadStack">${ic('up', 18, 2.6)}Upload PDFs instead</button></div></div></div>`;
+  if (sc.step === 'flip') return `<div class="card scanbox"><div class="sun flip"><span>${ic('refresh', 26)}</span></div><div class="grow"><h2>Turn the stack over and put it back in the feeder</h2>
+    <div class="opts"><button class="btn s" data-act="scanNow">Scan now</button></div></div></div>`;
+  return `<div class="card scanbox"><div class="sun live"><span>${ic('scan', 26)}</span></div><div class="grow"><h2>${both ? 'Scanning…' : sc.side === 2 ? 'Scanning the other side…' : 'Scanning…'}</h2></div></div>`;
+}
+function newStack({ file = null, stackId = null, part = null } = {}) {
+  if (!S.me) return;
+  const mode = (S.settings && S.settings.scanner_mode) || 'one_side';
+  const two = mode === 'one_side';
+  const st = { id: stackId, parts: part ? [part] : [1], files: {}, combined: {}, busy: 0, fixed: !!part };
+  const demo = S.settings && S.settings.ai_provider === 'demo';
+  const d = openDialog(`<h2 id="dlgTitle">${part ? `Scan part ${part} again` : 'Scan a stack'}</h2>
+    <div id="parts"></div>
+    ${part ? '' : `<button class="btn g sm addpart" data-act="addPart">${ic('plus', 15, 2.4)}Add a part</button>`}
+    <div class="acts"><span class="grow"></span><button class="btn g" data-act="cancelStack">Cancel</button><button class="btn p" id="kstart" disabled>Read the stack</button></div>`, { wide: true, onClose: () => {
+    if (S.newStack !== st) return;
+    S.newStack = null;
+    if (st.id && !st.fixed) post(`/api/stacks/${st.id}/delete`).catch(() => {});  // closed before reading: nothing to keep
+  } });
+  S.newStack = st;
+  const slots = p => two ? (st.combined[p] ? [[0, 'Both passes', '']] : [[1, 'First pass', ''], [2, 'Second pass', 'Turned over']]) : [[0, 'Scan', '']];
+  const draw = () => {
+    $('parts').innerHTML = st.parts.map(p => `<div class="kpart"><div class="kph"><b>${st.parts.length > 1 || st.fixed ? `Part ${p}` : 'Scans'}</b>${two ? `<label class="mini"><input type="checkbox" data-comb="${p}" ${st.combined[p] ? 'checked' : ''}> One file</label>` : ''}${st.parts.length > 1 && !st.fixed ? `<button class="icb sm" data-act="rmPart" data-part="${p}" aria-label="Remove part ${p}">${ic('close', 16)}</button>` : ''}</div>
+      <div class="dzs">${slots(p).map(([pass, label, sub]) => { const f = st.files[`${p}:${pass}`]; return `<div class="dz kdz ${f ? 'has' : ''} ${f && f.up ? 'busyz' : ''}" data-part="${p}" data-pass="${pass}" role="button" tabindex="0">
+        <div class="sun"><span>${f && !f.up ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${esc(label)}</b>${f || sub ? `<small>${f ? (f.up ? `Uploading… ${f.pct || 0}%` : `${esc(f.name)} · ${f.pages} pages`) : esc(sub)}</small>` : ''}</div>`; }).join('')}</div></div>`).join('');
+    const ready = st.id && !st.busy && st.parts.every(p => slots(p).every(([pass]) => st.files[`${p}:${pass}`] && !st.files[`${p}:${pass}`].up));
+    $('kstart').disabled = !ready;
+    d.querySelectorAll('.kdz').forEach(dz => {
+      const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf'; i.onchange = () => i.files[0] && send(+dz.dataset.part, +dz.dataset.pass, i.files[0]); i.click(); };
+      dz.onclick = pick;
+      dz.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(); } };
+      dz.ondragover = e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); };
+      dz.ondragleave = () => dz.classList.remove('over');
+      dz.ondrop = e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); const f = e.dataTransfer.files[0]; if (f) send(+dz.dataset.part, +dz.dataset.pass, f); };
+    });
+    d.querySelectorAll('[data-comb]').forEach(c => c.onchange = () => { const p = +c.dataset.comb; st.combined[p] = c.checked; [0, 1, 2].forEach(x => delete st.files[`${p}:${x}`]); draw(); });
+  };
+  const send = async (p, pass, file) => {
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') return snack('That file isn’t a PDF. Save the scan as a PDF.', true);
+    if (file.size > 80 * 1024 * 1024) return snack('That PDF is over 80 MB. Scan at a lower resolution or in smaller parts.', true);
+    if (!file.size) return snack('That file is empty.', true);
+    try { if (!st.id) st.id = (await post('/api/stacks', {})).id; } catch (e) { fail(e); return; }
+    const key = `${p}:${pass}`;
+    st.files[key] = { name: file.name, up: true, pct: 0 };
+    st.busy++;
+    draw();
+    const xhr = new XMLHttpRequest();
+    S.upl = { xhr, active: true };
+    xhr.open('POST', `/api/stacks/${st.id}/files?part=${p}&pass=${pass}&filename=${encodeURIComponent(file.name)}`);
+    xhr.setRequestHeader('Content-Type', 'application/pdf');
+    xhr.upload.onprogress = e => { if (e.lengthComputable && st.files[key]) { st.files[key].pct = Math.round(e.loaded / e.total * 100); const z = d.querySelector(`.kdz[data-part="${p}"][data-pass="${pass}"] small`); if (z) z.textContent = st.files[key].pct < 100 ? `Uploading… ${st.files[key].pct}%` : 'Reading the PDF…'; } };
+    xhr.onload = () => {
+      st.busy--;
+      S.upl = st.busy ? S.upl : null;
+      let r = {};
+      try { r = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+      if (xhr.status === 401) { signedOut(); return; }
+      if (xhr.status !== 200) { delete st.files[key]; snack(r.error || 'The upload failed. Try again.', true); }
+      else { const f = (r.files || []).find(x => x.part === p && x.pass === pass); st.files[key] = { name: file.name, pages: f ? f.pages : '?' }; }
+      if (S.newStack === st) draw();
+    };
+    xhr.onerror = () => { st.busy--; S.upl = null; delete st.files[key]; snack('Kumark isn’t running. Start it with run.bat.', true); if (S.newStack === st) draw(); };
+    xhr.send(file);
+  };
+  st.addPart = () => { st.parts.push(Math.max(...st.parts) + 1); draw(); };
+  st.rmPart = async p => {
+    if (st.id) { try { await post(`/api/stacks/${st.id}/parts/${p}/remove`); } catch (e) { fail(e); return; } }
+    st.parts = st.parts.filter(x => x !== p);
+    Object.keys(st.files).filter(x => x.startsWith(p + ':')).forEach(x => delete st.files[x]);
+    draw();
+  };
+  st.cancel = () => { if (!st.busy) closeDialog(); };
+  $('kstart').onclick = withBusy($('kstart'), async () => {
+    const r = await post(`/api/stacks/${st.id}/start`);
+    S.newStack = null;
+    closeDialog();
+    loadMeta().then(() => drawSide('stacks'));
+    if (location.hash === '#/stacks/' + r.id) pStack(r.id, true); else location.hash = '#/stacks/' + r.id;
+    snack('Reading the stack');
+  });
+  draw();
+  if (file) send(st.parts[0], two ? 1 : 0, file);
+}
+
+/* ---- printing ---- */
+function markingDialog() {
+  const k = S.stack, g = k.print_guide || {}, set = S.settings || {};
+  const st = { top: set.load_top || 'first', face: set.load_face || 'down' };
+  const direct = set.printer_ready, simplex = set.print_mode === 'simplex';
+  const firstLabel = `${esc(g.first_student ? first(g.first_student) + '’s' : 'The')} first sheet${g.first_sheet ? ` (${esc(g.first_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const lastLabel = `${esc(g.last_student ? first(g.last_student) + '’s' : 'The')} last sheet${g.last_sheet ? ` (${esc(g.last_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const d = openDialog(`<h2 id="dlgTitle">Print marking</h2>
+    ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
+    <div class="field"><span>On top in the paper tray</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
+    <div class="field"><span>The name side is</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
+    ${direct ? '' : `<ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>`}
+    <div id="pfiles"></div>
+    <div class="acts"><button class="btn g" data-act="close">Cancel</button><button class="btn p" id="pmake">${ic('print', 18)}Print marking</button></div>`, { wide: true });
+  d.querySelectorAll('.seg3').forEach(sg => sg.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    st[sg.dataset.k] = b.dataset.v;
+    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+  }));
+  const done = r => {
+    S.stack = r.stack; S.settings.load_top = st.top; S.settings.load_face = st.face;
+    drawStack();
+    Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('stacks'));
+  };
+  $('pmake').onclick = withBusy($('pmake'), async () => {
+    const r = await post(`/api/stacks/${k.id}/print-marking`, { top: st.top, face: st.face });
+    if (r.printed === true) { closeDialog(); done(r); snack(`Printing ${r.sheets} sheet${r.sheets === 1 ? '' : 's'}`); return; }
+    if (r.printed === 'first') {
+      $('pfiles').innerHTML = `<div class="pready">${ic('refresh', 18, 2.4)}<div class="grow"><b>When the first side is done, put the stack back in the tray, turned over</b><div class="opts"><button class="btn p sm" id="psecond">${ic('print', 16)}Print the other side</button></div></div></div>`;
+      $('pmake').remove();
+      $('psecond').onclick = withBusy($('psecond'), async () => { const r2 = await post(`/api/stacks/${k.id}/print-second`, { top: st.top, face: st.face }); closeDialog(); done(r2); snack('Printing the other side'); });
+      return;
+    }
+    const name = { both: 'Open print file', first: 'First side', second: 'Second side' };
+    $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>${r.sheets} sheet${r.sheets === 1 ? '' : 's'} ready</b>
+      <div class="opts">${r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('')}</div></div></div>`;
+    $('pmake').remove();
+    done(r);
+  });
+}
+function printDialog({ packageId = null, finished = false } = {}) {
+  const k = S.stack, g = (k && k.print_guide) || {};
+  const set = S.settings || {};
+  const st = { top: set.load_top || 'first', face: set.load_face || 'down' };
+  const pkg = packageId && S.ws ? S.ws : null;
+  const simplex = set.print_mode === 'simplex';
+  const firstLabel = pkg ? `${first(pkg.student_name)}’s first sheet` : `${esc(g.first_student ? first(g.first_student) + '’s' : 'The')} first sheet${g.first_sheet ? ` (${esc(g.first_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const lastLabel = pkg ? `${first(pkg.student_name)}’s last sheet` : `${esc(g.last_student ? first(g.last_student) + '’s' : 'The')} last sheet${g.last_sheet ? ` (${esc(g.last_sheet.replace(/ [ab]$/, ''))})` : ''}`;
+  const d = openDialog(`<h2 id="dlgTitle">${pkg ? `Print ${esc(first(pkg.student_name))}’s package` : finished ? 'Print the finished students' : 'Print the stack'}</h2>
+    <div class="sub">${pkg ? `Load only this package’s sheets, in scan order.` : 'Load the stack without reordering it.'}</div>
+    ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
+    <div class="field"><span>On top</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
+    <div class="field"><span>The name side is</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
+    <ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>
+    <div id="pfiles"></div>
+    <div class="acts"><button class="btn g" data-act="close">Close</button><button class="btn p" id="pmake">${ic('print', 18)}Make print file${simplex ? 's' : ''}</button></div>`, { wide: true });
+  d.querySelectorAll('.seg3').forEach(sg => sg.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    st[sg.dataset.k] = b.dataset.v;
+    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
+    $('pfiles').innerHTML = '';
+  }));
+  $('pmake').onclick = withBusy($('pmake'), async () => {
+    const stackId = pkg ? pkg.stack_id : k.id;
+    const r = await post(`/api/stacks/${stackId}/print`, { top: st.top, face: st.face, package_id: pkg ? pkg.id : null, finished_only: finished });
+    S.settings.load_top = st.top; S.settings.load_face = st.face;
+    const name = { both: 'Open print file', first: 'First side', second: 'Second side' };
+    $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>${r.sheets} sheet${r.sheets === 1 ? '' : 's'} ready</b>
+      ${r.pull_out.length ? `<p>Take out ${r.pull_out.map(x => `${esc(first(x.name))} (${x.first === x.last ? 'sheet ' + x.first : `sheets ${x.first}–${x.last}`})`).join(' and ')} first.</p>` : ''}
+      <div class="opts">${r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('')}</div></div></div>`;
+  });
+}
+
+/* ============================================================ STUDENTS */
+async function pStudents() {
+  document.title = 'Students · Kumark';
+  await loadStudents();
+  if (location.hash !== '#/students') return;
+  drawSide('students');
+  render(crumbs([['Students']]) + `<div class="phead"><div class="t"><h1>Students</h1></div>
+    <div class="r"><button class="btn p" data-act="addStudent">${ic('plus', 18, 2.6)}Add student</button></div></div>
+    <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
+      <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b></div></div>
+      <div class="row"><div><small class="mu">Level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
+        <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}</div>${S.students.length ? '' : '<div class="empty"><span class="seal">K</span><b>No students yet</b></div>'}`);
+}
+async function pStudent(id) {
+  let s;
+  try { s = await api('/api/students/' + id); } catch (e) { fail(e); render(`<div class="empty"><span class="seal">K</span><b>Student not found</b><a class="link" href="#/students">Back to students</a></div>`); return; }
+  if (location.hash !== '#/students/' + id) return;
+  document.title = `${s.name} · Kumark`;
+  S.student = s;
+  const st = s.stats || {};
+  render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><h1 class="sm">${esc(s.name)}</h1>
+      <div class="meta"><span class="mc">Workload <b>${esc(s.workload_label)}</b></span></div></div>
+    <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button></div></div>
+    <div class="prof stagger">
+      <div class="card tile red"><small>Level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
+      <div class="card tile"><small>Worksheets</small><b>${st.worksheets || 0}</b></div>
+      <div class="card tile"><small>Average score</small><b>${st.avg == null ? '–' : Math.round(st.avg)}<sub>${st.avg == null ? '' : '%'}</sub></b></div>
+      <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
+    </div>
+    <div class="row2" style="margin-top:0">
+      <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? WHEAD.replace('<span>Student</span>', '<span>Date</span>') + s.submissions.map(x => wrow({ ...x, student_name: s.name }, true)).join('') : '<div class="empty">Nothing yet</div>'}</div>
+      <div class="panel"><div class="card chart"><h2 style="margin-bottom:10px">Score trend</h2>${trendChart(s.trend)}</div>
+        <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Nothing yet</div>'}</div></div>
+    </div>`);
+}
+function trendChart(tr) {
+  const v = (tr || []).filter(x => x.pct != null);
+  if (v.length < 2) return '<div class="empty" style="padding:18px">Nothing yet</div>';
+  const W = 320, H = 130, lo = Math.max(0, Math.min(...v.map(x => x.pct)) - 10), hi = 100, st = (W - 20) / (v.length - 1);
+  const pts = v.map((x, i) => [10 + i * st, 10 + (hi - x.pct) / (hi - lo) * (H - 30)]);
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" aria-label="Score trend"><path d="${d} L${pts.at(-1)[0]} ${H - 20} L10 ${H - 20}Z" fill="var(--brand-t)"/><path d="${d}" fill="none" stroke="var(--brand)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+    ${pts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#fff" stroke="var(--brand)" stroke-width="2"/>`).join('')}
+    <text class="ax" x="10" y="${H - 4}">${esc(v[0].label)}</text><text class="ax" x="${W - 10}" y="${H - 4}" text-anchor="end">${esc(v.at(-1).label)}</text></svg>`;
+}
+
+/* ============================================================ INSIGHTS */
+async function pInsights() {
+  document.title = 'Insights · Kumark';
+  await loadMeta();
+  if (location.hash !== '#/insights') return;
+  const o = S.ov || {};
+  const acc = o.agreement, saved = o.time_saved_pct;
+  const goal = (label, val, unit, target, sub) => `<div class="card goal ${val != null && val >= target ? 'met' : ''}"><small>${label}</small><b>${val == null ? '–' : num1(val)}<sub>${val == null ? '' : unit}</sub></b>
+    <div class="track"><i style="width:${val == null ? 0 : Math.max(0, Math.min(100, val))}%"></i><u style="left:${target}%"></u></div><div class="gl"><span>${sub}</span><span>Goal ${target}${unit}</span></div></div>`;
+  const weeks = o.weeks || [], maxW = Math.max(1, ...weeks.map(w => w.count));
+  const dist = o.distribution || [], maxD = Math.max(1, ...dist.map(d => d.count));
+  render(crumbs([['Insights']]) + `<div class="phead"><div class="t"><h1>Insights</h1></div><div class="r"><button class="btn s" data-act="export">${ic('download', 18)}Export</button></div></div>
+    <div class="goals stagger">
+      ${goal('AI grading accuracy', acc, '%', 95, o.questions_checked ? `${o.questions_checked} questions checked` : 'After your first approval')}
+      ${goal('Marking time saved', saved, '%', 50, o.minutes_saved != null ? `${Math.round(o.minutes_saved)} min saved` : 'After your first approval')}
+      <div class="card goal"><small>Worksheets marked</small><b>${o.worksheets || 0}</b><div class="gl" style="margin-top:0"><span>${o.worksheets_week || 0} this week · ${o.pages || 0} pages</span><span>${o.students || 0} students</span></div></div>
+    </div>
+    <div class="ig stagger">
+      <div class="card chart"><h2>Worksheets per week</h2><div class="bars">${weeks.map((w, i) => `<div><em>${w.count || ''}</em><i class="${w.count ? '' : 'z'}" style="height:${w.count / maxW * 100}%;--i:${i}"></i><span>${new Date((w.start + 7 * 86400) * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}</span></div>`).join('')}</div></div>
+      <div class="card chart"><h2>Scores</h2><div class="bars">${dist.map((d, i) => `<div><em>${d.count || ''}</em><i class="${d.count ? '' : 'z'}" style="height:${d.count / maxD * 100}%;--i:${i}"></i><span>${esc(d.label)}%</span></div>`).join('')}</div></div>
+      <div class="card"><div class="lh"><h2>Skills losing the most marks</h2></div>${(o.skills || []).length ? o.skills.map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${Math.min(100, 100 * k.lost / Math.max(...o.skills.map(x => x.lost)))}%;background:var(--red)"></i></span><b>${fm(k.lost)}</b></div>`).join('') : '<div class="empty" style="padding:18px">Nothing yet.</div>'}</div>
+      <div class="card"><div class="lh"><h2>Students to watch</h2></div>${(o.attention || []).length ? o.attention.map(a => `<a class="skill" href="#/students/${a.id}" style="grid-template-columns:minmax(0,1fr) auto"><span>${esc(a.name)} ${a.level ? `<span class="lvl" style="margin-left:6px">${esc(a.level)}</span>` : ''}</span><b style="color:var(--red)">${Math.round(a.avg)}%</b></a>`).join('') : '<div class="empty" style="padding:18px">Everyone’s recent average is above 75%.</div>'}</div>
+    </div>`);
+}
+
+/* ============================================================ SETTINGS */
+async function pSettings() {
+  document.title = 'Settings · Kumark';
+  let s;
+  try { s = await api('/api/settings'); } catch (e) { fail(e); return; }
+  if (location.hash !== '#/settings') return;
+  S.settings = s;
+  const sw = (k, on) => `<button class="switch ${on ? 'on' : ''}" data-act="toggle" data-k="${k}" role="switch" aria-checked="${on}" aria-label="${k}"></button>`;
+  const opt = (k, v, l) => `<option value="${v}" ${s[k] === v ? 'selected' : ''}>${l}</option>`;
+  render(`<div class="phead"><div class="t"><h1>Settings</h1></div></div>
+    <div class="set stagger">
+      <div class="sgroup"><h2>Account</h2><div class="card">
+        <div class="srow"><div class="l"><b>Name</b></div><input class="inp" id="accName" value="${esc(S.me.name)}" maxlength="60"></div>
+        <div class="srow"><div class="l"><b>${esc(S.me.email)}</b></div><div class="keyrow"><button class="btn s sm" data-act="pwchange">Change password</button><button class="btn s sm" data-act="signout">${ic('out', 16)}Sign out</button></div></div>
+        <div class="srow"><div class="l"><b>Centre</b></div><input class="inp" data-k="centre_name" value="${esc(s.centre_name)}" maxlength="80"></div>
+        ${s.is_main ? `<div class="srow"><div class="l"><b>Other computers on this Wi-Fi</b></div><div class="keyrow">${s.lan_access && s.lan_url ? `<button class="btn s sm addr" data-act="copyAddr" data-u="${esc(s.lan_url)}" title="Copy">${ic('copy', 15)}${esc(s.lan_url.replace('http://', ''))}</button>` : ''}${sw('lan_access', s.lan_access)}</div></div>` : ''}
+      </div></div>
+      <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
+        <div class="srow"><div class="l"><b>Scanner</b></div><div class="keyrow"><select class="inp sel" id="scanDev" data-k="scanner_device"><option value="">None · upload PDFs</option>${s.scanner_device ? `<option value="${esc(s.scanner_device)}" selected>${s.scanner_device === 'demo' ? 'Demo scanner' : 'Saved scanner'}</option>` : ''}</select><select class="inp sel sm2" data-k="scanner_mode">${opt('scanner_mode', 'one_side', 'One side per pass')}${opt('scanner_mode', 'both_sides', 'Both sides')}</select></div></div>
+        <div class="srow"><div class="l"><b>Printer</b></div><div class="keyrow"><select class="inp sel" id="prnDev" data-k="printer_name"><option value="">None · open a print file</option>${s.printer_name ? `<option selected>${esc(s.printer_name)}</option>` : ''}</select><select class="inp sel sm2" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div></div>
+        <div class="srow"><div class="l"><b>Printer setup</b></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
+      </div></div>
+      <div class="sgroup"><h2>Marking</h2><div class="card">
+        <div class="srow"><div class="l"><b>Tick correct questions</b></div>${sw('overlay_correct', s.overlay_correct)}</div>
+        <div class="srow stack"><div class="l"><b>Marking rules</b></div><textarea class="inp" data-k="extra_instructions" maxlength="2000">${esc(s.extra_instructions)}</textarea></div>
+      </div></div>
+      <div class="sgroup"><h2>AI</h2><div class="card">
+        <div class="srow"><div class="l"><b>Gemini key</b></div>
+          <div class="keyrow"><input class="inp" id="key" type="password" placeholder="${s.gemini_key_set ? 'Replace key' : 'Paste key'}" autocomplete="off"><button class="btn s sm" data-act="savekey">Save</button></div></div>
+        ${s.gemini_key_set ? `<div class="srow"><div class="l"><b>Model</b></div>
+          <div class="keyrow"><select class="inp sel" id="model" data-k="gemini_model"><option>${esc(s.gemini_model)}</option></select><button class="btn s sm" data-act="test">Test</button></div></div>` : ''}
+        <div class="srow"><div class="l"><b>Demo mode</b></div>${sw('demo', s.ai_provider === 'demo')}</div>
+      </div></div>
+      <div class="sgroup"><h2>Tools</h2><div class="card">
+        <div class="srow"><div class="l"><b>Test stack</b></div><button class="btn s sm" data-act="testStack">${ic('stack', 16)}Make one</button></div>
+        <div class="srow"><div class="l"><b>Export</b></div><div class="keyrow"><a class="btn s sm" href="/api/export/submissions.csv" download>Worksheets</a><a class="btn s sm" href="/api/export/questions.csv" download>Questions</a></div></div>
+      </div></div>
+      <div class="ver">Kumark ${esc(s.version)}</div>
+    </div>`);
+  const save = async (k, v, quiet) => {
+    try {
+      S.settings = await post('/api/settings', { [k]: v });
+      if (S.ov) S.ov.settings = S.settings;
+      if (!quiet) snack(k === 'scanner_mode' || k === 'print_mode' ? 'Saved. Run printer setup again.' : k === 'gemini_model' ? `Using ${v}` : 'Saved');
+      if (k === 'centre_name') drawSide('settings');
+    } catch (e) { fail(e); }
+  };
+  document.querySelectorAll('.set [data-k]').forEach(el => {
+    if (el.tagName === 'BUTTON') return;
+    const h = () => {
+      let v = el.value;
+      if (el.type === 'number') { const n = parseFloat(v); if (isNaN(n) || n < 0.2 || n > 20) { snack('Enter a number between 0.2 and 20', true); return; } v = n; }
+      save(el.dataset.k, v);
+    };
+    if (el.tagName === 'SELECT') el.addEventListener('change', h);
+    else el.addEventListener('change', h);
+  });
+  api('/api/devices').then(r => {
+    const sd = $('scanDev'), pd = $('prnDev');
+    if (sd) sd.innerHTML = `<option value="">None · upload PDFs</option>` + r.scanners.map(x => `<option value="${esc(x.id)}" ${x.id === s.scanner_device ? 'selected' : ''}>${esc(x.name)}</option>`).join('')
+      + (s.scanner_device && !r.scanners.some(x => x.id === s.scanner_device) ? `<option value="${esc(s.scanner_device)}" selected>Not connected</option>` : '');
+    if (pd) pd.innerHTML = `<option value="">None · open a print file</option>` + r.printers.map(x => `<option ${x === s.printer_name ? 'selected' : ''}>${esc(x)}</option>`).join('')
+      + (s.printer_name && !r.printers.includes(s.printer_name) ? `<option selected>${esc(s.printer_name)}</option>` : '');
+  }).catch(() => {});
+  if ($('model')) api('/api/ai/models').then(r => {
+    const m = $('model');
+    if (!m || !r.models.length) return;
+    const list = r.models.includes(s.gemini_model) ? r.models : [s.gemini_model, ...r.models];
+    m.innerHTML = list.map(x => `<option ${x === s.gemini_model ? 'selected' : ''}>${esc(x)}</option>`).join('');
+  }).catch(() => {});
+  $('accName').addEventListener('change', async e => {
+    const v = e.target.value.trim();
+    if (!v) { e.target.value = S.me.name; snack('Enter your name', true); return; }
+    try { S.me = await post('/api/account', { name: v }); drawSide('settings'); snack('Saved'); } catch (er) { fail(er); }
+  });
+
+}
+
+
+
+/* ---- test stacks ---- */
+const SCRAMBLE = {
+  neat: { shuffle: 0, turned: 0, upside: 0, blank: 0, missing: 0, repeat: 0, no_name: 0, name_later: 0, name_forms: 0, misspell: 0, own_name: 50 },
+  some: { shuffle: 10, turned: 5, upside: 5, blank: 10, missing: 5, repeat: 5, no_name: 5, name_later: 5, name_forms: 30, misspell: 5, own_name: 50 },
+  messy: { shuffle: 30, turned: 12, upside: 12, blank: 25, missing: 15, repeat: 15, no_name: 15, name_later: 15, name_forms: 60, misspell: 15, own_name: 50 },
+  chaos: { shuffle: 60, turned: 25, upside: 25, blank: 40, missing: 30, repeat: 25, no_name: 30, name_later: 30, name_forms: 90, misspell: 30, own_name: 40 },
+};
+const MIXUPS = [['shuffle', 'Shuffled piles'], ['turned', 'Sheets turned over'], ['upside', 'Sheets upside down'], ['blank', 'Blank pages between piles'],
+  ['missing', 'A sheet missing'], ['repeat', 'A sheet done twice'], ['no_name', 'No name written'], ['name_later', 'Name on the second sheet'],
+  ['name_forms', 'Name written other ways'], ['misspell', 'Name misspelt'], ['own_name', 'Student’s own name on sheets']];
+function testStackDialog() {
+  const roster = S.students.length;
+  if (!roster) { snack('Add some students first', true); return; }
+  const two = (S.settings || {}).scanner_mode === 'one_side';
+  const st = { level: 'some', o: { ...SCRAMBLE.some }, count: Math.min(4, roster), lo: 2, hi: 5, rev: true, flip: false };
+  const d = openDialog(`<h2 id="dlgTitle">Test stack</h2>
+    <div class="tsgrid">
+      <label class="field"><span>Students</span><input class="inp" type="number" id="tsCount" min="1" max="${Math.min(12, roster)}" value="${st.count}"></label>
+      <label class="field"><span>Sheets each, from</span><input class="inp" type="number" id="tsLo" min="1" max="20" value="${st.lo}"></label>
+      <label class="field"><span>to</span><input class="inp" type="number" id="tsHi" min="1" max="20" value="${st.hi}"></label>
+    </div>
+    <div class="field"><span>How scrambled</span><div class="segs" id="tsLevel">${['neat', 'some', 'messy', 'chaos'].map(k => `<button type="button" data-l="${k}" class="${k === st.level ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>
+    <details class="tune"><summary>Fine-tune</summary><div class="rngs" id="tsRngs"></div>
+      ${two ? `<label class="mini"><input type="checkbox" id="tsRev" checked> Second pass comes out reversed</label><label class="mini"><input type="checkbox" id="tsFlip"> Second pass upside down</label>` : ''}</details>
+    <div class="acts"><button class="btn s" id="tsDl">${ic('download', 16)}Download PDFs</button><span class="grow"></span><button class="btn p" id="tsMake">${ic('stack', 16)}Make stack</button></div>`, { wide: true });
+  const rngs = () => {
+    $('tsRngs').innerHTML = MIXUPS.map(([k, l]) => `<label class="rng"><span>${l}</span><input type="range" min="0" max="100" step="5" value="${st.o[k]}" data-k="${k}"><b>${st.o[k]}%</b></label>`).join('');
+  };
+  rngs();
+  $('tsLevel').addEventListener('click', e => {
+    const b = e.target.closest('[data-l]');
+    if (!b) return;
+    st.level = b.dataset.l; st.o = { ...SCRAMBLE[st.level] };
+    d.querySelectorAll('#tsLevel button').forEach(x => x.classList.toggle('on', x === b));
+    rngs();
+  });
+  $('tsRngs').addEventListener('input', e => {
+    const r = e.target.closest('input[type=range]');
+    if (!r) return;
+    st.o[r.dataset.k] = +r.value;
+    r.nextElementSibling.textContent = r.value + '%';
+    d.querySelectorAll('#tsLevel button').forEach(x => x.classList.remove('on'));
+  });
+  const opts = () => {
+    const n = v => Math.max(1, Math.min(20, parseInt(v, 10) || 1));
+    let lo = n($('tsLo').value), hi = n($('tsHi').value);
+    if (hi < lo) [lo, hi] = [hi, lo];
+    return { ...st.o, count: Math.max(1, Math.min(roster, 12, parseInt($('tsCount').value, 10) || 1)), sheets_min: lo, sheets_max: hi,
+      second_reversed: $('tsRev') ? $('tsRev').checked : true, second_upside_down: $('tsFlip') ? $('tsFlip').checked : false };
+  };
+  $('tsMake').onclick = withBusy($('tsMake'), async () => {
+    const r = await post('/api/test-stack', { options: opts(), action: 'create' });
+    closeDialog();
+    S.stack = r;
+    loadMeta().then(() => drawSide('stacks'));
+    location.hash = '#/stacks/' + r.id;
+  });
+  $('tsDl').onclick = withBusy($('tsDl'), async () => {
+    const res = await fetch('/api/test-stack', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ options: opts(), action: 'download' }) });
+    if (res.status === 401) { signedOut(); return; }
+    if (!res.ok) { const j = await res.json().catch(() => ({})); throw new Error(j.error || 'Could not make the test stack'); }
+    const url = URL.createObjectURL(await res.blob());
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'Kumark test stack.zip' });
+    document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+    snack('Downloaded, with an answer key');
+  });
+}
+
+/* ---- printer setup ---- */
+function setupDialog() {
+  const set = S.settings || {};
+  const two = set.scanner_mode === 'one_side', simplex = set.print_mode === 'simplex';
+  const demo = set.ai_provider === 'demo', scan = set.scanner_ready;
+  const st = { step: 1, scans: {}, check: null, attempt: 1 };
+  const d = openDialog(`<h2 id="dlgTitle">Printer setup</h2><div id="sbody"></div>`, { wide: true });
+  const opt = (name, cur) => ['1a', '1b', '3a', '3b', 'none'].map(v => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v === 'none' ? 'Nothing' : v.toUpperCase()}</option>`).join('');
+  const draw = () => {
+    const steps = ['Print test sheets', 'Scan them', 'Print test marks', 'Check'];
+    const head = `<ol class="stepper">${steps.map((t, i) => `<li class="${i + 1 === st.step ? 'on' : i + 1 < st.step ? 'done' : ''}"><span>${i + 1 < st.step ? ic('check', 14, 3) : i + 1}</span>${t}</li>`).join('')}</ol>`;
+    let body = '';
+    if (st.step === 1) body = `<p>Print on blank paper, <b>2-sided</b>, actual size.</p>
+      <div class="opts"><a class="btn p sm" href="/api/setup/test-sheets.pdf" target="_blank" rel="noopener">${ic('open', 16)}Test sheets</a><a class="btn s sm" href="/api/setup/test-sheets.pdf?download=1">${ic('download', 16)}Download</a></div>
+      <div class="acts"><button class="btn p" data-s="next">They’re printed</button></div>`;
+    const checked = st.check ? (st.check.ok ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>All six sides found and paired</b></div></div>` : `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(st.check.problems.join(' '))}</div></div>`) : '';
+    const ready = Object.keys(st.scans).length >= (two ? 2 : 1);
+    if (st.step === 2 && scan) body = `<p>Put the test sheets in the feeder, sheet 1 on top.</p>
+      <div class="opts">${two
+        ? `<button class="btn ${st.scans[1] ? 's' : 'p'} sm" data-s="dscan" data-p="1">${st.scans[1] ? ic('check', 16, 2.6) + 'Scanned' : ic('scan', 16) + 'Scan'}</button>${st.scans[1] ? `<button class="btn ${st.scans[2] ? 's' : 'p'} sm" data-s="dscan" data-p="2">${st.scans[2] ? ic('check', 16, 2.6) + 'Other side scanned' : ic('refresh', 16) + 'Turned over · scan the other side'}</button>` : ''}`
+        : `<button class="btn ${st.scans[0] ? 's' : 'p'} sm" data-s="dscan" data-p="0">${st.scans[0] ? ic('check', 16, 2.6) + 'Scanned' : ic('scan', 16) + 'Scan'}</button>`}</div>
+      ${checked}
+      <div class="acts"><span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${ready ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check'}</button></div>`;
+    else if (st.step === 2) body = `<p>Scan them like worksheets, sheet 1 on top.</p>
+      <div class="dzs">${(two ? [[1, 'First pass'], [2, 'Second pass']] : [[0, 'Scan']]).map(([p, l]) => `<div class="dz sdz ${st.scans[p] ? 'has' : ''}" data-pass="${p}" role="button" tabindex="0"><div class="sun"><span>${st.scans[p] ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${l}</b><small>${st.scans[p] ? esc(st.scans[p]) : 'PDF'}</small></div>`).join('')}</div>
+      ${st.check ? (st.check.ok ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>All six sides found and paired</b></div></div>` : `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(st.check.problems.join(' '))}</div></div>`) : ''}
+      <div class="acts">${demo ? '<button class="btn g" data-s="simulate">Use simulated scans</button>' : ''}<span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${Object.keys(st.scans).length >= (two ? 2 : 1) ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check the scan'}</button></div>`;
+    if (st.step === 3) body = `<p>Load sheet 1 on top, <b>side A down</b>, tops toward the back of the tray. ${set.printer_ready ? '' : `Print ${simplex ? 'the first file, turn the stack over, then the second' : '2-sided, long edge, actual size, Skip Blank Page off'}.`}</p>
+      <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
+      <div class="acts"><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="next">They’re printed</button></div>`;
+    if (st.step === 4) body = `<p>What’s in each ${st.attempt === 2 ? '“Second try”' : '“First try”'} square?</p>
+      <form class="form" id="sform2">
+        <div class="three"><label class="field"><span>Sheet 1, side A</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
+          <label class="field"><span>Sheet 1, side B</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
+          <label class="field"><span>Sheet 3, side A</span><select class="inp" name="q3">${opt('q3', '3a')}</select></label></div>
+        <p class="mu" style="margin:4px 0 0">Off-centre? Enter millimetres (right and down are positive).</p>
+        <div class="four"><label class="field"><span>Side A, right</span><input class="inp" name="a_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side A, down</span><input class="inp" name="a_dy" inputmode="decimal" placeholder="0"></label>
+          <label class="field"><span>Side B, right</span><input class="inp" name="b_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side B, down</span><input class="inp" name="b_dy" inputmode="decimal" placeholder="0"></label></div>
+        <div id="sadvice"></div>
+        <div class="acts"><button type="button" class="btn g" data-s="back">Back</button><button class="btn p" type="submit">Save</button></div></form>`;
+    $('sbody').innerHTML = head + `<div class="sstep">${body}</div>`;
+    d.querySelectorAll('.sdz').forEach(dz => {
+      const pick = () => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf'; i.onchange = () => i.files[0] && sendScan(+dz.dataset.pass, i.files[0]); i.click(); };
+      dz.onclick = pick;
+      dz.ondragover = e => { e.preventDefault(); e.stopPropagation(); dz.classList.add('over'); };
+      dz.ondragleave = () => dz.classList.remove('over');
+      dz.ondrop = e => { e.preventDefault(); e.stopPropagation(); dz.classList.remove('over'); if (e.dataTransfer.files[0]) sendScan(+dz.dataset.pass, e.dataTransfer.files[0]); };
+    });
+    const f = $('sform2');
+    if (f) f.onsubmit = async e => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(f));
+      data.q1_upside = !!data.q1_upside; data.q2_upside = !!data.q2_upside;
+      const btn = f.querySelector('button[type=submit]');
+      await withBusy(btn, async () => {
+        const r = await post('/api/setup/answer', data);
+        S.settings = r.settings; if (S.ov) S.ov.settings = r.settings;
+        if (r.done) { closeDialog(); snack('Printer setup done. Marks will line up.'); if (location.hash === '#/settings') route(); return; }
+        $('sadvice').innerHTML = `<div class="banner">${ic('alert', 20)}<div class="grow">${r.advice.map(esc).join(' ')}</div>${r.ok ? `<button type="button" class="btn p sm" data-s="again">Print the second try</button>` : ''}</div>`;
+      })();
+    };
+  };
+  const sendScan = async (pass, file) => {
+    try {
+      const buf = await file.arrayBuffer();
+      const r = await fetch(`/api/setup/scan?pass=${pass}`, { method: 'POST', headers: { 'Content-Type': 'application/pdf' }, body: buf });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || 'Upload failed');
+      if (pass === 0) { delete st.scans[1]; delete st.scans[2]; } else delete st.scans[0];
+      st.scans[pass] = file.name; st.check = null; draw();
+    } catch (e) { fail(e); }
+  };
+  d.addEventListener('click', async e => {
+    const b = e.target.closest('[data-s]');
+    if (!b) return;
+    const a = b.dataset.s;
+    if (a === 'next') { st.step++; draw(); }
+    else if (a === 'back') { st.step--; draw(); }
+    else if (a === 'again') { st.attempt = 2; st.step = 3; draw(); }
+    else if (a === 'dscan') withBusy(b, async () => { const p = +b.dataset.p; await post('/api/setup/scan-device', { pass: p }); st.scans[p] = 'Scanned'; st.check = null; draw(); })();
+    else if (a === 'simulate') withBusy(b, async () => { st.check = await post('/api/setup/simulate'); st.scans = two ? { 1: 'Simulated first pass', 2: 'Simulated second pass' } : { 0: 'Simulated scan' }; draw(); })();
+    else if (a === 'check') {
+      if (st.check && st.check.ok) { st.step = 3; draw(); return; }
+      withBusy(b, async () => { st.check = await post('/api/setup/check'); draw(); })();
+    } else if (a === 'marks') withBusy(b, async () => {
+      const r = await post('/api/setup/marks', { attempt: st.attempt, side: b.dataset.side });
+      if (r.printed === true || r.printed === 'second') { $('smarks').innerHTML = `<span class="ok-t">${ic('check', 16, 2.6)} Sent to the printer</span>`; return; }
+      if (r.printed === 'first') { $('smarks').innerHTML = `<button class="btn p sm" data-s="marks" data-side="second">${ic('print', 16)}Turned over · print the other side</button>`; return; }
+      const name = { both: 'Open test marks', first: 'First side', second: 'Second side' };
+      $('smarks').innerHTML = r.files.map((f, i) => `<a class="btn ${i ? 's' : 'p'} sm" href="${f.url}?t=${Date.now()}" target="_blank" rel="noopener">${ic('open', 16)}${name[f.part]}</a>`).join('');
+    })();
+  });
+  draw();
+}
+
+/* ============================================================ dialogs */
+function openDialog(html, { wide = false, onClose = null } = {}) {
+  const d = $('dialog');
+  d.className = 'dialog' + (wide ? ' wide' : '');
+  d.innerHTML = `<button class="icb x" data-act="close" aria-label="Close">${ic('close', 18)}</button>` + html;
+  S.dlg = { onClose, prevFocus: document.activeElement };
+  $('scrim').classList.add('on');
+  requestAnimationFrame(() => d.classList.add('on'));
+  setTimeout(() => { const f = d.querySelector('[autofocus],input:not([type=hidden]):not([type=checkbox]),select,textarea'); if (f) f.focus(); }, 80);
+  return d;
+}
+function closeDialog() {
+  if (!S.dlg) return;
+  if (S.upl && S.upl.xhr && S.upl.active) return; // keep open while uploading
+  const d = $('dialog'), cb = S.dlg.onClose, pf = S.dlg.prevFocus;
+  S.dlg = null;
+  d.classList.remove('on');
+  if (!$('palette').classList.contains('on')) $('scrim').classList.remove('on');
+  setTimeout(() => { if (!S.dlg) d.innerHTML = ''; }, 260);
+  if (cb) cb();
+  if (pf && pf.focus && pf.isConnected) pf.focus();
+}
+function closeAll() { closeMenu(); closePalette(); if (S.dlg) { S.upl = null; closeDialog(); } }
+
+
+function upload(file, st) {
+  const box = $('nwdz');
+  st.upl = true;
+  box.innerHTML = `<div class="upl"><div class="sun" style="width:44px;height:44px;flex:none"><span style="width:18px;height:18px"></span></div><div style="flex:1;min-width:0"><b style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(file.name)}</b><div class="bar" style="width:100%;margin-top:8px"><i id="uplbar" style="width:0%"></i></div></div><span class="mu" id="uplpct">0%</span></div>`;
+  $('nwlist').style.pointerEvents = 'none'; $('nwlist').style.opacity = '.5';
+  const xhr = new XMLHttpRequest();
+  S.upl = { xhr, active: true };
+  xhr.open('POST', `/api/submissions?student_id=${st.studentId}&filename=${encodeURIComponent(file.name)}`);
+  xhr.setRequestHeader('Content-Type', 'application/pdf');
+  xhr.upload.onprogress = e => { if (e.lengthComputable && $('uplbar')) { const k = Math.round(e.loaded / e.total * 100); $('uplbar').style.width = k + '%'; $('uplpct').textContent = k < 100 ? k + '%' : 'Reading…'; } };
+  xhr.onload = () => {
+    S.upl = null;
+    let d = {};
+    try { d = JSON.parse(xhr.responseText); } catch (e) { /* not JSON */ }
+    if (xhr.status === 401) { signedOut(); return; }
+    if (xhr.status !== 200) {
+      st.upl = false;
+      if ($('nwlist')) { $('nwlist').style.pointerEvents = ''; $('nwlist').style.opacity = ''; }
+      snack(d.error || 'The upload failed. Try again.', true);
+      const dz = $('nwdz');
+      if (dz) { dz.innerHTML = ''; const ev = new Event('input'); $('nwq') && $('nwq').dispatchEvent(ev); }
+      return;
+    }
+    closeDialog();
+    loadMeta().then(() => drawSide('worksheets'));
+    loadStudents();
+    location.hash = '#/review/' + d.id;
+    snack('Marking started');
+  };
+  xhr.onerror = () => { S.upl = null; st.upl = false; snack('Kumark isn’t running. Start it with run.bat.', true); closeDialog(); };
+  xhr.send(file);
+}
+function navFor() { const h = location.hash || '#/'; for (const [rx, , nav] of ROUTES) if (rx.test(h)) return nav; return 'today'; }
+
+const SPLITS = [['Whole', [10]], ['Halves', [5, 5]], ['Thirds', [3, 4, 3]], ['Quarters', [2, 3, 2, 3]], ['Fifths', [2, 2, 2, 2, 2]]];
+/* The workload picker. One booklet can be split anywhere ([3, 4, 3] is a booklet in thirds); more than one
+   booklet is always taken whole ([20] is two booklets per package). */
+function workloadPicker(el, w) {
+  const sum = w.reduce((a, b) => a + b, 0);
+  const cutsFrom = sizes => { const c = new Set(); let t = 0; sizes.slice(0, -1).forEach(x => { t += x; c.add(t); }); return c; };
+  const st = { n: 1, cuts: new Set() };
+  if (sum === 10) st.cuts = cutsFrom(w);
+  else if (sum && 10 % sum === 0) st.cuts = cutsFrom(Array(10 / sum).fill(w).flat());
+  else if (sum % 10 === 0 && sum > 10) st.n = Math.min(4, sum / 10);
+  const value = () => {
+    if (st.n > 1) return [st.n * 10];
+    const out = []; let last = 0;
+    [...st.cuts].sort((a, b) => a - b).concat(10).forEach(c => { out.push(c - last); last = c; });
+    return out;
+  };
+  const draw = () => {
+    const v = value();
+    let bar;
+    if (st.n > 1) bar = `<div class="wbar whole" style="grid-template-columns:repeat(${st.n},minmax(0,1fr))">${Array.from({ length: st.n }, (_, i) => `<div class="wc">Booklet ${i + 1}</div>`).join('')}</div>`;
+    else {
+      const ss = []; let a = 1; v.forEach(x => { ss.push([a, a + x - 1]); a += x; });
+      bar = `<div class="wbar" style="grid-template-columns:repeat(10,minmax(0,1fr))">${Array.from({ length: 10 }, (_, k) => {
+        const i = k + 1, p = ss.findIndex(([x, y]) => i >= x && i <= y), [x, y] = ss[p];
+        return `<div class="wc p${p % 2} ${i === x ? 'f' : ''} ${i === y ? 'l' : ''}">${i}${i < 10 ? `<button type="button" class="wcut ${st.cuts.has(i) ? 'on' : ''}" data-cut="${i}" aria-label="${st.cuts.has(i) ? 'Join' : 'Split'} after sheet ${i}"></button>` : ''}</div>`;
+      }).join('')}</div>`;
+    }
+    const chips = st.n > 1 ? '' : `<div class="wchips">${SPLITS.map(([l, sp]) => `<button type="button" class="chipb ${JSON.stringify(sp) === JSON.stringify(v) ? 'on' : ''}" data-split="${l}">${l}</button>`).join('')}</div>`;
+    el.innerHTML = `<div class="wtop"><div class="counter"><button type="button" data-n="-1" ${st.n <= 1 ? 'disabled' : ''} aria-label="Fewer booklets">−</button><b>${st.n} booklet${st.n > 1 ? 's' : ''}</b><button type="button" data-n="1" ${st.n >= 4 ? 'disabled' : ''} aria-label="More booklets">+</button></div>${chips}</div>${bar}`;
+  };
+  el.addEventListener('click', e => {
+    const t = e.target.closest('button');
+    if (!t) return;
+    if (t.dataset.n) st.n = Math.max(1, Math.min(4, st.n + +t.dataset.n));
+    else if (t.dataset.cut) { const c = +t.dataset.cut; st.cuts.has(c) ? st.cuts.delete(c) : st.cuts.add(c); }
+    else if (t.dataset.split) st.cuts = cutsFrom(SPLITS.find(([l]) => l === t.dataset.split)[1]);
+    else return;
+    draw();
+  });
+  draw();
+  return { value };
+}
+function studentDialog(s = null) {
+  const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2>
+    <form class="form" id="sform">
+      <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
+      <label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3"></label>
+      <div class="field"><span>Workload</span><div id="wpick"></div></div>
+      <div class="ferr" id="serr"></div>
+      <div class="acts">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
+    </form>`, { wide: true });
+  const f = d.querySelector('#sform');
+  const picker = workloadPicker($('wpick'), s ? (s.workload || []) : [10]);
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f));
+    if (!data.name.trim()) { $('serr').textContent = 'Enter a name'; f.name.focus(); return; }
+    data.workload = picker.value();
+    const btn = f.querySelector('button[type=submit]');
+    btn.classList.add('busy'); btn.disabled = true;
+    try {
+      const r = s ? await post('/api/students/' + s.id, data) : await post('/api/students', data);
+      await loadStudents();
+      closeDialog();
+      snack(s ? 'Saved' : `Added ${r.name}`);
+      if (s) route(); else { drawSide(navFor()); if (location.hash === '#/students') route(); }
+    } catch (ex) { $('serr').textContent = ex.message; btn.classList.remove('busy'); btn.disabled = false; }
+  };
+}
+function confirmDialog(title, text, label, fn) {
+  const d = openDialog(`<h2 id="dlgTitle">${esc(title)}</h2><div class="sub">${esc(text)}</div><div class="acts"><button class="btn g" data-act="close">Cancel</button><button class="btn p" id="cfm">${esc(label)}</button></div>`);
+  const b = d.querySelector('#cfm');
+  b.onclick = withBusy(b, async () => { await fn(); closeDialog(); });
+}
+function detailsDialog() {
+  const s = S.ws;
+  const d = openDialog(`<h2 id="dlgTitle">Worksheet details</h2>
+    <form class="form" id="dform"><div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s.level || '')}" maxlength="3" placeholder="e.g. C"></label>
+      <label class="field"><span>First sheet</span><input class="inp" name="first_sheet" value="${s.first_sheet || ''}" inputmode="numeric"></label></div>
+      <div class="two"><label class="field"><span>Number of sheets</span><input class="inp" name="sheet_count" value="${s.sheet_count || ''}" inputmode="numeric"></label>
+      <label class="field"><span>Student’s minutes</span><input class="inp" name="minutes" value="${s.minutes ?? ''}" inputmode="decimal"></label></div>
+      <div class="ferr" id="derr"></div><div class="acts" style="margin-top:4px"><button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">Save</button></div></form>`);
+  const f = d.querySelector('#dform');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const btn = f.querySelector('button[type=submit]');
+    btn.classList.add('busy'); btn.disabled = true;
+    try {
+      S.ws = await post(`/api/submissions/${s.id}/details`, Object.fromEntries(new FormData(f)));
+      closeDialog();
+      drawWorksheet();
+      loadStudents().then(() => drawSide('worksheets'));
+      snack('Saved');
+    } catch (ex) { $('derr').textContent = ex.message; btn.classList.remove('busy'); btn.disabled = false; }
+  };
+}
+function passwordDialog() {
+  const d = openDialog(`<h2 id="dlgTitle">Change password</h2>
+    <form class="form" id="pform"><label class="field"><span>Current password</span><input class="inp" type="password" name="current_password" autocomplete="current-password"></label>
+      <label class="field"><span>New password</span><input class="inp" type="password" name="new_password" autocomplete="new-password" placeholder="At least 8 characters"></label>
+      <div class="ferr" id="perr"></div><div class="acts" style="margin-top:4px"><button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">Change password</button></div></form>`);
+  const f = d.querySelector('#pform');
+  f.onsubmit = async e => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(f));
+    if (data.new_password.length < 8) { $('perr').textContent = 'Use a password of at least 8 characters'; return; }
+    const btn = f.querySelector('button[type=submit]');
+    btn.classList.add('busy'); btn.disabled = true;
+    try { await post('/api/account', data); closeDialog(); snack('Password changed'); }
+    catch (ex) { $('perr').textContent = ex.message; btn.classList.remove('busy'); btn.disabled = false; }
+  };
+}
+
+/* ============================================================ menus */
+function openMenu(anchor, items) {
+  closeMenu();
+  const m = document.createElement('div');
+  m.className = 'menu';
+  m.id = 'menu';
+  m.innerHTML = items.map(it => it === '-' ? '<hr>' : `<button class="${it.danger ? 'danger' : ''}" data-mi="${items.indexOf(it)}">${ic(it.icon, 18)}${esc(it.label)}</button>`).join('');
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect(), mw = m.offsetWidth, mh = m.offsetHeight;
+  let left = r.right - mw, top = r.bottom + 6;
+  if (left < 8) left = 8;
+  if (top + mh > innerHeight - 8) { top = r.top - mh - 6; m.style.transformOrigin = 'bottom right'; }
+  if (top < 8) top = 8;
+  Object.assign(m.style, { left: left + 'px', top: top + 'px' });
+  m.addEventListener('click', e => {
+    const b = e.target.closest('[data-mi]');
+    if (!b) return;
+    const it = items[+b.dataset.mi];
+    closeMenu();
+    it.fn();
+  });
+  S.menu = m;
+}
+function closeMenu() { if (S.menu) { S.menu.remove(); S.menu = null; } }
+function wsMenu(anchor) {
+  const s = S.ws;
+  const items = [];
+  if (s.stack_id) { if (s.status === 'approved') items.push({ icon: 'print', label: 'Print this package again', fn: () => printDialog({ packageId: s.id }) }); }
+  else {
+    if (!busy(s.status) && s.status !== 'failed') items.push({ icon: 'download', label: 'Download corrections PDF', fn: () => { location.href = `/api/submissions/${s.id}/corrections.pdf?download=1`; } });
+    items.push({ icon: 'open', label: 'Open original PDF', fn: () => window.open(`/api/submissions/${s.id}/original.pdf`, '_blank', 'noopener') });
+  }
+  if (!busy(s.status) && s.status !== 'failed') items.push({ icon: 'edit', label: 'Edit details', fn: detailsDialog });
+  if (s.status === 'approved') items.push({ icon: 'undo', label: 'Reopen to change marks', fn: async () => { try { S.ws = await post(`/api/submissions/${s.id}/reopen`); drawWorksheet(); loadMeta().then(() => drawSide('worksheets')); snack('Reopened'); } catch (e) { fail(e); } } });
+  if (!busy(s.status)) items.push({ icon: 'refresh', label: 'Mark again with AI', fn: () => confirmDialog('Mark again?', 'The AI marks every page again. Changes you made to marks on this worksheet will be replaced.', 'Mark again', async () => { S.ws = await post(`/api/submissions/${s.id}/regrade`); drawWorksheet(); pollWs(s.id); }) });
+  if (!s.stack_id) {
+    items.push('-');
+    items.push({ icon: 'trash', label: 'Delete worksheet', danger: true, fn: () => confirmDialog('Delete this worksheet?', 'The upload, its marks and its corrections are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/submissions/${s.id}/delete`); await loadMeta(); location.hash = '#/worksheets'; snack('Deleted'); }) });
+  }
+  openMenu(anchor, items);
+}
+
+/* ============================================================ palette */
+async function openPalette() {
+  if (!S.me) return;
+  const p = $('palette');
+  p.innerHTML = `<div class="ph">${ic('search', 20)}<input id="pq" placeholder="Search" autocomplete="off" aria-label="Search"></div><div class="plist" id="plist"></div>`;
+  p.classList.add('on');
+  $('scrim').classList.add('on');
+  const st = { i: 0, items: [] };
+  let subs = S.subs || [];
+  api('/api/submissions').then(r => { subs = r.submissions; draw(); }).catch(() => {});
+  const draw = () => {
+    const q = ($('pq') ? $('pq').value : '').trim().toLowerCase();
+    const studs = S.students.filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 6);
+    const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
+    const cmds = [{ label: 'Scan stack', href: null, act: () => scanStack(), icon: 'plus' }, { label: 'Upload PDFs', href: null, act: () => newStack(), icon: 'up' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
+    st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'Student'}</small></div>` })),
+      ...ws.map(s => ({ href: '#/review/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
+      ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.icon || 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
+    st.i = Math.min(st.i, Math.max(0, st.items.length - 1));
+    let n = 0;
+    const grp = (title, count) => count ? `<div class="pgroup">${title}</div>` + st.items.slice(n, n += count).map((it, j) => `<button class="pi ${n - count + j === st.i ? 'on' : ''}" data-pi="${n - count + j}">${it.html}</button>`).join('') : '';
+    $('plist').innerHTML = (grp('Students', studs.length) + grp('Worksheets', ws.length) + grp('Go to', cmds.length)) || '<div class="empty" style="padding:24px">Nothing matches.</div>';
+  };
+  const go = i => { const it = st.items[i]; if (!it) return; closePalette(); if (it.act) it.act(); else location.hash = it.href; };
+  $('pq').addEventListener('input', () => { st.i = 0; draw(); });
+  $('pq').addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); st.i = Math.min(st.items.length - 1, st.i + 1); draw(); $('plist').querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); st.i = Math.max(0, st.i - 1); draw(); $('plist').querySelector('.pi.on')?.scrollIntoView({ block: 'nearest' }); }
+    else if (e.key === 'Enter') { e.preventDefault(); go(st.i); }
+  });
+  $('plist').addEventListener('click', e => { const b = e.target.closest('[data-pi]'); if (b) go(+b.dataset.pi); });
+  draw();
+  setTimeout(() => $('pq') && $('pq').focus(), 40);
+}
+function closePalette() {
+  const p = $('palette');
+  if (!p.classList.contains('on')) return;
+  p.classList.remove('on');
+  if (!S.dlg) $('scrim').classList.remove('on');
+}
+
+/* ============================================================ events */
+document.addEventListener('click', async e => {
+  const hrefEl = e.target.closest('[data-href]');
+  const a = e.target.closest('[data-act]');
+  if (a) {
+    const act = a.dataset.act;
+    switch (act) {
+      case 'close': e.preventDefault(); closeDialog(); return;
+      case 'newStack': e.preventDefault(); e.stopPropagation(); scanStack(); return;
+      case 'uploadStack': e.preventDefault(); e.stopPropagation(); newStack(); return;
+      case 'addPart': if (S.newStack) S.newStack.addPart(); return;
+      case 'rmPart': if (S.newStack) S.newStack.rmPart(+a.dataset.part); return;
+      case 'cancelStack': if (S.newStack) S.newStack.cancel(); else closeDialog(); return;
+      case 'testStack': testStackDialog(); return;
+      case 'kmenu': stackMenu(a); return;
+      case 'kretry': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/retry`); drawStack(); pollStack(S.stack.id); })(); return;
+      case 'kdelete': confirmDialog('Delete this stack?', 'Its scans are removed. This can’t be undone.', 'Delete', async () => { await post(`/api/stacks/${S.stack.id}/delete`); location.hash = '#/stacks'; snack('Deleted'); }); return;
+      case 'rescan': newStack({ stackId: S.stack.id, part: +a.dataset.part }); return;
+      case 'reviewStack': withBusy(a, async () => {
+        const r = await api(`/api/review/order?stack=${S.stack.id}`);
+        if (r.items.length) location.hash = '#/review/' + r.items[0].id;
+      })(); return;
+      case 'printMarking': {
+        const k = S.stack;
+        if (!k.can_print) { snack(k.print_reason, true); return; }
+        markingDialog(); return;
+      }
+      case 'scanNow': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/scan-now`); })(); return;
+      case 'scanRetry': withBusy(a, async () => { S.stack = await post(`/api/stacks/${S.stack.id}/scan-retry`); drawStack(); pollStack(S.stack.id); })(); return;
+      case 'printPkg': printDialog({ packageId: S.ws.id }); return;
+      case 'markPrinted': withBusy(a, async () => { const r = await post(`/api/stacks/${S.stack.id}/printed`); S.stack = r; closeDialog(); drawStack(); snack('Marked as printed'); loadMeta().then(() => drawSide('stacks')); })(); return;
+      case 'assign': stackAct('assign', { run_id: +a.dataset.run, student_id: +a.dataset.sid }, 'Pile filed'); return;
+      case 'assignNew': withBusy(a, async () => { const r = await stackAct('assign', { run_id: +a.dataset.run, new_name: a.dataset.name }, `Added ${a.dataset.name}`); if (r) { await loadStudents(); drawSide('stacks'); } })(); return;
+      case 'assignPick': pickStudent(+a.dataset.run); return;
+      case 'showRun': {
+        const r = S.stack.runs.find(x => x.id === +a.dataset.run);
+        const el = r && document.querySelector(`.sht[data-idx="${r.start}"]`);
+        if (el) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); el.closest('.pile').classList.add('ping'); setTimeout(() => el.closest('.pile') && el.closest('.pile').classList.remove('ping'), 1600); }
+        return;
+      }
+      case 'decide': stackAct('decide', { kind: a.dataset.kind, sheet: +a.dataset.sheet, choice: a.dataset.choice }, 'Saved'); return;
+      case 'sheetMenu': sheetMenu(a, +a.dataset.idx); return;
+      case 'runSetup': setupDialog(); return;
+      case 'resetSetup': confirmDialog('Reset the printer setup?', 'Kumark forgets how this printer feeds and turns pages. Run the setup again afterwards.', 'Reset', async () => { S.settings = await post('/api/setup/reset'); route(); snack('Printer setup reset'); }); return;
+      case 'menu': $('app').classList.toggle('menu-open'); return;
+      case 'palette': openPalette(); return;
+      case 'addStudent': e.preventDefault(); studentDialog(); return;
+      case 'editStudent': studentDialog(S.student); return;
+      case 'delStudent': {
+        const s = S.student;
+        closeDialog();
+        setTimeout(() => confirmDialog(`Delete ${s.name}?`, 'Their worksheets, marks and corrections are removed too. This can’t be undone.', 'Delete', async () => { await post(`/api/students/${s.id}/delete`); await Promise.all([loadStudents(), loadMeta()]); location.hash = '#/students'; snack('Deleted'); }), 280);
+        return;
+      }
+      case 'acct': openMenu(a, [{ icon: 'settings', label: 'Settings', fn: () => { location.hash = '#/settings'; } }, '-', { icon: 'out', label: 'Sign out', fn: signOut }]); return;
+      case 'signout': signOut(); return;
+      case 'pwchange': passwordDialog(); return;
+      case 'wsmenu': wsMenu(a); return;
+      case 'details': detailsDialog(); return;
+      case 'corr': window.open(`/api/submissions/${S.ws.id}/corrections.pdf`, '_blank', 'noopener'); return;
+      case 'printWs': printWs(a); return;
+      case 'nextWb': withBusy(a, async () => {
+        const s = S.ws;
+        const r = await post(`/api/submissions/${s.id}/reviewed`, {});
+        loadMeta().then(() => drawSide(navFor()));
+        if (r.stack_done) { S.stack = r.stack; location.hash = '#/stacks/' + s.stack_id; snack('Stack reviewed. Print marking is ready.'); return; }
+        if (r.next) { location.hash = '#/review/' + r.next.id; return; }
+        location.hash = '#/review';
+      })(); return;
+      case 'retry': withBusy(a, async () => { S.ws = await post(`/api/submissions/${S.ws.id}/retry`); drawWorksheet(); pollWs(S.ws.id); })(); return;
+      case 'page': {
+        const i = +a.dataset.i;
+        if (i === S.pi) return;
+        S.pi = i; S.sel = null;
+        drawTabs(); drawSheet(true); drawQuestions();
+        return;
+      }
+      case 'qpick': selectQ(+a.dataset.q, { toggle: false }); return;
+      case 'summary': {
+        S.sumOpen = !S.sumOpen;
+        const sc = $('scorecard');
+        sc.classList.toggle('open', S.sumOpen);
+        a.setAttribute('aria-expanded', S.sumOpen);
+        a.firstChild.textContent = S.sumOpen ? 'Hide summary' : 'Booklet summary';
+        return;
+      }
+      case 'qtoggle': if (e.target.closest('.marks')) return; selectQ(+a.closest('.q').dataset.q, { toggle: true, scroll: false }); return;
+      case 'mark': { e.stopPropagation(); const qid = +a.closest('.q').dataset.q; S.sel = qid; setMark(qid, +a.dataset.v); return; }
+      case 'toggle': {
+        const k = a.dataset.k, on = !a.classList.contains('on');
+        a.classList.toggle('on', on); a.setAttribute('aria-checked', on);
+        try {
+          S.settings = await post('/api/settings', k === 'demo' ? { ai_provider: on ? 'demo' : 'gemini' } : { [k]: on });
+          if (k === 'lan_access') { snack(on ? 'Other computers on this Wi-Fi can open Kumark' : 'Only this laptop can open Kumark'); route(); return; }
+          snack('Saved');
+        } catch (er) { a.classList.toggle('on', !on); fail(er); }
+        return;
+      }
+      case 'copyAddr': {
+        const u = a.dataset.u;
+        try { await navigator.clipboard.writeText(u); snack('Address copied'); } catch (er) { snack(u); }
+        return;
+      }
+      case 'savekey': {
+        const v = $('key').value.trim();
+        if (!v) { snack('Paste the key first', true); return; }
+        withBusy(a, async () => {
+          await post('/api/settings', { gemini_api_key_new: v, ai_provider: 'gemini' });
+          try { const r = await post('/api/ai/test'); snack(`Key saved. Connected to ${r.model}.`); } catch (er) { snack(`Key saved, but ${er.message}`, true); }
+          route();
+        })();
+        return;
+      }
+      case 'test': withBusy(a, async () => {
+        const r = await post('/api/ai/test');
+        if (r.switched_from && $('model')) $('model').value = r.model;
+        snack(r.model === 'demo' ? 'Demo mode is on' : `Connected to ${r.model}${r.seconds != null ? ` in ${r.seconds}s` : ''}`);
+      })(); return;
+      case 'export': openMenu(a, [{ icon: 'download', label: 'Worksheets (CSV)', fn: () => { location.href = '/api/export/submissions.csv'; } }, { icon: 'download', label: 'Questions (CSV)', fn: () => { location.href = '/api/export/questions.csv'; } }]); return;
+    }
+  }
+  if (hrefEl && !e.target.closest('button,a:not([data-href])')) { location.hash = hrefEl.dataset.href; return; }
+  if (S.menu && !e.target.closest('.menu')) closeMenu();
 });
+document.addEventListener('submit', async e => {
+  if (e.target.id !== 'missform') return;
+  e.preventDefault();
+  const data = Object.fromEntries([...new FormData(e.target)].filter(([, v]) => String(v).trim()));
+  if (!Object.keys(data).length) { snack('Fill in at least one box', true); return; }
+  const btn = e.target.querySelector('button');
+  withBusy(btn, async () => { S.ws = await post(`/api/submissions/${S.ws.id}/details`, data); drawWorksheet(); loadStudents().then(() => drawSide('worksheets')); snack('Saved'); })();
+});
+$('scrim').addEventListener('click', () => { closePalette(); closeDialog(); });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') return closeAll();
-  if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
-  if (e.key.toLowerCase() === 'n') startNew();
-  if (S.view === 'review' && S.review.length) {
-    const it = S.review[S.rIdx];
-    if (e.key.toLowerCase() === 'c') A.decide(`${it.id}|correct`);
-    if (e.key.toLowerCase() === 'w') A.decide(`${it.id}|wrong`);
+  if (e.key === 'Escape') {
+    if (S.menu) { closeMenu(); return; }
+    if ($('palette').classList.contains('on')) { closePalette(); return; }
+    if (S.dlg) { closeDialog(); return; }
+    if ($('app') && $('app').classList.contains('menu-open')) { $('app').classList.remove('menu-open'); return; }
+  }
+  if (!S.me) return;
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if ($('palette').classList.contains('on')) closePalette(); else if (!S.dlg) openPalette(); return; }
+  if ((e.key === 'Enter' || e.key === ' ') && e.target.matches && e.target.matches('[data-href],.tray,.tgroup')) { e.preventDefault(); e.target.click(); return; }
+  if (typing(e) || S.dlg || $('palette').classList.contains('on') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'n' || e.key === 'N') { e.preventDefault(); scanStack(); return; }
+  if (/^#\/w\/\d+$/.test(location.hash) && S.ws && !busy(S.ws.status) && S.ws.status !== 'failed') {
+    const p = curPage();
+    if (!p) return;
+    const qs = p.questions, i = qs.findIndex(q => q.id === S.sel);
+    if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); const q = qs[Math.min(qs.length - 1, i + 1)]; if (q) selectQ(q.id); }
+    else if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); const q = qs[Math.max(0, i - 1)]; if (q) selectQ(q.id); }
+    else if (S.sel && (e.key === '1' || e.key === 'h' || e.key === 'H' || e.key === '0')) { e.preventDefault(); setMark(S.sel, e.key === '1' ? 1 : e.key === '0' ? 0 : 0.5); }
+    else if (e.key === 'ArrowRight' && S.pi < S.ws.pages.length - 1) { e.preventDefault(); S.pi++; S.sel = null; drawTabs(); drawSheet(true); drawQuestions(); }
+    else if (e.key === 'ArrowLeft' && S.pi > 0) { e.preventDefault(); S.pi--; S.sel = null; drawTabs(); drawSheet(true); drawQuestions(); }
   }
 });
-window.addEventListener('resize', () => { if (S.tpl && $('editor')) drawRegions(); });
-try { const t = localStorage.getItem('kumark-theme'); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
-go('home');
+
+/* global drag & drop */
+let dragDepth = 0;
+const hasFiles = e => e.dataTransfer && [...(e.dataTransfer.types || [])].includes('Files');
+window.addEventListener('dragenter', e => { if (!S.me || !hasFiles(e) || S.dlg) return; e.preventDefault(); dragDepth++; $('droptext').textContent = 'Drop to upload PDFs'; $('dropall').classList.add('on'); });
+window.addEventListener('dragover', e => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('dragleave', e => { if (!hasFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) $('dropall').classList.remove('on'); });
+window.addEventListener('drop', e => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  $('dropall').classList.remove('on');
+  if (!S.me || S.dlg) return;
+  const f = e.dataTransfer.files[0];
+  if (!f) return;
+  newStack({ file: f });
+});
+
+window.addEventListener('error', e => { if (e.message && !/ResizeObserver/.test(e.message)) console.error(e.error || e.message); });
+window.addEventListener('unhandledrejection', e => { if (!(e.reason instanceof SignedOut)) console.error(e.reason); });
+
+boot();

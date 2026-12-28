@@ -1,13 +1,17 @@
-"""Kumark station web server.
+"""Kumark web server: JSON API + the web app on http://127.0.0.1:8000.
 
-A small JSON API plus the web app, served on http://127.0.0.1:8000 only
-(never on the network), using Python's built-in HTTP server so the station
-needs no web framework.
+Uses only Python's standard library HTTP server. Only this laptop can use it
+unless "Other computers on this Wi-Fi" is on in Settings; then computers on the
+same private network can too (never public internet addresses). New accounts
+can only be made on this laptop.
 """
 from __future__ import annotations
 
-import base64
+import csv
+import io
+import ipaddress
 import json
+import socket
 import mimetypes
 import re
 import sys
@@ -15,17 +19,58 @@ import threading
 import time
 import traceback
 import webbrowser
-from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
-import cv2
-import numpy as np
-
-from . import batches, calibration, config, db, devices, overlay, pipeline, samples, students, templates
+from . import ai, auth, awake, config, db, devices, insights, samples, scanflow, setup, stacks, students, submissions
 
 ROUTES: list[tuple[str, re.Pattern, callable]] = []
+PORT = 8000
+_FAILS: dict[str, list[float]] = {}  # recent wrong passwords by computer
+_FAILS_LOCK = threading.Lock()
+
+
+def _ip(addr: str):
+    try:
+        ip = ipaddress.ip_address(addr.split("%")[0])
+    except ValueError:
+        return None
+    return ip.ipv4_mapped if getattr(ip, "ipv4_mapped", None) else ip
+
+
+def is_local(addr: str) -> bool:
+    ip = _ip(addr)
+    return bool(ip and ip.is_loopback)
+
+
+def is_private(addr: str) -> bool:
+    """A computer on the same home or office network (192.168.x.x, 10.x.x.x and so on), not the internet."""
+    ip = _ip(addr)
+    return bool(ip and (ip.is_private or ip.is_link_local) and not ip.is_loopback and not ip.is_unspecified)
+
+
+def lan_address() -> str:
+    """This laptop's address on the local network, such as 192.168.1.23."""
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sk:
+            sk.connect(("10.255.255.255", 1))  # picks the network card; nothing is sent
+            ip = sk.getsockname()[0]
+        return ip if is_private(ip) else ""
+    except OSError:
+        return ""
+
+
+def _host_names() -> set[str]:
+    names = {"127.0.0.1", "localhost", "::1", ""}
+    try:
+        h = socket.gethostname().lower()
+        names |= {h, h + ".local", h + ".lan", h + ".home"}
+    except OSError:
+        pass
+    return names
+PUBLIC = {"/api/auth/status", "/api/auth/signin", "/api/auth/signup", "/api/auth/signout"}
+MAX_BODY = 80 * 1024 * 1024
 
 
 def route(method: str, pattern: str):
@@ -34,7 +79,6 @@ def route(method: str, pattern: str):
     def deco(fn):
         ROUTES.append((method, rx, fn))
         return fn
-
     return deco
 
 
@@ -45,142 +89,140 @@ class ApiError(Exception):
 
 
 class Raw:
-    def __init__(self, body: bytes, content_type: str, filename: str | None = None):
-        self.body, self.content_type, self.filename = body, content_type, filename
+    def __init__(self, body: bytes, content_type: str, filename: str | None = None, download: bool = False, cache: bool = False):
+        self.body, self.content_type, self.filename, self.download, self.cache = body, content_type, filename, download, cache
 
 
-# ------------------------------------------------------------------ status
-@route("GET", "/api/status")
-def api_status(req):
-    return {"settings": config.public_settings(), "device": devices.status(), "kpis": batches.kpis(),
-            "calibration": calibration.summary(), "templates": len(templates.list_all())}
+# ------------------------------------------------------------------ accounts
+@route("GET", "/api/auth/status")
+def api_auth_status(req):
+    acc = auth.account_for(req.cookie(auth.COOKIE))
+    return {"signed_in": bool(acc), "account": auth.public(acc), "has_accounts": auth.has_accounts(),
+            "can_create": req.local, "centre_name": config.get_settings().centre_name, "version": config.VERSION}
+
+
+@route("POST", "/api/auth/signup")
+def api_auth_signup(req):
+    if not req.local:
+        raise ApiError("New accounts can only be made on the main laptop", 403)
+    b = req.json()
+    first_account = not auth.has_accounts()
+    centre = str(b.get("centre_name") or "").strip()[:80]
+    if first_account and not centre:
+        raise ApiError("Enter your centre's name")
+    try:
+        acc = auth.create_account(b.get("name", ""), b.get("email", ""), b.get("password", ""))
+    except auth.AuthError as e:
+        raise ApiError(str(e))
+    if first_account:
+        config.update_settings({"centre_name": centre})
+    req.set_session(auth.start_session(acc["id"]))
+    return {"signed_in": True, "account": auth.public(acc)}
+
+
+@route("POST", "/api/auth/signin")
+def api_auth_signin(req):
+    b = req.json()
+    now = time.time()
+    with _FAILS_LOCK:
+        recent = [t for t in _FAILS.get(req.client, []) if now - t < 600]
+        _FAILS[req.client] = recent
+    if len(recent) >= 8:
+        raise ApiError("Too many wrong passwords. Try again in 10 minutes.", 429)
+    try:
+        acc, token = auth.sign_in(b.get("email", ""), b.get("password", ""))
+    except auth.AuthError as e:
+        with _FAILS_LOCK:
+            _FAILS.setdefault(req.client, []).append(now)
+        raise ApiError(str(e), 400)
+    with _FAILS_LOCK:
+        _FAILS.pop(req.client, None)
+    req.set_session(token)
+    return {"signed_in": True, "account": auth.public(acc)}
+
+
+@route("POST", "/api/auth/signout")
+def api_auth_signout(req):
+    auth.sign_out(req.cookie(auth.COOKIE))
+    req.set_session(None)
+    return {"signed_in": False}
+
+
+@route("GET", "/api/account")
+def api_account(req):
+    return auth.public(req.account)
+
+
+@route("POST", "/api/account")
+def api_account_save(req):
+    try:
+        return auth.public(auth.update_account(req.account, req.json()))
+    except auth.AuthError as e:
+        raise ApiError(str(e))
+
+
+# ------------------------------------------------------------------ overview & settings
+@route("GET", "/api/overview")
+def api_overview(req):
+    return {**insights.overview(), "recent": submissions.list_all(limit=8), "stacks": stacks.list_all(5), "settings": _settings_out(req)}
+
+
+def _settings_out(req) -> dict:
+    out = config.public_settings()
+    out["is_main"] = req.local
+    out["scanner_ready"] = devices.scanner_ready()
+    out["printer_ready"] = devices.printer_ready()
+    ip = lan_address()
+    out["lan_url"] = f"http://{ip}:{PORT}" if ip else ""
+    return out
 
 
 @route("GET", "/api/settings")
 def api_settings(req):
-    return config.public_settings()
+    return _settings_out(req)
 
 
 @route("POST", "/api/settings")
 def api_settings_save(req):
     body = req.json()
-    body.pop("gemini_api_key", None)
-    if "gemini_api_key_new" in body:  # saved to .env, never to settings.json
-        _save_env_key(body.pop("gemini_api_key_new").strip())
+    if "lan_access" in body and not req.local:
+        raise ApiError("Turn this on or off on the main laptop", 403)
+    if "gemini_api_key_new" in body:
+        config.save_api_key(str(body.pop("gemini_api_key_new")).strip())
     config.update_settings(body)
-    pipeline.clear_cache()
-    return config.public_settings()
+    return _settings_out(req)
 
 
-def _save_env_key(key: str) -> None:
-    import os
-    env = config.ROOT / ".env"
-    lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
-    lines = [l for l in lines if not l.strip().startswith("GEMINI_API_KEY=")]
-    if key:
-        lines.append(f"GEMINI_API_KEY={key}")
-    env.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    os.environ["GEMINI_API_KEY"] = key
+@route("POST", "/api/ai/test")
+def api_ai_test(req):
+    if config.get_settings().ai_provider == "demo":
+        return {"ok": True, "answer": 51, "model": "demo", "seconds": 0}
+    return ai.test_connection()
 
 
-@route("POST", "/api/gemini/test")
-def api_gemini_test(req):
-    from . import grading
-    s = config.get_settings()
-    if not s.gemini_api_key:
-        raise ApiError("No Gemini API key saved yet.")
-    img = np.full((220, 440), 255, np.uint8)
-    cv2.putText(img, "42", (120, 160), cv2.FONT_HERSHEY_SCRIPT_SIMPLEX, 4, 50, 8, cv2.LINE_AA)
-    png = grading.crop_png(img)
-    readings = grading._read_gemini([{"q": 1, "png": png}], s)
-    r = readings[0]
-    return {"ok": True, "read": r.text, "confidence": r.confidence, "model": s.gemini_model}
-
-
-# ------------------------------------------------------------------ devices
-@route("GET", "/api/devices/status")
-def api_device_status(req):
-    return devices.status()
-
-
-@route("GET", "/api/devices/printers")
-def api_printers(req):
-    return {"printers": devices.list_printers()}
-
-
-@route("GET", "/api/devices/scanners")
-def api_scanners(req):
-    return {"scanners": devices.list_scanners()}
-
-
-@route("POST", "/api/devices/test-print")
-def api_test_print(req):
-    out = config.DIRS["calibration"] / "kumark_calibration.pdf"
-    calibration.make_pdf(out)
-    return {"result": devices.print_pdf(out, duplex=True)}
-
-
-@route("GET", "/api/calibration")
-def api_cal(req):
-    return calibration.summary()
-
-
-@route("POST", "/api/calibration/print")
-def api_cal_print(req):
-    out = config.DIRS["calibration"] / "kumark_calibration.pdf"
-    calibration.make_pdf(out)
-    return {"result": devices.print_pdf(out, duplex=True)}
-
-
-@route("GET", "/api/calibration/pdf")
-def api_cal_pdf(req):
-    out = config.DIRS["calibration"] / "kumark_calibration.pdf"
-    calibration.make_pdf(out)
-    return Raw(out.read_bytes(), "application/pdf", "kumark_calibration.pdf")
-
-
-@route("POST", "/api/calibration/scan")
-def api_cal_scan(req):
-    side = req.json().get("side", "a")
-    folder = config.DIRS["calibration"] / f"scan_{side}_{int(time.time())}"
-    if config.get_settings().device_mode == "simulated":
-        folder.mkdir(parents=True, exist_ok=True)
-        img = calibration_sim_image(side)
-        cv2.imwrite(str(folder / "page_0001.png"), img)
-        paths = [folder / "page_0001.png"]
-    else:
-        paths = devices.scan_feeder(folder)
-    img = pipeline.load_gray(str(paths[0]))
-    return calibration.measure(img, side)
-
-
-def calibration_sim_image(side: str) -> np.ndarray:
-    dpi = config.get_settings().scan_dpi
-    px = dpi / 25.4
-    w, h = int(calibration.PAGE_W * px), int(calibration.PAGE_H * px)
-    img = np.full((h, w), 250, np.uint8)
-    dx, dy = (0.8, -0.6) if side == "a" else (-0.5, 1.1)
-    for x, y in calibration.DOTS:
-        cv2.circle(img, (int((x + dx) * px), int((y + dy) * px)), int(calibration.DOT_R * px), 0, -1, cv2.LINE_AA)
-    sx, sy = calibration.SQUARE_C
-    hs = calibration.SQUARE / 2
-    cv2.rectangle(img, (int((sx - hs + dx) * px), int((sy - hs + dy) * px)), (int((sx + hs + dx) * px), int((sy + hs + dy) * px)), 0, -1)
-    return img
+@route("GET", "/api/ai/models")
+def api_ai_models(req):
+    if config.get_settings().ai_provider == "demo" or not config.get_settings().gemini_api_key:
+        return {"models": []}
+    return {"models": ai.list_models()}
 
 
 # ------------------------------------------------------------------ students
 @route("GET", "/api/students")
 def api_students(req):
-    return {"students": students.list_all()}
+    return {"students": students.list_all(req.query.get("archived") == "1")}
 
 
 @route("POST", "/api/students")
 def api_student_create(req):
+    return students.create(req.json())
+
+
+@route("POST", "/api/students/check-name")
+def api_student_check_name(req):
     b = req.json()
-    try:
-        return students.create(b.get("display_name", ""), b.get("level", "A"), int(b.get("next_sheet", 1)), b.get("grade", ""))
-    except ValueError as e:
-        raise ApiError(str(e))
+    sid = b.get("id")
+    return {"clashes": students.name_clashes(str(b.get("name") or ""), str(b.get("short_name") or ""), int(sid) if sid else None)}
 
 
 @route("GET", "/api/students/{sid}")
@@ -196,235 +238,501 @@ def api_student_update(req, sid):
     return students.update(int(sid), req.json())
 
 
-# ------------------------------------------------------------------ batches
-@route("GET", "/api/batches")
-def api_batches(req):
-    return {"batches": batches.recent(int(req.query.get("limit", 20)))}
+@route("POST", "/api/students/{sid}/delete")
+def api_student_delete(req, sid):
+    students.delete(int(sid))
+    return {"ok": True}
 
 
-@route("POST", "/api/batches")
-def api_batch_create(req):
-    b = req.json()
-    return batches.create(int(b["student_id"]), int(b["first_sheet"]), int(b["count"]), int(b.get("sides", 2)), b.get("level"))
+# ------------------------------------------------------------------ submissions
+@route("GET", "/api/submissions")
+def api_subs(req):
+    sid = req.query.get("student_id")
+    return {"submissions": submissions.list_all(int(sid) if sid and sid.isdigit() else None, req.query.get("q", ""))}
 
 
-@route("GET", "/api/batches/{bid}")
-def api_batch(req, bid):
-    return batches.get(int(bid))
+@route("POST", "/api/submissions")
+def api_sub_create(req):
+    sid = req.query.get("student_id", "")
+    if not sid.isdigit():
+        raise ApiError("Choose a student first")
+    return submissions.create(int(sid), req.raw(), unquote(req.query.get("filename", "worksheet.pdf")))
 
 
-@route("POST", "/api/batches/{bid}/scan")
-def api_batch_scan(req, bid):
-    batches.start_scan(int(bid), req.json().get("side", "a"))
-    return batches.get(int(bid))
+@route("GET", "/api/submissions/{sid}")
+def api_sub(req, sid):
+    return submissions.get(int(sid))
 
 
-@route("POST", "/api/batches/{bid}/upload")
-def api_batch_upload(req, bid):
-    b = req.json()
-    files = [(f["name"], base64.b64decode(f["data"].split(",")[-1])) for f in b.get("files", [])]
-    if not files:
-        raise ApiError("No files received")
-    batches.import_images(int(bid), b.get("side", "a"), files)
-    return batches.get(int(bid))
+@route("POST", "/api/submissions/{sid}/retry")
+def api_sub_retry(req, sid):
+    submissions.enqueue(int(sid), only_failed=True)
+    return submissions.get(int(sid))
 
 
-@route("POST", "/api/batches/{bid}/grade")
-def api_batch_grade(req, bid):
-    batches.start_grade(int(bid))
-    return batches.get(int(bid))
+@route("POST", "/api/submissions/{sid}/regrade")
+def api_sub_regrade(req, sid):
+    db.run("UPDATE submission SET level='', first_sheet=NULL, sheet_count=NULL WHERE id=? AND status NOT IN ('queued','grading')", (int(sid),))
+    submissions.enqueue(int(sid), only_failed=False)
+    return submissions.get(int(sid))
 
 
-@route("POST", "/api/batches/{bid}/print")
-def api_batch_print(req, bid):
-    batches.start_print(int(bid))
-    return batches.get(int(bid))
+@route("POST", "/api/submissions/{sid}/details")
+def api_sub_details(req, sid):
+    return submissions.update_details(int(sid), req.json())
 
 
-@route("POST", "/api/batches/{bid}/cancel")
-def api_batch_cancel(req, bid):
-    batches.cancel(int(bid))
-    return batches.get(int(bid))
+@route("POST", "/api/submissions/{sid}/approve")
+def api_sub_approve(req, sid):
+    return submissions.approve(int(sid), req.json().get("tutor_seconds"), req.account["id"])
 
 
-@route("GET", "/api/batches/{bid}/pdf")
-def api_batch_pdf(req, bid):
-    p = config.DIRS["prints"] / f"batch_{int(bid)}_marks.pdf"
-    if not p.exists():
-        raise ApiError("No marks PDF yet", 404)
-    return Raw(p.read_bytes(), "application/pdf", p.name)
+@route("POST", "/api/submissions/{sid}/reopen")
+def api_sub_reopen(req, sid):
+    return submissions.reopen(int(sid))
 
 
-@route("GET", "/api/batches/{bid}/preview-order")
-def api_batch_order(req, bid):
-    b = batches.get(int(bid))
-    pages = db.q("SELECT * FROM page WHERE batch_id=? AND sheet_id IS NOT NULL", (int(bid),))
-    ordered = overlay.order_for_print(pages, config.get_settings().duplex_print and b["sides"] == 2)
-    return {"pages": [None if p is None else {"id": p["id"], "sheet_id": p["sheet_id"], "score": p["score"]} for p in ordered]}
+@route("POST", "/api/submissions/{sid}/corrections")
+def api_sub_corr(req, sid):
+    submissions.rebuild_corrections(int(sid))
+    return submissions.get(int(sid))
 
 
-# ------------------------------------------------------------------ pages & review
-@route("GET", "/api/pages/{pid}")
-def api_page(req, pid):
-    return batches.page_detail(int(pid))
+@route("POST", "/api/submissions/{sid}/delete")
+def api_sub_delete(req, sid):
+    submissions.delete(int(sid))
+    return {"ok": True}
 
 
-@route("GET", "/api/pages/{pid}/preview.png")
-def api_page_preview(req, pid):
-    p = batches.page_detail(int(pid))
-    marks = req.query.get("marks", "1") == "1"
-    q = req.query.get("q")
-    return Raw(overlay.preview_png(p, p["answers"], marks, int(q) if q else None), "image/png")
+@route("GET", "/api/review/order")
+def api_review_order(req):
+    sid = req.query.get("stack")
+    return {"items": submissions.review_order(_int(sid, "stack") if sid else None)}
+
+
+@route("POST", "/api/submissions/{sid}/reviewed")
+def api_submission_reviewed(req, sid):
+    """Next workbook: this one is reviewed; here's what comes next."""
+    sub = submissions.mark_reviewed(int(sid))
+    order = submissions.review_order()
+    nxt = order[0] if order else None
+    same = [o for o in order if sub.get("stack_id") and o["stack_id"] == sub["stack_id"]]
+    if same:
+        nxt = same[0]  # finish this stack before moving on
+    done = bool(sub.get("stack_id")) and not same
+    return {"submission": sub, "next": nxt, "stack_done": done, "stack": stacks.get(sub["stack_id"]) if done else None}
+
+
+@route("POST", "/api/submissions/{sid}/print-marking")
+def api_submission_print_marking(req, sid):
+    """Approve one uploaded worksheet and print its marking."""
+    sid = int(sid)
+    sub = submissions.get(sid)
+    if sub.get("stack_id"):
+        raise ApiError("Print this worksheet's marking from its stack")
+    if sub["status"] in ("needs_review", "graded"):
+        b = req.json()
+        submissions.approve(sid, b.get("tutor_seconds"), req.account["id"])
+    elif sub["status"] != "approved":
+        raise ApiError("This worksheet hasn't been marked yet")
+    path = submissions.rebuild_corrections(sid)
+    printed = False
+    if devices.printer_ready():
+        devices.print_pdfs([path], duplex=config.get_settings().print_mode == "duplex")
+        printed = True
+    return {"printed": printed, "url": f"/api/submissions/{sid}/corrections.pdf", "submission": submissions.get(sid)}
+
+
+@route("GET", "/api/submissions/{sid}/corrections.pdf")
+def api_sub_corr_pdf(req, sid):
+    p = submissions.rebuild_corrections(int(sid))  # always current: marks or settings may have changed
+    sub = submissions.get(int(sid))
+    name = safe_name(f"Corrections {sub['student_name']} {sub['level'] or ''} {sub['first_sheet'] or ''}.pdf")
+    return Raw(p.read_bytes(), "application/pdf", name, download=req.query.get("download") == "1")
+
+
+def safe_name(name: str) -> str:
+    """File names in HTTP headers must be plain ASCII."""
+    import unicodedata
+    n = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    n = re.sub(r"[^A-Za-z0-9 _.-]", "", n).strip().replace(" ", "_")
+    return re.sub(r"_+", "_", n) or "file.pdf"
+
+
+@route("GET", "/api/submissions/{sid}/original.pdf")
+def api_sub_orig(req, sid):
+    sub = db.one("SELECT pdf_path, filename FROM submission WHERE id=?", (int(sid),))
+    if not sub or not sub["pdf_path"] or not Path(sub["pdf_path"]).exists():
+        raise ApiError("Original PDF not found", 404)
+    return Raw(Path(sub["pdf_path"]).read_bytes(), "application/pdf", safe_name(sub["filename"] or "worksheet.pdf"))
+
+
+@route("GET", "/api/pages/{pid}/image.png")
+def api_page_image(req, pid):
+    p = db.one("SELECT image_path FROM page WHERE id=?", (int(pid),))
+    if not p or not Path(p["image_path"]).exists():
+        raise ApiError("Page not found", 404)
+    w = req.query.get("w")
+    if w and w.isdigit() and 16 <= int(w) <= 4000:
+        from PIL import Image
+        with Image.open(p["image_path"]) as im:
+            im.thumbnail((int(w), int(w) * 2))
+            buf = io.BytesIO()
+            im.save(buf, format="PNG", optimize=False)
+            return Raw(buf.getvalue(), "image/png", cache=True)
+    return Raw(Path(p["image_path"]).read_bytes(), "image/png", cache=True)
+
+
+@route("POST", "/api/questions/{qid}")
+def api_question(req, qid):
+    return submissions.update_question(int(qid), req.json())
 
 
 @route("GET", "/api/review")
 def api_review(req):
-    return {"items": batches.review_queue(), "threshold": config.get_settings().review_threshold}
+    sid = req.query.get("stack")
+    return {"items": submissions.review_queue(_int(sid, "stack") if sid else None)}
 
 
-@route("GET", "/api/answers/{aid}/crop.png")
-def api_crop(req, aid):
-    a = db.one("SELECT crop_path FROM answer WHERE id=?", (int(aid),))
-    if not a or not a["crop_path"] or not Path(a["crop_path"]).exists():
-        raise ApiError("Crop not found", 404)
-    return Raw(Path(a["crop_path"]).read_bytes(), "image/png")
+# ------------------------------------------------------------------ stacks
+def _int(v, name="number") -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        raise ApiError(f"Bad {name}") from None
 
 
-@route("POST", "/api/answers/{aid}/verdict")
-def api_verdict(req, aid):
+@route("GET", "/api/stacks")
+def api_stacks(req):
+    return {"stacks": stacks.list_all()}
+
+
+@route("POST", "/api/stacks")
+def api_stack_create(req):
+    return stacks.create(req.account["id"])
+
+
+@route("GET", "/api/stacks/{sid}")
+def api_stack(req, sid):
+    return scanflow.with_state(stacks.get(int(sid)))
+
+
+@route("POST", "/api/stacks/scan")
+def api_stack_scan(req):
+    """Scan stack: the scanner scans the feeder and reading starts by itself."""
+    return scanflow.start(req.account["id"])
+
+
+@route("POST", "/api/stacks/{sid}/scan-now")
+def api_stack_scan_now(req, sid):
+    return scanflow.scan_now(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/scan-retry")
+def api_stack_scan_retry(req, sid):
+    return scanflow.retry(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/print-marking")
+def api_stack_print_marking(req, sid):
+    """Approve the whole stack and print its marking."""
+    s = config.get_settings()
     b = req.json()
-    return batches.decide(int(aid), b.get("verdict", ""), b.get("text"))
+    res = stacks.print_marking(int(sid), req.account["id"], str(b.get("top") or s.load_top), str(b.get("face") or s.load_face))
+    files = [{"part": part, "url": f"/api/stacks/{sid}/print/{path.name}"} for part, path in res["files"]]
+    return {"printed": res["printed"], "sheets": res["sheets"], "files": files, "stack": stacks.get(int(sid))}
 
 
-@route("GET", "/api/kpis")
-def api_kpis(req):
-    return batches.kpis()
+@route("POST", "/api/stacks/{sid}/print-second")
+def api_stack_print_second(req, sid):
+    s = config.get_settings()
+    b = req.json()
+    res = stacks.print_second_side(int(sid), str(b.get("top") or s.load_top), str(b.get("face") or s.load_face))
+    return {**res, "stack": stacks.get(int(sid))}
 
 
-# ------------------------------------------------------------------ templates
-@route("GET", "/api/templates")
-def api_templates(req):
-    return {"templates": templates.list_all()}
+@route("GET", "/api/devices")
+def api_devices(req):
+    return {"scanners": devices.scanners(), "printers": devices.printers(), "default_printer": devices.default_printer(),
+            "windows": devices.windows()}
 
 
-@route("GET", "/api/templates/{sid}")
-def api_template(req, sid):
-    if not templates.exists(sid):
-        raise ApiError("Template not found", 404)
-    return {"template": templates.load(sid), "key": templates.load_key(sid)}
+@route("POST", "/api/stacks/{sid}/files")
+def api_stack_file(req, sid):
+    q = req.query
+    return stacks.add_file(int(sid), _int(q.get("part", "1"), "part"), _int(q.get("pass", "0"), "pass"), req.raw(),
+                           unquote(q.get("filename", "scan.pdf")))
 
 
-@route("GET", "/api/templates/{sid}/blank.png")
-def api_template_blank(req, sid):
-    p = templates.folder(sid) / "blank.png"
+@route("POST", "/api/stacks/{sid}/parts/{part}/remove")
+def api_stack_part_remove(req, sid, part):
+    return stacks.remove_part(int(sid), int(part))
+
+
+@route("POST", "/api/stacks/{sid}/start")
+def api_stack_start(req, sid):
+    return stacks.start(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/assign")
+def api_stack_assign(req, sid):
+    b = req.json()
+    student = b.get("student_id")
+    if b.get("new_name"):
+        student = students.create({"name": b["new_name"], "short_name": b.get("short_name", "")})["id"]
+    return stacks.assign(int(sid), _int(b.get("run_id"), "pile"), int(student) if student else None)
+
+
+@route("POST", "/api/stacks/{sid}/split")
+def api_stack_split(req, sid):
+    return stacks.split(int(sid), _int(req.json().get("sheet"), "sheet"))
+
+
+@route("POST", "/api/stacks/{sid}/join")
+def api_stack_join(req, sid):
+    return stacks.join_previous(int(sid), _int(req.json().get("run_id"), "pile"))
+
+
+@route("POST", "/api/stacks/{sid}/decide")
+def api_stack_decide(req, sid):
+    b = req.json()
+    return stacks.decide(int(sid), str(b.get("kind")), _int(b.get("sheet"), "sheet"), str(b.get("choice")))
+
+
+@route("POST", "/api/stacks/{sid}/merge")
+def api_stack_merge(req, sid):
+    return stacks.merge_package(int(sid), _int(req.json().get("package_id"), "package"))
+
+
+@route("POST", "/api/stacks/{sid}/printed")
+def api_stack_printed(req, sid):
+    return stacks.mark_printed(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/retry")
+def api_stack_retry(req, sid):
+    return stacks.start(int(sid))
+
+
+@route("POST", "/api/stacks/{sid}/delete")
+def api_stack_delete(req, sid):
+    stacks.delete(int(sid))
+    return {"ok": True}
+
+
+@route("POST", "/api/stacks/{sid}/print")
+def api_stack_print(req, sid):
+    """Build the print file(s) and say where they are."""
+    b = req.json()
+    pk = b.get("package_id")
+    res = stacks.print_files(int(sid), str(b.get("top") or "first"), str(b.get("face") or "down"),
+                             [int(pk)] if pk else None, bool(b.get("finished_only")))
+    files = [{"part": part, "url": f"/api/stacks/{sid}/print/{path.name}"} for part, path in res["files"]]
+    return {"files": files, "pull_out": res["pull_out"], "sheets": res["sheets"], "mode": config.get_settings().print_mode}
+
+
+@route("GET", "/api/stacks/{sid}/print/{name}")
+def api_stack_print_file(req, sid, name):
+    if not re.fullmatch(rf"stack_{int(sid)}[A-Za-z0-9_\-]*\.pdf", name):
+        raise ApiError("Not found", 404)
+    p = config.dirs()["corrections"] / name
     if not p.exists():
-        raise ApiError("No blank image", 404)
-    img = cv2.imread(str(p), cv2.IMREAD_GRAYSCALE)
-    scale = float(req.query.get("scale", "0.4"))
-    img = cv2.resize(img, None, fx=scale, fy=scale, interpolation=cv2.INTER_AREA)
-    ok, buf = cv2.imencode(".png", img)
-    return Raw(buf.tobytes(), "image/png")
+        raise ApiError("That print file has expired. Make it again.", 404)
+    return Raw(p.read_bytes(), "application/pdf", safe_name(f"Kumark {name}"), download=req.query.get("download") == "1")
 
 
-@route("POST", "/api/templates/{sid}")
-def api_template_save(req, sid):
+@route("POST", "/api/test-stack")
+def api_test_stack(req):
+    """A test stack made from your students, scrambled as you choose."""
     b = req.json()
-    t = templates.load(sid)
-    for k in ("regions", "title", "score_box"):
-        if k in b:
-            t[k] = b[k]
-    pipeline.clear_cache()
-    return templates.save(sid, None, t)
+    opts = b.get("options") or {}
+    mode = config.get_settings().scanner_mode
+    config.update_settings({"test_options": json.dumps(opts)})
+    if b.get("action") != "download":  # made through the same steps as a scanned stack
+        return scanflow.start(req.account["id"], opts)
+    files, notes = scanflow.test_files(opts, mode)  # each pile starts after the student's last scanned sheet
+    import zipfile
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
+        for part, pass_no, pdf in files:
+            z.writestr(f"test_stack_part{part}" + ("" if pass_no == 0 else f"_pass{pass_no}") + ".pdf", pdf)
+        lines = ["Kumark test stack: what to expect", ""]
+        for st in notes["students"]:
+            lines.append(f"{st['name']}: {st['sheets']}, written \"{st['written']}\"" + (f" ({', '.join(st['mixups'])})" if st["mixups"] else ""))
+        z.writestr("answer_key.txt", "\n".join(lines) + "\n")
+    return Raw(buf.getvalue(), "application/zip", "Kumark test stack.zip", download=True)
 
 
-@route("POST", "/api/templates/{sid}/key")
-def api_template_key(req, sid):
+# ------------------------------------------------------------------ setup
+@route("GET", "/api/setup/test-sheets.pdf")
+def api_setup_sheets(req):
+    return Raw(setup.test_sheets_pdf(), "application/pdf", "Kumark_setup_test_sheets.pdf", download=req.query.get("download") == "1")
+
+
+@route("POST", "/api/setup/scan")
+def api_setup_scan(req):
+    return setup.save_scan(_int(req.query.get("pass", "0"), "pass"), req.raw())
+
+
+@route("POST", "/api/setup/scan-device")
+def api_setup_scan_device(req):
+    """Printer setup: scan the test sheets with the chosen scanner."""
+    p = _int(req.json().get("pass", 1), "pass")
+    s = config.get_settings()
+    if not devices.scanner_ready():
+        raise ApiError("Choose a scanner in Settings first")
+    if s.scanner_device == devices.DEMO_SCANNER:
+        pdf = dict(setup.simulated_scan(s.scanner_mode)).get(p)
+    else:
+        pdf = devices.scan_feeder(-1, p, s.scanner_mode == "both_sides")
+    setup.save_scan(p, pdf)
+    return {"ok": True}
+
+
+@route("POST", "/api/setup/simulate")
+def api_setup_simulate(req):
+    """Demo mode: scans of the test sheets as the chosen scanner would make them."""
+    if config.get_settings().ai_provider != "demo":
+        raise ApiError("Only available in demo mode")
+    for pass_no, pdf in setup.simulated_scan(config.get_settings().scanner_mode):
+        setup.save_scan(pass_no, pdf)
+    return setup.check()
+
+
+@route("POST", "/api/setup/check")
+def api_setup_check(req):
+    return setup.check()
+
+
+@route("POST", "/api/setup/marks")
+def api_setup_marks(req):
     b = req.json()
-    return templates.save_key(sid, b.get("answers", {}), b.get("rules"), b.get("checked_by", ""))
+    attempt = 2 if str(b.get("attempt")) == "2" else 1
+    files = setup.overlay(attempt)
+    s = config.get_settings()
+    printed = False
+    if devices.printer_ready():  # straight to the printer: both sides, or the side asked for
+        if s.print_mode == "duplex":
+            devices.print_pdfs([path for _, path in files], duplex=True)
+            printed = True
+        else:
+            side = "second" if b.get("side") == "second" else "first"
+            devices.print_pdfs([path for part, path in files if part == side], duplex=False)
+            printed = side
+    return {"files": [{"part": part, "url": f"/api/setup/marks/{path.name}"} for part, path in files], "mode": s.print_mode, "printed": printed}
 
 
-@route("POST", "/api/templates/{sid}/copy-regions")
-def api_template_copy(req, sid):
-    src = req.json().get("from")
-    if not src or not templates.exists(src):
-        raise ApiError("Source template not found")
-    pipeline.clear_cache()
-    return templates.copy_regions(src, sid)
+@route("GET", "/api/setup/marks/{name}")
+def api_setup_marks_file(req, name):
+    if not re.fullmatch(r"test_marks_try[12](_first|_second)?\.pdf", name):
+        raise ApiError("Not found", 404)
+    p = config.DATA / "setup" / name
+    if not p.exists():
+        raise ApiError("Make the test marks again.", 404)
+    return Raw(p.read_bytes(), "application/pdf", safe_name(f"Kumark {name}"))
 
 
-@route("POST", "/api/templates/upload-blank")
-def api_template_upload(req):
-    b = req.json()
-    sid = templates.sheet_id(*templates.parse_sheet_id(b["sheet_id"]))
-    data = base64.b64decode(b["data"].split(",")[-1])
-    img = cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE)
-    if img is None:
-        raise ApiError("Could not read that image")
-    existing = templates.load(sid) if templates.exists(sid) else {}
-    pipeline.clear_cache()
-    return templates.save(sid, img, {"title": b.get("title", existing.get("title", "")), "regions": existing.get("regions", []), "dpi": config.get_settings().scan_dpi})
+@route("POST", "/api/setup/answer")
+def api_setup_answer(req):
+    return setup.answer(req.json())
 
 
-@route("POST", "/api/templates/scan-blanks")
-def api_template_scan(req):
-    """Scan a stack of blank sheets in order: level, first number, side."""
-    b = req.json()
-    level, first, side = b["level"].upper(), int(b["first"]), b.get("side", "a")
-    folder = config.DIRS["scans"] / f"blanks_{int(time.time())}"
-    if config.get_settings().device_mode == "simulated":
-        n = int(b.get("count", 5))
-        made = samples.install_samples({level: range(first, first + n)})
-        return {"created": made, "note": "Simulated mode: sample sheets were generated instead of scanned."}
-    paths = devices.scan_feeder(folder)
-    created = []
-    for i, p in enumerate(paths):
-        sid = templates.sheet_id(level, first + i, side)
-        img = pipeline.load_gray(str(p))
-        existing = templates.load(sid) if templates.exists(sid) else {}
-        templates.save(sid, img, {"title": existing.get("title", ""), "regions": existing.get("regions", []), "dpi": config.get_settings().scan_dpi})
-        created.append(sid)
-    pipeline.clear_cache()
-    return {"created": created}
+@route("POST", "/api/setup/reset")
+def api_setup_reset(req):
+    config.update_settings({"setup_done": False, "print_reverse": False, "print_swap_faces": False, "print_rotate_first": False,
+                            "print_rotate_second": False, "print_simplex_second_reverse": False, "offset_first_x_mm": 0,
+                            "offset_first_y_mm": 0, "offset_second_x_mm": 0, "offset_second_y_mm": 0})
+    return config.public_settings()
 
 
-@route("POST", "/api/keys/import")
-def api_keys_import(req):
-    return templates.import_keys_csv(req.json().get("csv", ""))
+# ------------------------------------------------------------------ samples & export
+@route("GET", "/api/sample.pdf")
+def api_sample(req):
+    qy = req.query
+    level = ai.clean_level(qy.get("level", "C")) or "C"
+    first = int(qy["first"]) if qy.get("first", "").isdigit() else 131
+    count = max(1, min(4, int(qy["count"]) if qy.get("count", "").isdigit() else 1))
+    pdf = samples.make_pdf(qy.get("name", "Sample Student")[:40], level, first, count, seed=int(time.time()))
+    return Raw(pdf, "application/pdf", f"kumark_sample_{level}{first}.pdf", download=True)
 
 
-@route("POST", "/api/samples/install")
-def api_samples(req):
-    b = req.json()
-    levels = b.get("levels") or {"B": [81, 100], "C": [121, 140]}
-    made = samples.install_samples({k: range(v[0], v[1] + 1) for k, v in levels.items()})
-    if not students.list_all():
-        for name, level, nxt, grade in [("Maya P.", "C", 131, "Grade 3"), ("Arjun S.", "B", 91, "Grade 2"), ("Liam B.", "C", 121, "Grade 1")]:
-            students.create(name, level, nxt, grade)
-    return {"created": len(made)}
+def _csv(rows: list[dict], name: str) -> Raw:
+    buf = io.StringIO()
+    if rows:
+        w = csv.DictWriter(buf, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    return Raw(buf.getvalue().encode("utf-8-sig"), "text/csv", name, download=True)
 
 
-# ------------------------------------------------------------------ server
+@route("GET", "/api/export/submissions.csv")
+def api_export_subs(req):
+    rows = db.q("""SELECT s.id, st.name student, s.level, s.first_sheet, s.sheet_count, s.page_count, s.status, s.score, s.max_score,
+                          ROUND(100.0*s.score/NULLIF(s.max_score,0),1) percent, datetime(s.created_at,'unixepoch','localtime') uploaded,
+                          datetime(s.approved_at,'unixepoch','localtime') approved, s.minutes student_minutes, s.grading_seconds, s.tutor_seconds, s.model
+                   FROM submission s JOIN student st ON st.id=s.student_id ORDER BY s.id""")
+    return _csv(rows, "kumark_worksheets.csv")
+
+
+@route("GET", "/api/export/questions.csv")
+def api_export_qs(req):
+    rows = db.q("""SELECT q.submission_id, st.name student, p.sheet_label, q.number, q.question_text, q.student_answer, q.correct_answer,
+                          q.ai_mark, q.mark final_mark, q.confidence, q.skill, q.feedback
+                   FROM question q JOIN page p ON p.id=q.page_id JOIN submission s ON s.id=q.submission_id JOIN student st ON st.id=s.student_id
+                   ORDER BY q.submission_id, p.page_no, q.position""")
+    return _csv(rows, "kumark_questions.csv")
+
+
+# ------------------------------------------------------------------ plumbing
 class Request:
     def __init__(self, handler: "Handler", query: dict):
-        self.h = handler
-        self.query = query
-        self._body = None
+        self.h, self.query, self._raw = handler, query, None
+        self.account: dict | None = None
+        self.out_headers: list[tuple[str, str]] = []
+
+    def cookie(self, name: str) -> str | None:
+        from http.cookies import CookieError, SimpleCookie
+        try:
+            c = SimpleCookie(self.h.headers.get("Cookie") or "")
+        except CookieError:
+            return None
+        return c[name].value if name in c else None
+
+    @property
+    def client(self) -> str:
+        return self.h.client_address[0] if self.h.client_address else ""
+
+    @property
+    def local(self) -> bool:
+        return is_local(self.client)
+
+    def set_session(self, token: str | None) -> None:
+        if token:
+            self.out_headers.append(("Set-Cookie", f"{auth.COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={auth.SESSION_DAYS * 86400}"))
+        else:
+            self.out_headers.append(("Set-Cookie", f"{auth.COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"))
+
+    def raw(self) -> bytes:
+        if self._raw is None:
+            n = int(self.h.headers.get("Content-Length") or 0)
+            if n > MAX_BODY:
+                raise ApiError("Upload too large")
+            self._raw = self.h.rfile.read(n) if n else b""
+        return self._raw
 
     def json(self) -> dict:
-        if self._body is None:
-            n = int(self.h.headers.get("Content-Length") or 0)
-            raw = self.h.rfile.read(n) if n else b""
-            self._body = json.loads(raw.decode("utf-8") or "{}") if raw else {}
-        return self._body
+        raw = self.raw()
+        return json.loads(raw.decode("utf-8")) if raw else {}
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "Kumark/0.5"
+    server_version = "Kumark/2"
 
-    def log_message(self, fmt, *args):  # quieter console
-        if "/api/batches/" in (args[0] if args else "") and " 200 " in fmt % args:
+    def log_message(self, fmt, *args):
+        line = fmt % args
+        if " 200 " in line and ("GET /api/submissions/" in line or "GET /api/stacks/" in line or "image.png" in line):
             return
-        sys.stderr.write("%s - %s\n" % (time.strftime("%H:%M:%S"), fmt % args))
+        sys.stderr.write("%s  %s\n" % (time.strftime("%H:%M:%S"), line))
 
     def do_GET(self):
         self._dispatch("GET")
@@ -434,23 +742,31 @@ class Handler(BaseHTTPRequestHandler):
 
     def _dispatch(self, method: str):
         url = urlparse(self.path)
+        if not self._client_ok():
+            return self._send(403, "Kumark only opens on the main laptop. Turn on Other computers on this Wi-Fi in its Settings.".encode(), "text/plain")
+        if not self._host_ok():
+            return self._json(403, {"error": "Open Kumark at http://127.0.0.1"})
         if method == "GET" and not url.path.startswith("/api/"):
             return self._static(url.path)
         query = {k: v[-1] for k, v in parse_qs(url.query).items()}
         for m, rx, fn in ROUTES:
-            if m != method:
-                continue
-            match = rx.match(url.path)
+            match = rx.match(url.path) if m == method else None
             if not match:
                 continue
+            req = Request(self, query)
+            self._extra = req.out_headers
             try:
-                result = fn(Request(self, query), **match.groupdict())
+                if url.path not in PUBLIC:
+                    req.account = auth.account_for(req.cookie(auth.COOKIE))
+                    if not req.account:
+                        return self._json(401, {"error": "Please sign in", "signed_out": True})
+                result = fn(req, **match.groupdict())
                 if isinstance(result, Raw):
-                    return self._send(200, result.body, result.content_type, result.filename)
+                    return self._send(200, result.body, result.content_type, result.filename, result.download, result.cache)
                 return self._json(200, result)
             except ApiError as e:
                 return self._json(e.status, {"error": str(e)})
-            except (batches.BatchError, devices.DeviceError, pipeline.PipelineError, calibration.CalibrationError, ValueError, KeyError) as e:
+            except (submissions.SubmissionError, stacks.StackError, setup.SetupError, ai.AIError, devices.DeviceError, ValueError, KeyError) as e:
                 return self._json(400, {"error": str(e)})
             except Exception as e:
                 traceback.print_exc()
@@ -459,44 +775,77 @@ class Handler(BaseHTTPRequestHandler):
                 db.close()
         self._json(404, {"error": "Not found"})
 
+    def _client_ok(self) -> bool:
+        """This laptop always; other computers only on the same private network, and only when allowed."""
+        addr = self.client_address[0] if self.client_address else ""
+        return is_local(addr) or (config.get_settings().lan_access and is_private(addr))
+
+    def _host_ok(self) -> bool:
+        """Only answer requests addressed to this laptop by name or address (blocks DNS-rebinding tricks)."""
+        host = (self.headers.get("Host") or "").strip().lower()
+        host = host[1:host.index("]")] if host.startswith("[") and "]" in host else host.rsplit(":", 1)[0]
+        if host in ("127.0.0.1", "localhost", "::1", ""):
+            return True
+        if not config.get_settings().lan_access:
+            return False
+        return host in _host_names() or is_private(host)
+
     def _static(self, path: str):
         rel = "index.html" if path in ("", "/") else path.lstrip("/")
         f = (config.WEB / rel).resolve()
         if not str(f).startswith(str(config.WEB.resolve())) or not f.is_file():
             f = config.WEB / "index.html"
-        ctype = mimetypes.guess_type(str(f))[0] or "application/octet-stream"
-        self._send(200, f.read_bytes(), ctype)
+        self._send(200, f.read_bytes(), mimetypes.guess_type(str(f))[0] or "application/octet-stream")
 
     def _json(self, status: int, data):
         self._send(status, json.dumps(data, default=str).encode("utf-8"), "application/json")
 
-    def _send(self, status: int, body: bytes, ctype: str, filename: str | None = None):
-        self.send_response(status)
-        self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        if filename:
-            self.send_header("Content-Disposition", f'inline; filename="{filename}"')
-        self.end_headers()
-        self.wfile.write(body)
+    def _send(self, status, body: bytes, ctype: str, filename: str | None = None, download: bool = False, cache: bool = False):
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", ctype + ("; charset=utf-8" if ctype.startswith(("text/", "application/json", "application/javascript")) else ""))
+            self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "private, max-age=86400" if cache else "no-store")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "SAMEORIGIN")
+            for k, v in getattr(self, "_extra", None) or []:
+                self.send_header(k, v)
+            self._extra = []
+            if filename:
+                self.send_header("Content-Disposition", f'{"attachment" if download else "inline"}; filename="{filename}"')
+            self.end_headers()
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/css", ".css")
 
 
 def serve(port: int = 8000, open_browser: bool = True) -> None:
+    global PORT
+    PORT = port
     config.ensure_dirs()
     db.connect()
-    # Interrupted batches (laptop closed mid-scan) can be resumed from their last step.
-    db.run("UPDATE batch SET status=CASE WHEN EXISTS (SELECT 1 FROM page WHERE page.batch_id=batch.id AND page.side='a') THEN 'scanned_a' ELSE 'setup' END, message='Interrupted while scanning. Scan again.' WHERE status='scanning'")
-    db.run("UPDATE batch SET status=CASE WHEN sides=2 THEN 'scanned_b' ELSE 'scanned_a' END, message='Interrupted while grading. Grade again.' WHERE status='grading'")
-    db.run("UPDATE batch SET status='ready_to_print', message='Interrupted while printing. Print again.' WHERE status='printing'")
-    httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    submissions.resume_interrupted()
+    # listen on the network card too, but answer other computers only when Settings allows it
+    httpd = ThreadingHTTPServer(("0.0.0.0", port), Handler)
     url = f"http://127.0.0.1:{port}"
-    print(f"\n  Kumark station running at {url}\n  Mode: {config.get_settings().device_mode} devices, {config.get_settings().ai_provider} AI\n  Close this window to stop.\n")
+    s = config.get_settings()
+    lan = f"\n  Other computers on this Wi-Fi: http://{lan_address()}:{port}" if s.lan_access and lan_address() else ""
+    awake_on = awake.keep_awake(True)  # the laptop and screen stay on while Kumark runs
+    print(f"\n  Kumark {config.VERSION} is running at {url}{lan}\n  AI: {s.ai_provider} ({s.gemini_model}), key {'saved' if s.gemini_api_key else 'not set'}"
+          + ("\n  This laptop and its screen stay on while Kumark runs." if awake_on else "")
+          + "\n  Keep this window open. Close it to stop Kumark.\n")
     if open_browser:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
         pass
+    finally:
+        awake.keep_awake(False)
 
 
 if __name__ == "__main__":

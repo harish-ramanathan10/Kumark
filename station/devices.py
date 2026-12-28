@@ -1,138 +1,297 @@
-"""Scanner and printer access for the Brother DCP-L2550DW.
+"""The scanner and printer plugged into this laptop.
 
-Real mode (Windows):
-  * scanning uses NAPS2's command line (NAPS2.Console.exe) over WIA or TWAIN
-  * printing uses SumatraPDF's command line at 100% scale ("noscale")
-Simulated mode fakes both, so the flow can be tried with no printer attached.
+Scanning uses Windows Image Acquisition (WIA), which comes with Windows and
+works with most printer-scanners over USB or Wi-Fi. Printing goes through the
+Windows print system to any installed printer, at actual size, two-sided when
+asked. Both need the pywin32 package (installed by setup.bat).
 
-The scanner and printer are one machine, so a single lock makes sure Kumark
-never scans and prints at the same time.
+In demo mode there is also a "Demo scanner" that scans a generated test stack
+from your students and a "Demo printer" that saves what it would print, so the
+whole flow can be tried, and tested, without the hardware.
 """
 from __future__ import annotations
 
-import shutil
-import subprocess
+import io
 import sys
-import threading
 import time
 from pathlib import Path
 
-from . import config, samples
+from . import config
 
-device_lock = threading.Lock()
-IMAGE_EXT = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp"}
-NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+DEMO_SCANNER = "demo"
+DEMO_PRINTER = "Demo printer"
 
-
-class DeviceError(RuntimeError):
-    """A problem the tutor can fix (feeder empty, cable unplugged, ...)."""
-
-
-def _run(cmd: list[str], timeout: int) -> subprocess.CompletedProcess:
-    try:
-        return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, creationflags=NO_WINDOW)
-    except FileNotFoundError as e:
-        raise DeviceError(f"Program not found: {cmd[0]}. Check the path on the Devices screen.") from e
-    except subprocess.TimeoutExpired as e:
-        raise DeviceError("The device did not respond in time. Check the USB cable and that the printer is on.") from e
-
-
-def _images_in(folder: Path) -> list[Path]:
-    return sorted([p for p in folder.iterdir() if p.suffix.lower() in IMAGE_EXT], key=lambda p: (p.stat().st_mtime, p.name))
+# WIA constants
+_SCANNER_TYPE = 1
+_DOC_HANDLING_CAPS = 3086
+_DOC_HANDLING_STATUS = 3087
+_DOC_HANDLING_SELECT = 3088
+_PAGES = 3096
+_FEEDER, _DUPLEX, _FEED_READY = 1, 4, 1
+_XRES, _YRES, _INTENT = 6147, 6148, 6146
+_GRAYSCALE = 2
+_PNG = "{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}"
+_PAPER_EMPTY = (-2145320957, 0x80210003)
+_NO_DEVICE = (-2145320954, 0x80210006, -2145320948, 0x8021000C)
 
 
-# ---------------------------------------------------------------- scanning
-def scan_feeder(out_dir: Path, expected_sheet_ids: list[str] | None = None) -> list[Path]:
-    """Scan everything in the document feeder into out_dir; returns page images in feed order."""
-    s = config.get_settings()
-    out_dir.mkdir(parents=True, exist_ok=True)
-    with device_lock:
-        if s.device_mode == "simulated":
-            ids = expected_sheet_ids or []
-            # Backs come out in reverse order in the simulation, to prove that
-            # Kumark pairs pages by content rather than by position.
-            if ids and ids[0].endswith("-b"):
-                ids = list(reversed(ids))
-            time.sleep(0.4 * max(1, len(ids)) / 4)
-            return samples.simulate_scan(ids, out_dir, seed=int(time.time()) % 100000)
-        return _scan_naps2(out_dir, s)
+class DeviceError(Exception):
+    pass
 
 
-def _scan_naps2(out_dir: Path, s: config.Settings) -> list[Path]:
-    exe = s.naps2_path
-    if not Path(exe).exists() and not shutil.which(exe):
-        raise DeviceError("NAPS2 is not installed (or the path is wrong). Install it from naps2.com, then check Devices > NAPS2 path.")
-    pattern = str(out_dir / "page_$(nnnn).png")
-    cmd = [
-        exe, "--noprofile",
-        "--driver", s.scanner_driver,
-        "--device", s.scanner_device,
-        "--source", "feeder",
-        "--dpi", str(s.scan_dpi),
-        "--bitdepth", s.scan_mode,
-        "-o", pattern, "-f", "-v",
-    ]
-    result = _run(cmd, timeout=600)
-    pages = _images_in(out_dir)
-    if not pages:
-        detail = (result.stderr or result.stdout or "").strip().splitlines()[-1:] or [""]
-        raise DeviceError(f"No pages came through. Is the feeder loaded and the printer on? {detail[0]}".strip())
-    return pages
-
-
-def list_scanners() -> list[str]:
-    s = config.get_settings()
-    if s.device_mode == "simulated":
-        return ["Simulated DCP-L2550DW"]
-    result = _run([s.naps2_path, "--listdevices", "--driver", s.scanner_driver], timeout=60)
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
-
-
-# ---------------------------------------------------------------- printing
-def print_pdf(pdf: Path, duplex: bool) -> str:
-    s = config.get_settings()
-    with device_lock:
-        if s.device_mode == "simulated":
-            dest = config.DIRS["prints"] / f"SIMULATED_PRINTED_{pdf.name}"
-            shutil.copyfile(pdf, dest)
-            time.sleep(0.5)
-            return f"simulated: saved {dest.name}"
-        exe = s.sumatra_path
-        if not Path(exe).exists() and not shutil.which(exe):
-            raise DeviceError("SumatraPDF is not installed (or the path is wrong). Install it, then check Devices > SumatraPDF path.")
-        # "noscale" is essential: any fit/shrink would move the marks off the answers.
-        settings = "noscale," + (s.duplex_edge if duplex else "simplex")
-        cmd = [exe, "-print-to", s.printer_name, "-print-settings", settings, "-silent", str(pdf)]
-        result = _run(cmd, timeout=180)
-        if result.returncode != 0:
-            raise DeviceError(f"Printing failed (code {result.returncode}). Is '{s.printer_name}' the exact printer name in Windows?")
-        return "sent to printer"
-
-
-def list_printers() -> list[str]:
+def windows() -> bool:
     if sys.platform != "win32":
-        return []
-    result = _run(["powershell", "-NoProfile", "-Command", "Get-Printer | Select-Object -ExpandProperty Name"], timeout=30)
-    return [line.strip() for line in result.stdout.splitlines() if line.strip()]
-
-
-def status() -> dict:
-    s = config.get_settings()
-    info = {"mode": s.device_mode, "printer_name": s.printer_name, "busy": device_lock.locked()}
-    if s.device_mode == "simulated":
-        info.update(ok=True, message="Simulated printer and scanner (no hardware needed)")
-        return info
-    problems = []
-    if not Path(s.naps2_path).exists():
-        problems.append("NAPS2 not found")
-    if not Path(s.sumatra_path).exists():
-        problems.append("SumatraPDF not found")
+        return False
     try:
-        printers = list_printers()
-        if printers and s.printer_name not in printers:
-            problems.append(f"Printer '{s.printer_name}' not in Windows printers")
-        info["printers"] = printers
-    except DeviceError as e:
-        problems.append(str(e))
-    info.update(ok=not problems, message="; ".join(problems) or "Ready")
-    return info
+        import win32com.client  # noqa: F401
+        import win32print  # noqa: F401
+        return True
+    except ImportError:
+        return False
+
+
+def demo() -> bool:
+    return config.get_settings().ai_provider == "demo"
+
+
+# ------------------------------------------------------------------ finding devices
+def scanners() -> list[dict]:
+    out = [{"id": DEMO_SCANNER, "name": "Demo scanner"}] if demo() else []
+    if windows():
+        try:
+            import pythoncom
+            import win32com.client
+            pythoncom.CoInitialize()
+            dm = win32com.client.Dispatch("WIA.DeviceManager")
+            for i in range(1, dm.DeviceInfos.Count + 1):
+                info = dm.DeviceInfos.Item(i)
+                if info.Type == _SCANNER_TYPE:
+                    out.append({"id": info.DeviceID, "name": str(info.Properties("Name").Value)})
+        except Exception:  # noqa: BLE001  (a broken driver must not break the settings page)
+            pass
+    return out
+
+
+def printers() -> list[str]:
+    out = [DEMO_PRINTER] if demo() else []
+    if windows():
+        try:
+            import win32print
+            flags = win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS
+            names = [p[2] for p in win32print.EnumPrinters(flags)]
+            skip = ("Microsoft Print to PDF", "Microsoft XPS Document Writer", "OneNote", "Fax")
+            out += [n for n in names if not any(n.startswith(s) for s in skip)]
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def default_printer() -> str:
+    if windows():
+        try:
+            import win32print
+            return win32print.GetDefaultPrinter()
+        except Exception:  # noqa: BLE001
+            return ""
+    return ""
+
+
+def scanner_ready() -> bool:
+    """A scanner is chosen and usable, so Scan stack drives it directly."""
+    s = config.get_settings()
+    if not s.scanner_device:
+        return False
+    if s.scanner_device == DEMO_SCANNER:
+        return demo()
+    return windows()
+
+
+def printer_ready() -> bool:
+    s = config.get_settings()
+    if not s.printer_name:
+        return False
+    if s.printer_name == DEMO_PRINTER:
+        return demo()
+    return windows()
+
+
+# ------------------------------------------------------------------ scanning
+_DEMO_STACKS: dict[int, dict] = {}
+
+
+def demo_load(stack_id: int, files: list[tuple[int, int, bytes]]) -> None:
+    """What the demo scanner will 'find' in its feeder for this stack."""
+    _DEMO_STACKS[stack_id] = {pass_no: pdf for part, pass_no, pdf in files if part == 1}
+
+
+def scan_feeder(stack_id: int, pass_no: int, both_sides: bool) -> bytes:
+    """Scan everything in the feeder and return it as one PDF."""
+    s = config.get_settings()
+    if stack_id in _DEMO_STACKS or s.scanner_device == DEMO_SCANNER:
+        time.sleep(float(_demo_delay()))
+        pdf = _DEMO_STACKS.get(stack_id, {}).get(pass_no)
+        if pdf is None:
+            raise DeviceError("The feeder is empty")
+        return pdf
+    if not windows():
+        raise DeviceError("Scanning needs Windows and the pywin32 package. Run setup.bat again.")
+    import pythoncom
+    import pywintypes
+    import win32com.client
+    pythoncom.CoInitialize()
+    dev = _connect(s.scanner_device)
+    caps = _prop(dev.Properties, _DOC_HANDLING_CAPS)
+    if caps is not None and not (int(caps) & _FEEDER):
+        raise DeviceError("This scanner has no document feeder")
+    select = _FEEDER | (_DUPLEX if both_sides and caps is not None and int(caps) & _DUPLEX else 0)
+    _set(dev.Properties, _DOC_HANDLING_SELECT, select)
+    _set(dev.Properties, _PAGES, 1)
+    item = dev.Items(1)
+    for pid, v in ((_INTENT, _GRAYSCALE), (_XRES, 200), (_YRES, 200)):
+        _set(item.Properties, pid, v)
+    images = []
+    while True:
+        try:
+            f = item.Transfer(_PNG)
+        except pywintypes.com_error as e:
+            code = _code(e)
+            if code in _PAPER_EMPTY:
+                break
+            if code in _NO_DEVICE:
+                raise DeviceError("The scanner isn't answering. Check that it's on and connected.") from e
+            if images:
+                break  # most drivers end a feeder run with an error once the last page is through
+            raise DeviceError(f"The scanner stopped: {e}") from e
+        images.append(bytes(f.FileData.BinaryData))
+    if not images:
+        raise DeviceError("The feeder is empty")
+    return images_to_pdf(images)
+
+
+def feeder_ready(stack_id: int, since: float) -> bool | None:
+    """True when paper is back in the feeder; None if the scanner can't tell."""
+    s = config.get_settings()
+    if stack_id in _DEMO_STACKS or s.scanner_device == DEMO_SCANNER:
+        return time.time() - since >= float(_demo_flip())
+    if not windows():
+        return None
+    try:
+        import pythoncom
+        pythoncom.CoInitialize()
+        status = _prop(_connect(s.scanner_device).Properties, _DOC_HANDLING_STATUS)
+    except Exception:  # noqa: BLE001
+        return None
+    return None if status is None else bool(int(status) & _FEED_READY)
+
+
+def images_to_pdf(images: list[bytes], dpi: int = 200) -> bytes:
+    from PIL import Image
+    pages = [Image.open(io.BytesIO(b)).convert("L") for b in images]
+    buf = io.BytesIO()
+    pages[0].save(buf, "PDF", save_all=True, append_images=pages[1:], resolution=dpi)
+    return buf.getvalue()
+
+
+def _connect(device_id: str):
+    import win32com.client
+    dm = win32com.client.Dispatch("WIA.DeviceManager")
+    for i in range(1, dm.DeviceInfos.Count + 1):
+        info = dm.DeviceInfos.Item(i)
+        if info.DeviceID == device_id:
+            return info.Connect()
+    raise DeviceError("The scanner isn't connected. Check its cable or Wi-Fi, then try again.")
+
+
+def _prop(props, pid):
+    for i in range(1, props.Count + 1):
+        p = props.Item(i)
+        if p.PropertyID == pid:
+            return p.Value
+    return None
+
+
+def _set(props, pid, value) -> bool:
+    for i in range(1, props.Count + 1):
+        p = props.Item(i)
+        if p.PropertyID == pid:
+            try:
+                p.Value = value
+                return True
+            except Exception:  # noqa: BLE001  (unsupported values are skipped, the driver default stays)
+                return False
+    return False
+
+
+def _code(e) -> int:
+    code = e.args[0] if e.args else 0
+    exc = e.args[2] if len(e.args) > 2 and e.args[2] else None
+    if exc and len(exc) > 5 and exc[5]:
+        code = exc[5]
+    return code
+
+
+def _demo_delay() -> str:
+    import os
+    return os.environ.get("KUMARK_DEMO_SCAN_DELAY", "1.2")
+
+
+def _demo_flip() -> str:
+    import os
+    return os.environ.get("KUMARK_DEMO_FLIP", "3")
+
+
+# ------------------------------------------------------------------ printing
+def print_pdfs(paths: list[Path], duplex: bool) -> int:
+    """Send the files to the chosen printer, at actual size. Returns pages sent."""
+    s = config.get_settings()
+    if s.printer_name == DEMO_PRINTER:
+        out = config.dirs()["corrections"] / "demo_printer"
+        out.mkdir(parents=True, exist_ok=True)
+        n = 0
+        from pypdf import PdfReader
+        for p in paths:
+            (out / p.name).write_bytes(p.read_bytes())
+            n += len(PdfReader(str(p)).pages)
+        return n
+    if not windows():
+        raise DeviceError("Printing straight to the printer needs Windows and the pywin32 package.")
+    return sum(_print_windows(p, s.printer_name, duplex) for p in paths)
+
+
+def _print_windows(path: Path, printer: str, duplex: bool) -> int:
+    import pypdfium2 as pdfium
+    import win32con
+    import win32gui
+    import win32print
+    from PIL import ImageWin
+    h = win32print.OpenPrinter(printer)
+    try:
+        dm = win32print.GetPrinter(h, 2)["pDevMode"]
+    finally:
+        win32print.ClosePrinter(h)
+    dm.Duplex = win32con.DMDUP_VERTICAL if duplex else win32con.DMDUP_SIMPLEX  # long edge
+    dm.Fields |= win32con.DM_DUPLEX
+    hdc = win32gui.CreateDC("WINSPOOL", printer, dm)
+    if not hdc:
+        raise DeviceError(f"Couldn't open the printer {printer}")
+    try:
+        dpi_x = win32print.GetDeviceCaps(hdc, win32con.LOGPIXELSX)
+        dpi_y = win32print.GetDeviceCaps(hdc, win32con.LOGPIXELSY)
+        off_x = win32print.GetDeviceCaps(hdc, win32con.PHYSICALOFFSETX)
+        off_y = win32print.GetDeviceCaps(hdc, win32con.PHYSICALOFFSETY)
+        doc = pdfium.PdfDocument(str(path))
+        win32print.StartDoc(hdc, ("Kumark marking", None, None, 0))
+        n = 0
+        for page in doc:
+            w_pt, h_pt = page.get_size()
+            img = page.render(scale=300 / 72, grayscale=True).to_pil().convert("RGB")
+            win32print.StartPage(hdc)
+            # the page lands at its true size: the printer's unprintable edge is taken off
+            x0, y0 = -off_x, -off_y
+            ImageWin.Dib(img).draw(hdc, (x0, y0, x0 + round(w_pt / 72 * dpi_x), y0 + round(h_pt / 72 * dpi_y)))
+            win32print.EndPage(hdc)
+            n += 1
+        win32print.EndDoc(hdc)
+        return n
+    finally:
+        win32gui.DeleteDC(hdc)

@@ -1,140 +1,272 @@
-# Kumark
+# Kumark 2.3
 
-AI-assisted marking for Kumon math worksheets. A Windows laptop connected to a
-**Brother DCP-L2550DW** by USB scans a student's stack through the document
-feeder, reads each handwritten answer with AI, checks it against the answer
-key, and prints check marks and the score back onto the same sheets.
+AI marking for Kumon math worksheets. Staff scan one mixed stack from several
+students; Kumark marks every page, sorts the stack into each student's packages by
+their workload, and prints the corrections back onto the paper, double-sided, in the
+order it was scanned. Gemini reads every question, solves it, and awards **1, ½ or 0
+marks** with a two-line explanation and a grade for every sheet.
+
+Version 1 (scanner and printer, answer keys) is in the git history at commit
+`52d00f3` on `main`.
 
 Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
 ## How it works
 
-1. **Scan.** The tutor picks a student and the sheets they handed in. Kumark scans
-   the fronts, then the backs (the feeder only scans one side at a time).
-2. **Identify and align.** Each scan is matched to its blank template and lined up
-   with it, so Kumark knows where every answer box is on that sheet.
-3. **Read.** Each answer box is cut out and sent to Gemini, which *only transcribes*
-   what the student wrote. No names or full pages are sent.
-4. **Check.** Plain code compares the reading to the answer key. Unsure answers
-   (low confidence, smudges, blank boxes with ink in them) go to a tutor.
-5. **Print.** Kumark builds a PDF with only the marks, placed where each answer sat
-   on that physical sheet, and prints it at 100% scale onto the original stack.
+0. The first time you open Kumark, create an instructor account. Each instructor can
+   have their own. Kumark keeps you signed in on that computer for 30 days.
+1. **Students and workloads.** Add each student (name and level) and set their
+   **workload** in booklets. With one booklet, click between two sheets on the booklet bar
+   to split or join there, or pick *Whole*, *Halves*, *Thirds*, *Quarters* or *Fifths*: a
+   *Thirds* student's packages are always sheets 1-3, 4-7 and 8-10. With two to four
+   booklets, each package is that many whole booklets.
+2. **Names.** The student's name on the Name line is enough. An instructor can also write a
+   name across the top of the first sheet of a pile. Any close form works: "Maya P.",
+   "Maya Patel", "maya", "Patel, Maya", "M. Patel" or a small misspelling such as "Mya P.".
+   Kumark weighs every name on the pile (the top margin and the Name line on each sheet)
+   against the sheet numbers. If a name is missing on the first sheets, a name on a later
+   sheet still counts.
+3. **Scan stack.** Put the stack in the printer-scanner's feeder and press **Scan stack**
+   (or **N**). Kumark scans everything in the feeder by itself. With a one-sided scanner it
+   then says **Turn the stack over and put it back in the feeder**, and scans the other side
+   as soon as the paper is back (press **Scan now** if your scanner can't tell). Up to 50
+   sheets at a time.
+4. **Kumark reads and sorts by itself.** One AI call per sheet (front and back together) marks
+   the answers and reads the level, sheet number, side and any handwritten name. Kumark pairs the two passes, turns
+   upright anything upside down, splits the stack into piles, matches each pile to a student
+   and cuts it into packages by workload. A pile is filed only when the name and the sheet
+   numbers agree; anything doubtful goes to the stack's **Sort out** list, usually one click.
+   **While it reads, put the stack in the paper tray just as it came out of the scanner**
+   (take the blank paper out first).
+5. **Review stack.** When the stack is read (and its Sort out list is settled), press **Review
+   stack**. Kumark shows one workbook at a time, each student's workbooks one after another:
+   check the marks (one click, or 1 / H / 0), then press **Next workbook**, **Next student**, or
+   on the last one **Finish stack**. The **Review** page in the sidebar keeps feeding workbooks
+   from every stack, oldest stack first, and its number is how many are left.
+6. **Print marking.** Once every workbook in the stack is reviewed, one button prints the marks straight onto
+   the sheets in the tray, two-sided and at actual size. Each student's level and place
+   move forward, and only ever forward. With **One side at a time** printing, Kumark prints
+   the first side, then asks you to put the stack back turned over.
 
-## Quick start (no printer needed)
+No scanner set up? **Scan stack** opens the upload window instead, and **Stacks > Upload
+PDFs** always works: scan with the printer's own software and drop the PDFs in. Without a
+printer chosen, Print marking gives you a print file to open and print.
 
-1. Install **Python 3.12** from python.org (tick "Add python.exe to PATH").
-2. Download this repo (Code > Download ZIP, or `git clone`), then double-click **`setup.bat`**.
-3. Double-click **`run.bat`**. Your browser opens Kumark at http://127.0.0.1:8000.
-4. On the Home screen, click **Install sample sheets**. Then click **New grading batch**,
-   pick Maya P. and run the whole flow. Devices and AI are simulated out of the box.
+Everything goes through this one flow, even a single student's worksheet: scan it as a
+stack of one. The **Stacks** page lists every stack; its number is how many need you (to sort
+out or to print). Each student's page keeps all their marked workbooks for looking back.
 
-## Setting up the real printer (Windows)
+### Mix-ups Kumark handles
 
-1. **Brother driver:** install the *Full Driver & Software Package* for the
-   DCP-L2550DW from support.brother.com. Plug in the USB cable (2 m or shorter) and
-   print a Windows test page.
-2. **NAPS2** (scanning): install from https://www.naps2.com. Kumark calls
-   `C:\Program Files\NAPS2\NAPS2.Console.exe`.
-3. **SumatraPDF** (printing at exact size): install from https://www.sumatrapdfreader.org.
-   Kumark calls `C:\Program Files\SumatraPDF\SumatraPDF.exe`.
-4. In Kumark, open **Devices & settings**:
-   - Device mode: **Real printer by USB**.
-   - Click **Find printers** and copy the exact Brother printer name.
-   - Click **List scanners**; put part of the Brother name in "Scanner name".
-     Try the WIA driver first, and TWAIN if WIA doesn't feed pages.
-   - **Save settings.**
-5. **Calibrate** (Devices > Print alignment): print the calibration sheet, then scan
-   side a and side b. Repeat whenever marks look off.
-6. **Paper-handling test** (once): mark a sheet's corner with a pen, run a 2-sheet batch,
-   and check which way up the stack must go in the tray and whether page order needs
-   reversing. Set "Duplex flip edge" and "Page order for the tray" to match.
+Names on a later sheet, shuffled piles, missing sheets, sheets turned over or upside
+down, blank pages and notes, two students with the same short name, siblings on the
+same sheets, repeats, a level finishing mid-pile (C 200 then D 1), one misread sheet
+number, the same sheet scanned twice, sheets already marked before, and scanner passes
+that don't match. Each one either fixes itself from the sheet numbers or lands on the
+Sort out list.
 
-## Gemini API key (free tier)
+**Sheet numbers.** Kumark keeps track of where each student is up to from the sheets it
+scans (the screens show only the level; a new student's place is learnt from their first
+stack). The exact next sheet fits
+best, but students also jump ahead (sheets done or marked outside Kumark) or go back to
+repeat, so anything up to 30 sheets (three booklets) either way still fits, less the further
+it is. A pile with no name is filed only when one student is within that range; with two,
+you choose, best fit first. A named pile is checked the same way: if a student with a
+similar name fits the numbers clearly better, or the margin and the Name line disagree,
+it goes to Sort out. The test suite sorts 2,000 random mixed stacks (skipped booklets,
+long repeats, late and misread names, shuffles) and requires that no page is ever filed
+under the wrong student.
 
-Gemini's free tier is enough for testing and a small pilot.
+### Scanner, printer and setup
 
-**Important: Google requires API users to be 18 or older.** The key must be created
-with an adult's Google account, for example a parent, the teacher adviser, or the
-centre manager. School Google accounts often block AI Studio.
+**Settings > Scanner and printer** sets the scanner (one side per pass, or both sides
+in one pass) and printing (double-sided, or one side at a time). **Printer setup** is a
+one-time test with three sheets of blank paper: print the test sheets, scan them the way
+you scan worksheets, print the test marks, and say what landed where. Kumark learns
+whether this printer needs the sheets reversed, the faces swapped or a face turned, and
+any small offset. Turn off **Skip Blank Page** in the printer driver and the scanner's
+skip-blank-pages option: a dropped blank page would shift every later sheet.
 
-1. The adult signs in at **https://aistudio.google.com**.
-2. Click **Get API key**, then **Create API key** (this also creates a Google Cloud project).
-3. Copy the key. In Kumark, open **Devices & settings > AI grading**, paste the key,
-   set AI provider to **Gemini**, and click **Save settings**.
-4. Click **Test Gemini connection**. You should see it read "42".
+### Sheet grades
+
+Each sheet is two pages (front **a** and back **b**). The front prints a grade box such
+as `100% | ~90% | ~80% | ~70% | 69%~` with the allowed number of mistakes under each
+grade (or `A ~90% | B ~70% | ...` on older sheets). Kumark reads that box, counts the
+sheet's mistakes across both pages (any question that isn't fully correct), and gives
+the sheet the matching grade, shown as **10, 9, 8, 7 or 6** (or the letter on older
+A/B/C/D sheets), or as the printed **80%** where there's room. That grade is shown for the sheet
+and circled in the grade box on the corrections PDF. If the box can't be read, Kumark
+falls back to 100 / 90 / 80 / 70 / 69%~ by percentage and says so.
+
+### The corrections file
+
+It contains **only the marks**: no text, no questions, no score, at each page's own
+size. For a stack it has two pages per physical sheet in stack order (blank pages
+included, so the paper stays in step); a sheet that sat upside down in the stack gets
+its marks upside down too.
+
+- A page where every answer is right gets **one large tick** across the page.
+- Otherwise each question gets a mark **right over its question number**: a **cross**
+  for 0 and a **triangle** for half marks.
+- Correct questions get a **tick** over the number only if **Settings > Mark correct
+  questions** is on. It is off by default.
+- The sheet's grade is **circled** in the grade box on its front page.
+- The worksheet screen shows exactly what will print.
+
+Also included: student profiles, insights (AI grading accuracy, time saved, where marks
+are lost) and CSV export.
+
+## Set up on Windows
+
+1. Install **Python 3.12** from python.org. On the first installer screen, tick
+   **"Add python.exe to PATH"**.
+2. Download this repo: **Code > Download ZIP** (pick the `v2` branch first), or use
+   `git clone`. Unzip it to a simple folder such as `C:\Kumark`.
+3. Double-click **`setup.bat`**. If Windows warns you, click **More info > Run anyway**.
+4. Double-click **`run.bat`**. Kumark opens at http://127.0.0.1:8000. Keep the black
+   window open while you use it.
+
+## Connect the printer-scanner
+
+1. Plug the printer-scanner into the main laptop with its USB cable, or connect it to the
+   same Wi-Fi, and install its driver from the maker's website (Brother: "Full Driver &
+   Software Package"). If **Windows Fax and Scan** can scan from its feeder, Kumark can too.
+2. Run **`setup.bat`** again once, so Kumark gets its scanner and printer support.
+3. In **Settings > Scanner and printer**, pick the **Scanner** (and whether it scans one side
+   or both sides per pass) and the **Printer** (two-sided or one side at a time).
+4. Run **Printer setup** once so the marks line up.
+
+Most printer-scanners work this way, because Kumark uses Windows' own scanning (WIA) and
+printing. In **Demo mode** there is also a **Demo scanner** and **Demo printer**, which scan a
+generated test stack from your students and save what would be printed.
+
+## Use it from other computers at the centre
+
+Kumark runs on one main laptop, which keeps all the data. Other computers on the same
+Wi-Fi can use it too:
+
+1. On the main laptop, turn on **Settings > Other computers on this Wi-Fi**. The address
+   to use appears next to the switch, such as `192.168.1.23:8000`. Click it to copy it.
+2. On another computer, type that address into the browser and sign in.
 
 Notes:
-- The default model is `gemini-2.5-flash` (free tier). You can change the model name
-  on the same screen.
-- **Free-tier data may be used by Google to improve its products.** Kumark only sends
-  answer-box crops (no names), but tell the centre manager and get their OK. Adding a
-  billing account to the Google Cloud project makes it a paid service, where Google
-  says prompts are not used for that. The cost per sheet is small, but set a budget alert.
-- Free-tier rate limits are per project. If you hit one, Kumark waits and retries.
-  You can see your limits at https://aistudio.google.com/rate-limit.
-- The key is stored only in the `.env` file on the laptop and is never committed to git.
+- The first time Kumark starts, Windows may ask whether Python can use the network.
+  Tick **Private networks** and click **Allow**. The centre's Wi-Fi should be set to
+  **Private** in Windows (Settings > Network > Wi-Fi > your network).
+- The main laptop must be on, with Kumark running, for others to use it. While Kumark
+  runs, the laptop and its screen stay on; normal power settings come back when you close
+  it. Closing the lid still follows the laptop's lid setting, so keep it open or set
+  **When I close the lid** to **Do nothing** in Windows power settings.
+- Only computers on the same private network can connect, never the internet. New
+  accounts can only be made on the main laptop; other computers can only sign in. After
+  8 wrong passwords, a computer has to wait 10 minutes.
+- Traffic on the Wi-Fi isn't encrypted, so use this only on the centre's own private
+  network, not public Wi-Fi.
+- If the router gives the laptop a new address, Settings always shows the current one.
 
-## Adding real worksheets
+## Connect Gemini (free tier)
 
-Each sheet side (for example `C-131-a`) needs a **template** and an **answer key**:
+Google requires Gemini API users to be **18 or older**, so an adult (a parent, teacher
+adviser or the centre manager) should create the key with their Google account.
 
-1. **Worksheets > Scan blank sheets**: load unfilled sheets in order (same side up),
-   then enter the level, the first sheet number and the side. You can also upload a
-   300 dpi image of one sheet.
-2. Open a template and **drag a box over each answer space**, in question order.
-   **Place score** sets where the score is printed. Sheets in a level usually share
-   a layout: use **Copy boxes from…** to reuse boxes.
-3. Type the answer key, or use **Import answer keys** with a CSV:
-   ```csv
-   sheet_id,q1,q2,q3,q4,q5,q6,q7,q8,q9,q10
-   C-131-a,9,4,7,6,8,3,5,9,2,7
-   ```
-4. Ask a second person to check each key and put their name in "Checked by".
+1. Sign in at **https://aistudio.google.com** and click **Get API key > Create API key**.
+2. In Kumark, go to **Settings > AI**, paste the key and click **Save**. Kumark checks
+   the connection straight away. Pick a **Model** from the ones your key can use, and press
+   **Test** any time to check the connection.
 
-Get Richa's permission before digitising Kumon answer keys. Keep this repo
-**private** once it holds real keys or pilot data (the `data/` folder is git-ignored).
+Notes:
+- The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
+  your key can use and switches automatically if a model is retired or not on your tier.
+- **Speed:** The free tier limits how many requests a key sends per minute and per day (see
+  **Rate limit** in Google AI Studio), so Kumark sends as few as it can: two pages per request
+  and one request for all of a stack's booklet summaries. A 20-sheet stack takes about 21
+  requests instead of 50, sent up to 8 at a time. If Gemini's answer for two pages doesn't line
+  up, those pages are read again one at a time, so nothing is lost. If Google says to slow
+  down, Kumark waits the time Google asks for and sends fewer at once, so nothing fails.
+  Linking billing to the key's Google Cloud project raises the limits; on Flash-Lite a page
+  costs roughly a fifth of a cent (about 8 cents for a 20-sheet stack).
+- **One key per centre.** Extra keys in the same project share its limits, and pooling keys
+  from other people's projects to get around the limits breaks Google's API terms and can get
+  a key blocked.
+- On the free tier, Google may use what you send to improve its products. Kumark sends
+  only page images, but they include the student's handwriting and possibly their name.
+  Get the centre manager's OK. Linking a billing account makes it a paid service, which
+  Google says is not used that way.
+- If you hit a free-tier rate limit, Kumark waits and retries. If grading still stops,
+  press **Retry** on the worksheet.
+- The key is stored only in the `.env` file on this computer and is never committed.
 
-## Measuring the project objectives
+## Try it without a key
 
-- **Accuracy:** the Insights screen shows tutor agreement on reviewed answers. For the
-  95% claim, also audit a sample of auto-graded sheets by hand. The build plan describes
-  the gold test set method.
-- **Time saved:** enter the manual minutes per sheet side from the time study on the
-  Insights screen. Kumark measures its own time per batch.
-- **Adoption:** run one station per centre.
+Turn on **Settings > Demo mode**, add a few students, then open **Settings > Test stack**.
+Pick how many students and sheets, and how scrambled the stack should be (*Neat*, *Some*,
+*Messy* or *Chaos*). **Fine-tune** sets the chance of each mix-up: shuffled piles, sheets
+turned over or upside down, blank pages, missing sheets, a sheet done twice, no name, the name on the
+second sheet, names written other ways or misspelt, and the student's own name on later
+sheets. **Make stack** runs it through the same steps as paper: scanning, turning over,
+reading and sorting. **Download PDFs** gives you the
+scanner files and an answer key, to scan through a real setup or upload later.
+
+Every page is generated fresh: laid out like a Kumon worksheet (level and sheet number in
+a box, name, date, start and finish times and the grade box on the front) with pencil
+answers and questions that fit the level and sheet, from number sequences at 7A-4A through
+addition, subtraction, multiplication, division, fractions, decimals, integers, equations,
+factorising and differentiation. Each pile starts after the student's last scanned sheet,
+so a test stack never repeats earlier sheets. The questions are generated, not Kumon
+material, and no Kumon logo is printed. In demo mode the printer setup can use simulated
+scans. Demo mode can't grade real worksheets.
+
+## Tips for good results
+
+- Scan flat and upright, at 150 to 200 dpi. Take staples out and keep each student's
+  pile together. The student's name on the Name line is enough; a name an instructor writes
+  in dark pen across the top margin works too and is read most surely.
+- Give students who share a short name (two "Maya P.") a longer name to write, such as
+  "Maya Pa.". The student form warns you when names clash.
+- Use **Centre marking rules** in Settings for house rules, such as
+  "Fractions must be simplified" or "Accept 4r2 for 4 R2".
+- Keep checking before you print: **AI grading accuracy** (how often your final mark matches the AI's)
+  is your evidence for the 95% objective.
+- The Brother DCP-L2550DW prints in black, so the red marks print black. That's fine:
+  the marks are thick enough to read either way.
 
 ## Running the tests
 
-Double-click `test.bat` (or run `.venv\Scripts\python -m pytest -q tests`). The tests run
-whole batches in simulated mode. They check that every page is identified even when
-the backs come out in reverse order, and that verdicts match the key. Two tests also
-check mark placement and calibration; they need `pdftoppm` (poppler) and are skipped
-on Windows if it isn't installed.
+Double-click `test.bat`, or run `.venv\Scripts\python -m pytest -q tests`. The tests read
+and sort sample stacks end to end in both scanner modes (with names, shuffles, turned and
+upside-down sheets, blank pages and mismatched passes), check every mix-up in the plan,
+sort 2,000 random stacks (names written many ways, skipped booklets, repeats) without a single misfiled page,
+make test stacks at every scramble level, check that each print page
+carries its own face's marks at the right spot, run the printer setup, grade
+sample PDFs end to end, call every API endpoint with good and bad input (signed in and
+signed out), check the marking rules and that the corrections PDF matches the original
+page sizes with nothing but marks on it, student progress, accounts and sessions, the
+time maths, upgrading an older database, and the Gemini requests with a fake network.
 
 ## Project layout
 
 ```
-station/            Python station (runs on the laptop)
-  server.py         web server + JSON API on 127.0.0.1:8000 (Python standard library)
-  devices.py        NAPS2 scanning, SumatraPDF printing, simulated devices
-  pipeline.py       identify, align, extract handwriting, crop answer boxes
-  grading.py        Gemini reading, answer normalising and comparison, review routing
-  overlay.py        builds the marks PDF and on-screen previews
-  calibration.py    calibration sheet, dot detection, print/scan mapping
-  batches.py        the batch state machine and KPIs
-  templates.py      blank templates, answer regions, answer keys
-  students.py       student records
-  samples.py        synthetic sample sheets (not Kumon material) for demos and tests
-  config.py         settings (data/settings.json) and .env loading
-  db.py             SQLite storage (data/kumark.db)
-web/                the web app (plain HTML/CSS/JS, no build step)
-tests/              pytest suite
-data/               created at runtime: scans, crops, prints, templates (git-ignored)
+station/
+  server.py        web server + JSON API on port 8000 (Python standard library)
+  awake.py         keeps the laptop and screen on while Kumark runs
+  devices.py       the scanner (Windows WIA) and printer (Windows printing), plus demo ones
+  scanflow.py      Scan stack: both passes, then reading starts by itself
+  auth.py          instructor accounts, hashed passwords, 30-day sign-in
+  ai.py            Gemini grading and summaries, plus the demo grader
+  submissions.py   worksheets and packages: grading -> review -> print marking, and the job queue
+  stacks.py        stacks: upload, reading, pass pairing, packages, Sort out, printing
+  sorting.py       sorting rules: runs, name matching, sheet numbers (no database, fully tested)
+  workloads.py     workloads and where each package starts and ends
+  levels.py        Kumon levels and sheet positions
+  setup.py         printer and scanner setup test (test sheets with readable codes)
+  corrections.py   the print-on-top marks, print planning, double-sided files
+  grades.py        sheet grades from the printed grade box
+  pdfio.py         PDF pages -> images (pypdfium2)
+  students.py      students and progress
+  insights.py      overview and insights numbers
+  samples.py       sample worksheets and stacks for demos and tests
+  config.py, db.py settings (data/settings.json), .env, SQLite (data/kumark.db)
+web/               the app (HTML/CSS/JS, no build step)
+tests/             pytest suite
+data/              created at runtime, git-ignored
 ```
-
-## Not built yet
-
-- Tutor PIN login (the station only listens on this laptop, 127.0.0.1)
-- Cloud sync between centres (each centre's station stores its own data for now)
-- Reading worksheets (free-text answers)
-- Installer `.exe` (use setup.bat / run.bat for now)
