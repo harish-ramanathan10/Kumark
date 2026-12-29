@@ -19,15 +19,16 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 
 import requests
 
-from . import config, grades
+from . import config, grades, levels
 
 DEMO_DELAY = float(__import__("os").environ.get("KUMARK_DEMO_DELAY", "0.5"))
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
-GRADE_PROMPT = """You are an experienced Kumon math instructor grading one scanned page of a student's completed worksheet.
+GRADE_PROMPT = """You are an experienced Kumon instructor grading one scanned page of a student's completed worksheet, Math or Reading.
 
 First read the page header:
-- level: the printed Kumon level, for example "C" or "2A". "" if not printed.
+- subject: "math" for a Kumon Math worksheet (numbers, calculations, algebra) or "reading" for a Kumon Reading worksheet (letters, words, sentences, passages, vocabulary, grammar).
+- level: the printed Kumon level. Math levels look like "6A", "2A", "A", "C" or "J". Reading levels look like "7A", "2A", "AI", "AII", "BI", "CII", "HII", "II", "III" or "J", with Roman numerals I and II after the letter; write them that way ("AI", not "A1"). "" if not printed.
 - sheet_number: the printed sheet number, for example 131. 0 if not printed.
 - side: "a" or "b" if printed next to the sheet number, else "".
 - time_start and time_end: the start and finish times the student wrote in the time boxes, as "H:MM". "" if not written.
@@ -49,18 +50,19 @@ Then grade every question on the page, in reading order, using the printed quest
 For each question:
 - question: the printed question, transcribed exactly.
 - student_answer: exactly what the student wrote as their final answer, including mistakes. "" if blank. Do not correct it.
-- working: solve the question yourself, carefully: one short line with the key step and the answer.
-- correct_answer: the correct final answer, in the form the worksheet expects.
+- working: for Math, solve the question yourself, carefully: one short line with the key step and the answer. For Reading, one short line saying where the answer comes from (the line of the passage, the example, or the rule practised).
+- correct_answer: the correct final answer, in the form the worksheet expects. For Reading, the answer the worksheet asks for, taken from the passage, the example or the instructions; for an open question, a short model answer.
 - mark: 1, 0.5 or 0.
     1   = the final answer is fully correct.
-    0.5 = partly correct: the right method with one small slip, an incomplete answer (for example a missing remainder or unit), a correct value in the wrong form, or a multi-part answer with only some parts right.
+    0.5 = partly correct. Math: the right method with one small slip, an incomplete answer (for example a missing remainder or unit), a correct value in the wrong form, or a multi-part answer with only some parts right. Reading: the right word or idea with one spelling mistake, a missing capital letter or end mark that the question practises, or only part of what was asked.
     0   = wrong, blank, or unreadable.
+  Reading answers: accept any wording that means the same and is supported by the passage, unless the question asks for exact words from the passage or a word copied from the example; then it must match.
 - feedback: if the mark is below 1, exactly two short sentences (at most 30 words in total) for the instructor, in the third person about the student (never "you"): the first says what the student got wrong, the second says what they should practise to fix it. "" if the mark is 1.
 - skill: a 2 to 5 word skill tag, for example "Division with remainders".
 - confidence: 0 to 1, how sure you are of this mark (consider handwriting clarity and your certainty in the solution).
 - box_2d: the box around the student's answer (or the empty answer space) as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page.
 - number_box_2d: a tight box around the printed question number itself (for example "(3)" or "3."), as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page. The instructor's mark is printed exactly on top of it, so be precise.
-Check every calculation twice before you award a mark. Never give marks for something the student did not write.
+Check every calculation (Math) or every answer against the passage (Reading) twice before you award a mark. Never give marks for something the student did not write.
 """
 
 SCHEMA_QUESTION = {
@@ -97,6 +99,7 @@ SCHEMA_GRADE = {
 SCHEMA_PAGE = {
     "type": "OBJECT",
     "properties": {
+        "subject": {"type": "STRING", "enum": ["math", "reading"]},
         "level": {"type": "STRING"},
         "sheet_number": {"type": "INTEGER"},
         "side": {"type": "STRING"},
@@ -112,9 +115,9 @@ SCHEMA_PAGE = {
         "topic": {"type": "STRING"},
         "questions": {"type": "ARRAY", "items": SCHEMA_QUESTION},
     },
-    "required": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "sheet_confidence", "written_name",
+    "required": ["subject", "level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "sheet_confidence", "written_name",
                  "own_name", "blank", "upside_down", "grade_table", "topic", "questions"],
-    "propertyOrdering": ["level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "sheet_confidence", "written_name",
+    "propertyOrdering": ["subject", "level", "sheet_number", "side", "time_start", "time_end", "total_minutes", "sheet_confidence", "written_name",
                          "own_name", "blank", "upside_down", "grade_table", "topic", "questions"],
 }
 
@@ -213,13 +216,16 @@ def _clean_question(q: dict, i: int) -> dict:
     }
 
 
-_LEVEL = re.compile(r"^(?:[2-7]?A|[B-O]|X[A-Z]{1,2})$", re.I)
 _TIME = re.compile(r"^\s*(\d{1,2})\s*[:.h]\s*(\d{2})\s*$")
 
 
-def clean_level(v) -> str:
-    v = str(v or "").strip().upper().replace("LEVEL", "").strip()
-    return v if _LEVEL.match(v) else ""
+def clean_level(v, subject: str | None = None) -> str:
+    return levels.normalize(v, subject)
+
+
+def clean_subject(v, level: str = "") -> str:
+    """A page's subject: a level only one subject has decides, else what was read, else Math."""
+    return levels.guess_subject(level) or (str(v).strip().lower() if str(v or "").strip().lower() in levels.SUBJECTS else "math")
 
 
 def clean_time(v) -> str:
@@ -266,6 +272,7 @@ def clean_page(data: dict) -> dict:
         total = 0.0
     minutes = total if 0 < total <= 180 else minutes_between(start, end)
     level = clean_level(data.get("level"))
+    subject = clean_subject(data.get("subject"), level)
     label = " ".join(x for x in (level, str(sheet) if sheet > 0 else "", side if side in ("a", "b") else "") if x)
     try:
         sconf = max(0.0, min(1.0, float(data.get("sheet_confidence", 1) if data.get("sheet_confidence") is not None else 1)))
@@ -274,7 +281,7 @@ def clean_page(data: dict) -> dict:
     return {
         "sheet_confidence": sconf, "written_name": clean_name(data.get("written_name")), "own_name": clean_name(data.get("own_name")),
         "blank": _bool(data.get("blank")), "upside_down": _bool(data.get("upside_down")),
-        "level": level, "sheet_number": sheet if 0 < sheet < 10000 else None, "side": side if side in ("a", "b") else "",
+        "subject": subject, "level": level, "sheet_number": sheet if 0 < sheet < 10000 else None, "side": side if side in ("a", "b") else "",
         "time_start": start, "time_end": end, "minutes": minutes, "sheet_label": label,
         "topic": str(data.get("topic") or "").strip()[:80],
         "grade_table": grades.clean_table(data.get("grade_table")),
@@ -637,6 +644,44 @@ def summarize(student_name: str, pages: list[dict]) -> dict:
     return {k: data.get(k) for k in _SUMMARY_KEYS}
 
 
+STUDENT_PROMPT = """You are an experienced Kumon instructor. Below, as JSON, are the facts about one student's recent work in one subject
+(Math or Reading): their accuracy and its trend, speed, the skills losing marks, repeated mistakes, blank answers, and the summaries
+of their latest booklets. A first draft written from the numbers is included.
+Write an overall summary of this student for the instructor who will read it. The student will not read it.
+Write in the third person, by first name or "they". Never address the student as "you".
+- headline: one short sentence (at most 8 words) on how the student is doing overall.
+- overview: 2 or 3 sentences: where they are, how their accuracy and speed are moving, and the main thing holding them back.
+- insights: up to 4 short findings, each with tone "good" or "watch", a title (at most 8 words, with the key number) and a detail (one short sentence).
+- actions: up to 3 concrete next steps for the instructor, each one sentence starting with a verb, such as what to review, repeat or assign.
+Use only the facts given: do not invent numbers, skills or sheets. Plain, professional language."""
+
+SCHEMA_STUDENT = {
+    "type": "OBJECT",
+    "properties": {
+        "headline": {"type": "STRING"},
+        "overview": {"type": "STRING"},
+        "insights": {"type": "ARRAY", "items": {"type": "OBJECT", "properties": {
+            "tone": {"type": "STRING", "enum": ["good", "watch"]}, "title": {"type": "STRING"}, "detail": {"type": "STRING"}},
+            "required": ["tone", "title", "detail"]}},
+        "actions": {"type": "ARRAY", "items": {"type": "STRING"}},
+    },
+    "required": ["headline", "overview", "insights", "actions"],
+}
+
+
+def summarize_student(facts: dict, draft: dict) -> dict:
+    """An overall summary of one student for the instructor, from the facts about their work."""
+    data = {k: v for k, v in facts.items() if k not in ("key", "name")}
+    parts = [{"text": STUDENT_PROMPT + "\n\nFacts:\n" + json.dumps(data) + "\n\nDraft:\n" + json.dumps(draft)}]
+    out = _call_auto(parts, SCHEMA_STUDENT, timeout=120)
+    ins = [{"tone": i.get("tone") if i.get("tone") in ("good", "watch") else "watch", "title": str(i.get("title") or "")[:90],
+            "detail": str(i.get("detail") or "")[:200]} for i in (out.get("insights") or []) if isinstance(i, dict) and i.get("title")]
+    acts = [str(a)[:200] for a in (out.get("actions") or []) if str(a or "").strip()]
+    if not out.get("headline") or not out.get("overview"):
+        raise AIError("Gemini's student summary was incomplete")
+    return {"headline": str(out["headline"])[:90], "overview": str(out["overview"])[:600], "insights": ins[:4], "actions": acts[:3]}
+
+
 def test_connection() -> dict:
     before = config.get_settings().gemini_model
     parts = [{"text": 'Reply with JSON {"ok": true, "answer": <the value of 17 * 3>}.'}]
@@ -648,6 +693,12 @@ def test_connection() -> dict:
 
 
 # ------------------------------------------------------------------ demo
+def _close_spelling(a: str, b: str) -> bool:
+    from difflib import SequenceMatcher
+    a, b = a.strip().lower(), b.strip().lower()
+    return bool(a and b and a != b and len(b) >= 3 and SequenceMatcher(None, a, b).ratio() >= 0.8)
+
+
 def _demo_page(page_index: int, sample_truth: str) -> dict:
     if not sample_truth:
         raise AIError("Demo mode only grades Kumark's sample worksheets. Add a Gemini key in Settings to grade real ones.")
@@ -668,8 +719,10 @@ def _demo_page(page_index: int, sample_truth: str) -> dict:
             mark, fb = 1.0, ""
         elif sa == "":
             mark, fb = 0.0, "The student left this question blank. They should attempt every question, even when unsure."
-        elif "R" in ca and sa == ca.split(" R")[0]:
+        elif "R" in ca and sa == ca.split(" R")[0] and p.get("subject") != "reading":
             mark, fb = 0.5, "The quotient is right but the remainder is missing. They should always finish with R and what is left over."
+        elif p.get("subject") == "reading" and _close_spelling(sa, ca):
+            mark, fb = 0.5, f"The student had the right answer but spelt it “{sa}”. They should check spelling against the passage."
         else:
             mark, fb = 0.0, f"The student's answer is wrong; the correct answer is {ca}. {q.get('working') or 'They should check each step again.'}".strip()
         conf = round(rng.uniform(0.86, 0.99) if rng.random() > 0.08 else rng.uniform(0.55, 0.78), 2)

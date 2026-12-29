@@ -1,6 +1,6 @@
-# Kumark 2.3
+# Kumark 3.3
 
-AI marking for Kumon math worksheets. Staff scan one mixed stack from several
+AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
 their workload, and prints the corrections back onto the paper, double-sided, in the
 order it was scanned. Gemini reads every question, solves it, and awards **1, ½ or 0
@@ -15,7 +15,7 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 
 0. The first time you open Kumark, create an instructor account. Each instructor can
    have their own. Kumark keeps you signed in on that computer for 30 days.
-1. **Students and workloads.** Add each student (name and level) and set their
+1. **Students and workloads.** Add each student (name, subject and level) and set their
    **workload** in booklets. With one booklet, click between two sheets on the booklet bar
    to split or join there, or pick *Whole*, *Halves*, *Thirds*, *Quarters* or *Fifths*: a
    *Thirds* student's packages are always sheets 1-3, 4-7 and 8-10. With two to four
@@ -53,7 +53,30 @@ PDFs** always works: scan with the printer's own software and drop the PDFs in. 
 printer chosen, Print marking gives you a print file to open and print.
 
 Everything goes through this one flow, even a single student's worksheet: scan it as a
-stack of one. The **Stacks** page lists every stack; its number is how many need you (to sort
+stack of one.
+
+### Math and Reading
+
+A child in both subjects has a profile for each: add them twice and pick **Math** or
+**Reading** from the Subject list. Reading profiles have light red icons everywhere. Reading
+uses its own levels: 7A to 2A, then AI, AII, BI, BII, CI, CII, DI, DII, EI, EII, FI, FII, GI,
+GII, HI, HII, II, III, J, K and L (200 sheets each, in booklets of 10). Typed or read as
+"A1" or "B 2", they are saved as AI and BII.
+
+A stack can mix both subjects. Gemini tells from each page whether it is Math or Reading
+(Reading-only levels such as AI settle it), and each pile is matched only to profiles of
+its subject, so the same child's Math and Reading never get mixed up. Reading answers are
+marked against the passage: other wording that means the same is right, one spelling
+slip or a missing capital or end mark that the question practises is half right.
+
+### Student summary
+
+Each student's page opens with a summary for the instructor: how they are doing across
+their workbooks, insights (accuracy and its trend, speed, the skills losing marks,
+mistakes that repeat, questions left blank) and next steps, such as what to review,
+repeat or assign. It is built from the marks, so it is always there; with a Gemini key,
+Gemini writes it from the same facts and the latest booklet summaries, once each time new
+workbooks come in. It is written about the student, never to them. The **Stacks** page lists every stack; its number is how many need you (to sort
 out or to print). Each student's page keeps all their marked workbooks for looking back.
 
 ### Mix-ups Kumark handles
@@ -257,12 +280,13 @@ station/
   stacks.py        stacks: upload, reading, pass pairing, packages, Sort out, printing
   sorting.py       sorting rules: runs, name matching, sheet numbers (no database, fully tested)
   workloads.py     workloads and where each package starts and ends
-  levels.py        Kumon levels and sheet positions
+  levels.py        Kumon Math and Reading levels and sheet positions
+  overview.py      each student's overall summary: insights and next steps
   setup.py         printer and scanner setup test (test sheets with readable codes)
   corrections.py   the print-on-top marks, print planning, double-sided files
   grades.py        sheet grades from the printed grade box
   pdfio.py         PDF pages -> images (pypdfium2)
-  students.py      students and progress
+  students.py      students (a profile per subject) and progress
   insights.py      overview and insights numbers
   samples.py       sample worksheets and stacks for demos and tests
   config.py, db.py settings (data/settings.json), .env, SQLite (data/kumark.db)

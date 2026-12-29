@@ -4,16 +4,23 @@ from __future__ import annotations
 import json
 import time
 
-from . import ai, db, sorting, workloads
+from . import ai, db, levels, sorting, workloads
 
 
-def _level(v) -> str:
+def _subject(v) -> str:
+    v = str(v or "math").strip().lower()
+    if v not in levels.SUBJECTS:
+        raise ValueError("Subject must be Math or Reading")
+    return v
+
+
+def _level(v, subject: str = "math") -> str:
     raw = str(v or "").strip()
     if not raw:
         return ""
-    lv = ai.clean_level(raw)
+    lv = levels.normalize(raw, subject)
     if not lv:
-        raise ValueError(f"'{raw}' isn't a Kumon level")
+        raise ValueError(f"'{raw}' isn't a Kumon {'Reading' if subject == 'reading' else 'Math'} level")
     return lv
 
 
@@ -34,16 +41,17 @@ def _decorate(r: dict) -> dict:
     r["workload"] = w
     r["workload_label"] = workloads.describe(w)
     r["write_name"] = sorting.short_name(r)
-    r["next_packages"] = workloads.preview(w, r.get("level") or "", r.get("next_sheet") or 0, r.get("workload_pos") or 0)
+    r["subject"] = levels.subject_name(r.get("subject"))
+    r["next_packages"] = workloads.preview(w, levels.key(r.get("level") or "", r["subject"]), r.get("next_sheet") or 0, r.get("workload_pos") or 0)
     return r
 
 
-def name_clashes(name: str, short: str, exclude_id: int | None = None) -> list[str]:
-    """Other students whose written name would read the same."""
+def name_clashes(name: str, short: str, exclude_id: int | None = None, subject: str = "math") -> list[str]:
+    """Other students in the same subject whose written name would read the same."""
     me = sorting.short_name({"name": name, "short_name": short})
     out = []
-    for o in db.q("SELECT id, name, short_name FROM student WHERE active=1"):
-        if o["id"] == exclude_id:
+    for o in db.q("SELECT id, name, short_name, subject FROM student WHERE active=1"):
+        if o["id"] == exclude_id or levels.subject_name(o["subject"]) != levels.subject_name(subject):
             continue
         if sorting.name_score(me, o) >= 0.85 and sorting.name_score(sorting.short_name(o), {"name": name, "short_name": short}) >= 0.85:
             out.append(o["name"])
@@ -69,7 +77,7 @@ def get(student_id: int) -> dict | None:
     if not s:
         return None
     _decorate(s)
-    s["clashes"] = name_clashes(s["name"], s.get("short_name") or "", s["id"])
+    s["clashes"] = name_clashes(s["name"], s.get("short_name") or "", s["id"], s["subject"])
     subs = db.q("""SELECT id, student_id, level, first_sheet, sheet_count, page_count, status, score, max_score, minutes, created_at, grades,
                           filename, kind, stack_id, tags, (SELECT COUNT(*) FROM question q WHERE q.submission_id=submission.id AND q.needs_review=1
                           AND q.reviewed_at IS NULL) pending_review
@@ -82,6 +90,8 @@ def get(student_id: int) -> dict | None:
             except (ValueError, TypeError):
                 x[k] = []
     s["submissions"] = subs
+    from . import overview
+    s["summary"], s["summary_pending"] = overview.summary(student_id)
     done = [x for x in subs if x["status"] in ("graded", "needs_review", "approved")]
     s["trend"] = [{"id": x["id"], "pct": x["pct"], "at": x["created_at"], "label": f"{x['level'] or ''} {x['first_sheet'] or ''}".strip(),
                    "per_sheet": round(x["minutes"] / (x["sheet_count"] or 1), 1) if x["minutes"] else None} for x in reversed(done[:20])]
@@ -118,9 +128,10 @@ def create(data: dict) -> dict:
     name = str(data.get("name", "")).strip()
     if not name:
         raise ValueError("Name is required")
+    subject = _subject(data.get("subject"))
     sid = db.insert("student", {
-        "name": name[:80], "grade": "", "subject": "Math",
-        "level": _level(data.get("level")), "next_sheet": _int(data.get("next_sheet"), 1),
+        "name": name[:80], "grade": "", "subject": subject,
+        "level": _level(data.get("level"), subject), "next_sheet": _int(data.get("next_sheet"), 1),
         "sheet_known": 1 if str(data.get("next_sheet") or "").strip() else 0,  # learnt from their first stack otherwise
         "notes": str(data.get("notes", ""))[:2000], "active": 1, "created_at": time.time(),
         "short_name": _short(data.get("short_name")), "workload": json.dumps(workloads.parse(data["workload"]) if "workload" in data else [10]), "workload_pos": 0,
@@ -130,11 +141,20 @@ def create(data: dict) -> dict:
 
 def update(student_id: int, data: dict) -> dict | None:
     allowed = {}
+    row = db.one("SELECT subject, level FROM student WHERE id=?", (student_id,))
+    if not row:
+        raise ValueError("Student not found")
+    subject = _subject(data["subject"]) if "subject" in data else levels.subject_name(row["subject"])
+    if subject != levels.subject_name(row["subject"]):
+        allowed["subject"] = subject
+        allowed["sheet_known"] = 0  # another subject: their place in it is learnt from the next stack
+        if "level" not in data and row["level"] and not levels.normalize(row["level"], subject):
+            allowed["level"] = ""
     for k in ("name", "level", "next_sheet", "notes", "active", "short_name", "workload"):
         if k in data:
             v = data[k]
             if k == "level":
-                v = _level(v)
+                v = _level(v, subject)
             elif k == "short_name":
                 v = _short(v)
             elif k == "workload":
@@ -148,7 +168,7 @@ def update(student_id: int, data: dict) -> dict | None:
             allowed[k] = v
     if "next_sheet" in allowed:
         allowed["sheet_known"] = 1
-    elif "level" in allowed:
+    elif "level" in allowed and "subject" not in allowed:
         cur = db.one("SELECT level FROM student WHERE id=?", (student_id,))
         if cur and cur["level"] != allowed["level"]:
             allowed["sheet_known"] = 0  # a new level: where in it is learnt from the next stack

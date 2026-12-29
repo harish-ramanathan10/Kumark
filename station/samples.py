@@ -173,6 +173,187 @@ def _wrong(ans: str, r: random.Random) -> str:
     return ans[:m.start()] + str(max(0, v)) + ans[m.end():]
 
 
+# ---------------------------------------------------------------- Reading questions by level
+# Kumark's own short texts and exercises in the spirit of each Reading level band.
+# Nothing here is copied from Kumon material.
+_R_EARLY = ("7A", "6A", "5A", "4A")
+_R_WORDS = ["cat", "dog", "sun", "hat", "pig", "bus", "cup", "fox", "bed", "map", "hen", "jam", "box", "net", "log", "fan"]
+_R_RHYME = {"cat": ["hat", "bat", "mat"], "dog": ["log", "fog", "hog"], "sun": ["run", "bun", "fun"], "pig": ["wig", "dig", "big"],
+            "bed": ["red", "fed", "led"], "cup": ["pup", "up"], "fox": ["box"], "hen": ["ten", "pen", "den"], "net": ["wet", "pet", "jet"]}
+_R_NAMES = ["Mia", "Leo", "Ava", "Sam", "Zoe", "Omar", "Nina", "Ben", "Lily", "Raj", "Ella", "Max"]
+_R_THINGS = [("kite", "flew high above the trees"), ("puppy", "chased its tail in circles"), ("boat", "rocked gently on the lake"),
+             ("garden", "was full of bright tulips"), ("map", "showed a path to the old bridge"), ("drum", "made a loud, happy sound")]
+_R_PLACES = ["the park", "the beach", "the library", "the market", "the farm", "the river"]
+_R_SENT = [("We", "went", "to the park"), ("The cat", "sat", "on the mat"), ("My dad", "made", "a big cake"),
+           ("The birds", "sang", "in the tree"), ("Ella", "read", "a funny book"), ("The bus", "stopped", "at the corner")]
+_R_AGREE = [("The birds", "are", "is", "singing"), ("My sister", "is", "are", "reading"), ("The dogs", "were", "was", "barking"),
+            ("Leo", "was", "were", "late"), ("They", "have", "has", "a new car"), ("She", "has", "have", "a red bike")]
+_R_PLURAL = [("box", "boxes"), ("baby", "babies"), ("leaf", "leaves"), ("child", "children"), ("bus", "buses"), ("mouse", "mice"), ("dish", "dishes")]
+_R_PAST = [("walk", "walked"), ("run", "ran"), ("eat", "ate"), ("jump", "jumped"), ("see", "saw"), ("write", "wrote"), ("swim", "swam")]
+_R_SYN = [("small", "tiny"), ("large", "big"), ("shiny", "bright"), ("quiet", "silent"), ("old", "not new"), ("strange", "unusual")]
+_R_LONG = [
+    ("Bees", "Honeybees live together in large groups called colonies. Each colony has one queen, who lays the eggs, and thousands "
+     "of workers. The workers collect nectar from flowers and turn it into honey, which feeds the colony through the winter. "
+     "Without bees, many fruits and vegetables could not grow, because bees carry pollen from one flower to the next.",
+     [("What is a group of honeybees called?", "a colony"), ("What does the queen do?", "she lays the eggs"),
+      ("What do the workers make from nectar?", "honey"), ("Why are bees important to farmers?", "they carry pollen so fruits can grow"),
+      ("What is the main idea of the passage?", "bees work together and help plants grow")]),
+    ("The lighthouse", "For forty years, Mr. Hale kept the lighthouse on the rocky point. Every evening he climbed the ninety steps "
+     "and lit the great lamp, and every morning he cleaned the glass until it shone. Ships far out at sea watched for his light "
+     "and steered away from the rocks. When a storm knocked out the power one night, he lit the old oil lamp by hand.",
+     [("How long did Mr. Hale keep the lighthouse?", "forty years"), ("How many steps did he climb?", "ninety"),
+      ("Why did ships watch for the light?", "to steer away from the rocks"), ("What did he do when the power went out?", "he lit the oil lamp"),
+      ("Which word best describes Mr. Hale?", "dependable")]),
+    ("Rivers", "A river begins high in the hills as a small stream. As it flows downhill, other streams join it and it grows wider "
+     "and stronger. Over thousands of years, the moving water carves valleys out of solid rock. Near the sea the river slows "
+     "down and drops the mud and sand it has carried, building new land at its mouth.",
+     [("Where does a river begin?", "high in the hills"), ("What makes a river grow wider?", "other streams join it"),
+      ("What does the moving water carve?", "valleys"), ("What does the river drop near the sea?", "mud and sand"),
+      ("In the passage, what does 'carves' mean?", "cuts away")]),
+]
+_R_TITLES = {"Letter sounds": "Write the missing letter.", "Copying words": "Copy the word.", "Rhyming words": "Write a word that rhymes.",
+             "Simple sentences": "Write the word that fits.", "Sentence order": "Put the words in order to make a sentence.",
+             "Subject-verb agreement": "Write the right word.", "Punctuation": "Write the end mark: . ? or !",
+             "Plurals": "Write the word for more than one.", "Past tense": "Write the word in the past tense.",
+             "Reading for detail": "Read the passage. Answer the questions.", "Vocabulary in context": "Read the passage. Answer the questions.",
+             "Comprehension": "Read the passage. Answer the questions."}
+
+
+def _r_band(level: str) -> str:
+    L = level.upper()
+    if L in _R_EARLY:
+        return "early"
+    if L in ("3A", "2A"):
+        return "words"
+    if L in ("AI", "AII", "BI", "BII"):
+        return "sentences"
+    if L in ("CI", "CII", "DI", "DII"):
+        return "short"
+    return "long"
+
+
+def _reading(level: str, number: int, side: str) -> tuple[str, list[dict]]:
+    """A Reading page for this level and sheet: (passage or "", questions)."""
+    r = random.Random(f"R{level}{number}{side}")
+    band = _r_band(level)
+    qs = _unique(_reading_raw(level, number, side, r, band))
+    return qs if isinstance(qs, tuple) else ("", qs)
+
+
+def _unique(out):
+    passage, qs = out if isinstance(out, tuple) else ("", out)
+    seen, keep = set(), []
+    for q in qs:
+        if q["q"] not in seen:
+            seen.add(q["q"])
+            keep.append(q)
+    return passage, keep
+
+
+def _reading_raw(level: str, number: int, side: str, r: random.Random, band: str):
+    qs: list[dict] = []
+    if band == "early":
+        letters = r.random() < 0.5  # one kind of exercise per page
+        for w in r.sample(_R_WORDS, 8):
+            if letters:
+                i = r.randrange(len(w))
+                qs.append({"q": f"{w[:i]}_{w[i + 1:]}   ({w})", "a": w[i], "work": f"The word is {w}.", "skill": "Letter sounds"})
+            else:
+                qs.append({"q": f"Copy:  {w}", "a": w, "work": f"Copy {w} letter by letter.", "skill": "Copying words"})
+        return "", qs
+    if band == "words":
+        rhymes = r.random() < 0.5
+        for _ in range(14):
+            if rhymes:
+                w = r.choice(list(_R_RHYME))
+                qs.append({"q": f"Rhymes with {w}:   ({r.choice(_R_RHYME[w])} / {r.choice(['cup', 'leg', 'sun', 'top', 'kit'])})",
+                           "a": "", "work": f"It ends like {w}.", "skill": "Rhyming words"})
+                qs[-1]["a"] = qs[-1]["q"].split("(")[1].split(" /")[0]
+            else:
+                who, verb, rest = r.choice(_R_SENT)
+                other = r.choice([v for _, v, _ in _R_SENT if v != verb])
+                opts = [verb, other] if r.random() < 0.5 else [other, verb]
+                qs.append({"q": f"{who} ___ {rest}.  ({opts[0]} / {opts[1]})", "a": verb,
+                           "work": f"{who} {verb} {rest}.", "skill": "Simple sentences"})
+        return "", qs
+    if band == "sentences":
+        k = r.choice(["order", "agree", "punct", "plural", "past"])
+        for _ in range(24):
+            if k == "order":
+                who, verb, rest = r.choice(_R_SENT)
+                words = f"{who} {verb} {rest}".split()
+                shown = words[:]
+                while shown == words:
+                    r.shuffle(shown)
+                qs.append({"q": " / ".join(shown), "a": f"{' '.join(words)}.", "work": "Who, then the action, then where or what.",
+                           "skill": "Sentence order"})
+            elif k == "agree":
+                who, good, bad, rest = r.choice(_R_AGREE)
+                opts = sorted([good, bad])
+                qs.append({"q": f"{who} ({opts[0]} / {opts[1]}) {rest}.", "a": good, "work": f"{who} goes with {good}.",
+                           "skill": "Subject-verb agreement"})
+            elif k == "punct":
+                kind = r.choice(["?", ".", "!"])
+                who, thing = r.choice(_R_NAMES), r.choice(["hat", "bag", "kite", "book", "bike", "cup", "shoe"])
+                text = {"?": r.choice([f"Where is {who}'s {thing}", f"Can {who} find the {thing}", f"Is this {who}'s {thing}"]),
+                        ".": r.choice([f"{who} has a blue {thing}", f"{who} left the {thing} at home", f"The {thing} is on the table"]),
+                        "!": r.choice(["What a big wave", "Watch out", f"Hooray, {who} found the {thing}", "What a mess"])}[kind]
+                qs.append({"q": text, "a": kind, "work": {"?": "It asks something.", ".": "It tells something.", "!": "It shows surprise."}[kind],
+                           "skill": "Punctuation"})
+            elif k == "plural":
+                one, many = r.choice(_R_PLURAL)
+                qs.append({"q": f"one {one}, two ___", "a": many, "work": f"The plural of {one} is {many}.", "skill": "Plurals"})
+            else:
+                now, past = r.choice(_R_PAST)
+                qs.append({"q": f"Today I {now}. Yesterday I ___.", "a": past, "work": f"{now} becomes {past}.", "skill": "Past tense"})
+        return "", qs
+    if band == "short":
+        name = r.choice(_R_NAMES)
+        thing, did = r.choice(_R_THINGS)
+        place = r.choice(_R_PLACES)
+        small, syn = r.choice(_R_SYN)
+        passage = (f"On Saturday, {name} went to {place} with Grandpa. There {name} found a {small} {thing} that {did}. "
+                   f"{name} showed it to Grandpa, who smiled and said it reminded him of when he was young. "
+                   f"They stayed until the sun went down, and then walked home together.")
+        qs = [{"q": f"Who went to {place} with Grandpa?", "a": name, "work": "First sentence.", "skill": "Reading for detail"},
+              {"q": f"What did {name} find?", "a": f"a {thing}", "work": "Second sentence.", "skill": "Reading for detail"},
+              {"q": f"Which word in the passage means '{syn}'?", "a": small, "work": f"'{small}' means {syn}.", "skill": "Vocabulary in context"},
+              {"q": "When did they walk home?", "a": "when the sun went down", "work": "Last sentence.", "skill": "Reading for detail"},
+              {"q": "Who smiled?", "a": "Grandpa", "work": "Third sentence.", "skill": "Reading for detail"}]
+        return passage, qs
+    title, passage, items = r.choice(_R_LONG)
+    qs = [{"q": q, "a": a, "work": "From the passage.", "skill": "Vocabulary in context" if "mean" in q or "word" in q else "Comprehension"}
+          for q, a in items]
+    return f"{title}. {passage}", qs
+
+
+def _wrong_reading(ans: str, r: random.Random) -> str:
+    """A believable slip: a misspelt word, or a different word."""
+    if ans in (".", "?", "!"):
+        return r.choice([x for x in (".", "?", "!") if x != ans])
+    words = ans.split()
+    long = [i for i, w in enumerate(words) if len(w.strip(".,")) >= 4]
+    if long and r.random() < 0.6:
+        i = r.choice(long)
+        words[i] = _misspell(words[i], r)
+        return " ".join(words)
+    return r.choice(["big", "the dog", "red", "went", "no", "he ran"])
+
+
+def _wrap(text: str, font, scale: float, thick: int, width: int) -> list[str]:
+    lines, cur = [], ""
+    for w in text.split():
+        t = (cur + " " + w).strip()
+        if cv2.getTextSize(t, font, scale, thick)[0][0] > width and cur:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = t
+    if cur:
+        lines.append(cur)
+    return lines
+
+
 # ---------------------------------------------------------------- drawing
 def _draw(img, text: str, x: int, y: int, font, scale: float, color, thick: int, measure: bool = False) -> int:
     """Draw maths text with × ÷ signs and ^powers; returns the width."""
@@ -215,13 +396,14 @@ def _box(b, x0, y0, x1, y1):
 
 
 def render_page(level: str, number: int, side: str, rng: random.Random, name: str, perfect: bool = False,
-                staff_name: str = "", own: str | None = None) -> tuple[np.ndarray, dict]:
+                staff_name: str = "", own: str | None = None, subject: str = "math") -> tuple[np.ndarray, dict]:
     """One side of a worksheet in the usual Kumon layout: level and sheet number in a box at the top
     right, name, date and start and finish times and the grade box on the front, then the questions,
     answered in pencil. The questions fit the level and sheet. No logo or trademark is printed."""
     img = np.full((H, W), 255, np.uint8)
     own = name if own is None else own
-    probs = _problems(level, number, side)
+    reading = subject == "reading"
+    passage, probs = _reading(level, number, side) if reading else ("", _problems(level, number, side))
     skill = probs[0]["skill"]
     if staff_name:  # an instructor's handwritten name across the top margin
         cv2.putText(img, staff_name, (W // 2 - 220, 72), HAND, 1.9, 35, 4, cv2.LINE_AA)
@@ -273,7 +455,11 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
     else:
         cv2.line(img, (130, 250), (W - 130, 250), 20, 3)
         iy = 330
-    cv2.putText(img, TITLES.get(skill, "Work out each answer."), (130, iy), FONT, 0.9, 90, 2, cv2.LINE_AA)
+    cv2.putText(img, (_R_TITLES if reading else TITLES).get(skill, "Answer each question." if reading else "Work out each answer."),
+                (130, iy), FONT, 0.9, 90, 2, cv2.LINE_AA)
+    if reading:
+        questions = _reading_body(img, passage, probs, iy, rng, perfect)
+        return _finish(img, rng, level, number, side, start, end, skill, grade_table, questions, staff_name, own, subject)
     # the questions: two columns for short ones, one column for long ones
     qscale = 1.35
     widths = [_draw(img, p["q"], 0, 0, FONT, qscale, 20, 3, measure=True) for p in probs]
@@ -312,12 +498,57 @@ def render_page(level: str, number: int, side: str, rng: random.Random, name: st
         questions.append({"number": str(i + 1), "question": p["q"], "student_answer": written,
                           "correct_answer": p["a"], "working": p["work"], "skill": p["skill"], "box_2d": box,
                           "number_box_2d": nbox})
+    return _finish(img, rng, level, number, side, start, end, skill, grade_table, questions, staff_name, own, subject)
+
+
+def _finish(img, rng, level, number, side, start, end, skill, grade_table, questions, staff_name, own, subject):
     noise = np.random.default_rng(rng.randint(0, 9999)).normal(0, 3, img.shape)
     img = np.clip(img.astype(np.float32) + noise, 0, 255).astype(np.uint8)
-    return img, {"level": level, "sheet_number": number, "side": side, "time_start": start if side == "a" else "",
+    return img, {"subject": subject, "level": level, "sheet_number": number, "side": side, "time_start": start if side == "a" else "",
                  "time_end": end if side == "a" else "", "total_minutes": 0,
                  "topic": skill, "grade_table": grade_table, "questions": questions,
                  "written_name": staff_name, "own_name": own if side == "a" else "", "blank": False, "upside_down": False, "sheet_confidence": 0.97}
+
+
+def _reading_body(img, passage: str, probs: list[dict], iy: int, rng: random.Random, perfect: bool) -> list[dict]:
+    """A Reading page: the passage in a box (higher levels), then each question with
+    the student's answer written on the line under it."""
+    y = iy + 60
+    if passage:
+        lines = _wrap(passage, FONT, 0.92, 2, W - 330)
+        top = y - 20
+        for ln in lines:
+            y += 46
+            cv2.putText(img, ln, (165, y), FONT, 0.92, 25, 2, cv2.LINE_AA)
+        y += 30
+        cv2.rectangle(img, (140, top), (W - 140, y), 150, 2)
+        y += 40
+    room = H - 150 - y
+    per = 150 if passage else 165
+    probs = probs[:max(1, min(len(probs), room // per))]
+    questions = []
+    for i, p in enumerate(probs):
+        qy = y + 40 + i * per
+        num = f"({i + 1})"
+        cv2.putText(img, num, (130, qy), FONT, 0.85, 120, 2, cv2.LINE_AA)
+        (lw, lh), lb = cv2.getTextSize(num, FONT, 0.85, 2)
+        nbox = _box(None, 122, qy - lh - 8, 130 + lw + 8, qy + lb + 6)
+        qtext = _wrap(p["q"], FONT, 1.05, 2, W - 360)[0]
+        cv2.putText(img, qtext, (215, qy), FONT, 1.05, 20, 2, cv2.LINE_AA)
+        ly = qy + 82
+        cv2.line(img, (215, ly), (W - 160, ly), 175, 2)
+        roll = 1.0 if perfect else rng.random()
+        written = "" if roll < 0.05 else _wrong_reading(p["a"], rng) if roll < 0.25 else p["a"]
+        if written:
+            hs = rng.uniform(1.3, 1.55)
+            need = cv2.getTextSize(written, HAND, hs, 3)[0][0]
+            if need > W - 420:
+                hs *= (W - 420) / need
+            cv2.putText(img, written, (235 + rng.randint(-4, 12), ly - 12 + rng.randint(-5, 4)), HAND, hs, rng.randint(45, 80), 3, cv2.LINE_AA)
+        questions.append({"number": str(i + 1), "question": p["q"], "student_answer": written, "correct_answer": p["a"],
+                          "working": p["work"], "skill": p["skill"], "box_2d": _box(None, 205, qy + 10, W - 150, ly + 20),
+                          "number_box_2d": nbox})
+    return questions
 
 
 def _flip_box(b):
@@ -378,8 +609,9 @@ def stack_sheets(piles: list[dict], seed=0) -> list[tuple[tuple, tuple]]:
         nums = pile.get("order") or list(range(pile["first"], pile["first"] + pile["count"]))
         for k, n in enumerate(nums):
             write = pile.get("write", "") if k == pile.get("write_on", 0) else ""
-            a = render_page(pile["level"], n, "a", rng, pile["name"], perfect=pile.get("perfect", False), staff_name=write, own=pile.get("own"))
-            b = render_page(pile["level"], n, "b", rng, pile["name"], perfect=pile.get("perfect", False), own=pile.get("own"))
+            subj = pile.get("subject", "math")
+            a = render_page(pile["level"], n, "a", rng, pile["name"], perfect=pile.get("perfect", False), staff_name=write, own=pile.get("own"), subject=subj)
+            b = render_page(pile["level"], n, "b", rng, pile["name"], perfect=pile.get("perfect", False), own=pile.get("own"), subject=subj)
             if n in pile.get("upside_down", []):
                 a, b = upside_down(*a), upside_down(*b)
             up, down = (b, a) if n in pile.get("turned", []) else (a, b)
@@ -509,7 +741,9 @@ def test_stack(students: list[dict], opts: dict, mode: str = "one_side") -> tupl
     piles, notes = [], {"students": [], "mixups": 0}
     for s in chosen:
         # start where the student is up to, after anything already scanned for them
-        level = s.get("level") or rng.choice(["3A", "2A", "A", "B", "C", "D", "E", "F", "G", "H", "I"])
+        subject = "reading" if str(s.get("subject") or "").lower() == "reading" else "math"
+        level = s.get("level") or rng.choice(["3A", "2A", "AI", "BII", "CI", "DII", "EI", "GII"] if subject == "reading"
+                                             else ["3A", "2A", "A", "B", "C", "D", "E", "F", "G", "H", "I"])
         start = int(s.get("next_sheet") or 1) if s.get("level") and s.get("sheet_known", 1) else rng.randint(1, 150)
         n = rng.randint(lo, hi)
         nums = list(range(start, min(start + n, 201)))
@@ -539,10 +773,10 @@ def test_stack(students: list[dict], opts: dict, mode: str = "one_side") -> tupl
         blank = rng.random() < p["blank"]
         if blank:
             mix.append("blank page after")
-        piles.append({"name": s["name"], "write": write, "write_on": write_on, "level": level, "first": nums[0] if nums else start,
+        piles.append({"name": s["name"], "subject": subject, "write": write, "write_on": write_on, "level": level, "first": nums[0] if nums else start,
                       "count": len(nums), "order": nums, "own": s["name"] if rng.random() < p["own_name"] else "",
                       "turned": turned, "upside_down": upside, "blank_after": blank, "perfect": rng.random() < 0.15})
-        notes["students"].append({"name": s["name"], "sheets": label_range(level, sorted(set(nums))), "written": write or "(none)", "mixups": mix})
+        notes["students"].append({"name": s["name"], "subject": subject, "sheets": label_range(level, sorted(set(nums))), "written": write or "(none)", "mixups": mix})
         notes["mixups"] += len(mix)
     files = stack_parts(piles, mode, second_reversed=bool(opts.get("second_reversed", True)),
                         second_upside_down=bool(opts.get("second_upside_down", False)), seed=rng.randrange(10 ** 6), per_part=int(opts.get("per_part") or 50))

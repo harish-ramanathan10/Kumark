@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS student (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
   grade TEXT DEFAULT '',
-  subject TEXT DEFAULT 'Math',
+  subject TEXT DEFAULT 'math',
   level TEXT NOT NULL DEFAULT 'A',
   next_sheet INTEGER NOT NULL DEFAULT 1,
   notes TEXT DEFAULT '',
@@ -199,11 +199,11 @@ def connect() -> sqlite3.Connection:
 
 MIGRATIONS = {
     "student": {"short_name": "TEXT DEFAULT ''", "workload": "TEXT DEFAULT ''", "workload_pos": "INTEGER NOT NULL DEFAULT 0",
-                "sheet_known": "INTEGER NOT NULL DEFAULT 1"},
+                "sheet_known": "INTEGER NOT NULL DEFAULT 1", "summary": "TEXT DEFAULT ''", "summary_key": "TEXT DEFAULT ''"},
     "submission": {"minutes": "REAL", "minutes_source": "TEXT DEFAULT ''", "approved_by": "INTEGER", "grades": "TEXT DEFAULT ''",
                    "kind": "TEXT NOT NULL DEFAULT 'upload'", "stack_id": "INTEGER REFERENCES stack(id) ON DELETE CASCADE",
                    "stack_pos": "INTEGER", "tags": "TEXT DEFAULT '[]'", "workload_index": "INTEGER", "reviewed_at": "REAL"},
-    "page": {"level": "TEXT DEFAULT ''", "sheet_number": "INTEGER", "side": "TEXT DEFAULT ''",
+    "page": {"subject": "TEXT DEFAULT ''", "level": "TEXT DEFAULT ''", "sheet_number": "INTEGER", "side": "TEXT DEFAULT ''",
              "time_start": "TEXT DEFAULT ''", "time_end": "TEXT DEFAULT ''", "minutes": "REAL",
              "width_pt": "REAL", "height_pt": "REAL", "grade_table": "TEXT DEFAULT ''",
              "stack_id": "INTEGER REFERENCES stack(id) ON DELETE CASCADE", "part": "INTEGER", "pass_no": "INTEGER",
@@ -252,6 +252,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
             for col, decl in cols.items():
                 if col not in have:
                     conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+        conn.execute("UPDATE student SET subject='math' WHERE subject IS NULL OR lower(subject) NOT IN ('math','reading') OR subject='Math'")
+        conn.execute("UPDATE student SET subject='reading' WHERE subject='Reading'")
         conn.commit()
         for table in ("page", "question"):
             _relax(conn, table)

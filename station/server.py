@@ -222,7 +222,8 @@ def api_student_create(req):
 def api_student_check_name(req):
     b = req.json()
     sid = b.get("id")
-    return {"clashes": students.name_clashes(str(b.get("name") or ""), str(b.get("short_name") or ""), int(sid) if sid else None)}
+    return {"clashes": students.name_clashes(str(b.get("name") or ""), str(b.get("short_name") or ""), int(sid) if sid else None,
+                                             str(b.get("subject") or "math"))}
 
 
 @route("GET", "/api/students/{sid}")
@@ -479,7 +480,9 @@ def api_stack_assign(req, sid):
     b = req.json()
     student = b.get("student_id")
     if b.get("new_name"):
-        student = students.create({"name": b["new_name"], "short_name": b.get("short_name", "")})["id"]
+        run_id = _int(b.get("run_id"), "pile")
+        student = students.create({"name": b["new_name"], "short_name": b.get("short_name", ""),
+                                   "subject": stacks.pile_subject(int(sid), run_id)})["id"]
     return stacks.assign(int(sid), _int(b.get("run_id"), "pile"), int(student) if student else None)
 
 

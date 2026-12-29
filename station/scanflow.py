@@ -10,7 +10,7 @@ from __future__ import annotations
 import threading
 import time
 
-from . import config, devices, samples, stacks, students
+from . import config, devices, levels, samples, stacks, students
 
 _STATE: dict[int, dict] = {}
 _LOCK = threading.Lock()
@@ -35,7 +35,8 @@ def test_files(opts: dict, mode: str) -> tuple[list, dict]:
     if not roster:
         raise devices.DeviceError("Add some students first")
     where = stacks._expected(0, roster)
-    roster = [{**s, "level": where[s["id"]][0], "next_sheet": where[s["id"]][1]} if where.get(s["id"]) else s for s in roster]
+    roster = [{**s, "level": levels.plain(where[s["id"]][0]), "next_sheet": where[s["id"]][1], "sheet_known": 1}
+              if where.get(s["id"]) else s for s in roster]
     return samples.test_stack(roster, opts, mode)
 
 

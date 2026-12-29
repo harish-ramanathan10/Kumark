@@ -58,7 +58,7 @@ def _missing(s: dict) -> list[str]:
 
 
 def get(sid: int) -> dict:
-    s = db.one("""SELECT s.*, st.name student_name, st.level student_level, st.next_sheet student_next, st.workload student_workload,
+    s = db.one("""SELECT s.*, st.name student_name, st.subject student_subject, st.level student_level, st.next_sheet student_next, st.workload student_workload,
                          k.created_at stack_created_at
                   FROM submission s JOIN student st ON st.id=s.student_id LEFT JOIN stack k ON k.id=s.stack_id WHERE s.id=?""", (sid,))
     if not s:
@@ -106,7 +106,7 @@ def get(sid: int) -> dict:
 def list_all(student_id: int | None = None, query: str = "", limit: int = 300) -> list[dict]:
     sql = """SELECT s.id, s.student_id, s.level, s.first_sheet, s.sheet_count, s.filename, s.page_count, s.status, s.progress, s.grades,
                     s.kind, s.stack_id, s.tags, s.stack_pos, s.reviewed_at,
-                    s.score, s.max_score, s.minutes, s.created_at, s.graded_at, s.approved_at, st.name student_name,
+                    s.score, s.max_score, s.minutes, s.created_at, s.graded_at, s.approved_at, st.name student_name, st.subject student_subject,
                     (SELECT COUNT(*) FROM question q WHERE q.submission_id=s.id AND q.needs_review=1 AND q.reviewed_at IS NULL) pending_review
              FROM submission s JOIN student st ON st.id=s.student_id WHERE 1=1"""
     args: list = []
@@ -287,7 +287,7 @@ def _grade(sid: int, only_failed: bool) -> None:
                 "number_box": json.dumps(q.get("number_box") or []),
                 "needs_review": int(q["confidence"] < s.review_threshold),
             })
-        db.update("page", p["id"], {"sheet_label": res["sheet_label"], "level": res["level"], "sheet_number": res["sheet_number"],
+        db.update("page", p["id"], {"sheet_label": res["sheet_label"], "subject": res.get("subject") or "math", "level": res["level"], "sheet_number": res["sheet_number"],
                                      "side": res["side"], "time_start": res["time_start"], "time_end": res["time_end"],
                                      "minutes": res["minutes"], "topic": res["topic"], "status": "graded",
                                      "grade_table": json.dumps(res.get("grade_table") or []),
@@ -342,7 +342,8 @@ def _derive_details(sid: int) -> None:
         advance_student(sid)
 
 
-from .levels import LEVELS, SHEETS_PER_LEVEL, level_rank, next_position  # noqa: E402  (kept here for older imports)
+from . import levels as levels_mod  # noqa: E402
+from .levels import LEVELS, SHEETS_PER_LEVEL, level_rank, next_position, subject_name  # noqa: E402  (kept here for older imports)
 
 
 def advance_student(sid: int) -> None:
@@ -356,12 +357,13 @@ def advance_student(sid: int) -> None:
     last = max(sheets) if sheets else sub["first_sheet"] + (sub["sheet_count"] or 1) - 1
     if sub["first_sheet"] > last:
         last = sub["first_sheet"]
-    level, nxt = next_position(sub["level"], last)
-    st = db.one("SELECT level, next_sheet, sheet_known FROM student WHERE id=?", (sub["student_id"],))
+    st = db.one("SELECT subject, level, next_sheet, sheet_known FROM student WHERE id=?", (sub["student_id"],))
     if st is None:
         return
-    cur = (level_rank(st["level"]), st["next_sheet"] or 0) if st["level"] and st["sheet_known"] else (-2, 0)
-    if (level_rank(level), nxt) > cur:
+    subj = subject_name(st["subject"])
+    level, nxt = next_position(sub["level"], last, subj)
+    cur = (level_rank(st["level"], subj), st["next_sheet"] or 0) if st["level"] and st["sheet_known"] else (-2, 0)
+    if (level_rank(level, subj), nxt) > cur:
         db.run("UPDATE student SET level=?, next_sheet=?, sheet_known=1 WHERE id=?", (level, nxt, sub["student_id"]))
 
 
@@ -528,7 +530,7 @@ def review_order(stack_id: int | None = None) -> list[dict]:
     student in stack order with their workbooks one after another. Stacks still being read or
     sorted out wait until they're ready."""
     rows = db.q("""SELECT s.id, s.stack_id, s.student_id, s.stack_pos, s.level, s.first_sheet, s.sheet_count, s.created_at,
-                          st.name student_name, k.created_at stack_created
+                          st.name student_name, st.subject student_subject, k.created_at stack_created
                    FROM submission s JOIN student st ON st.id=s.student_id LEFT JOIN stack k ON k.id=s.stack_id
                    WHERE s.status IN ('needs_review','graded') AND s.reviewed_at IS NULL
                      AND (s.stack_id IS NULL OR k.status IN ('review','ready','printed'))"""
@@ -540,6 +542,7 @@ def review_order(stack_id: int | None = None) -> list[dict]:
     rows.sort(key=lambda r: (r["stack_id"] is None, r["stack_created"] or r["created_at"], r["stack_id"] or 0,
                              first[(r["stack_id"], r["student_id"])], r["stack_pos"] or 0, r["id"]))
     return [{"id": r["id"], "stack_id": r["stack_id"], "student_id": r["student_id"], "student_name": r["student_name"],
+             "student_subject": levels_mod.subject_name(r["student_subject"]),
              "label": label_of(r)} for r in rows]
 
 

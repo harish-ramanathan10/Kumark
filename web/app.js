@@ -55,6 +55,9 @@ const fm = v => v == null || v === '' || isNaN(+v) ? '–' : (Number.isInteger(+
 const num1 = v => v == null ? '–' : String(+(+v).toFixed(1));
 const pct = (s, m) => m ? Math.round(1000 * s / m) / 10 : null;
 const ini = n => String(n || '?').trim().split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || '?';
+const isRd = s => !!s && (s.subject === 'reading' || s.student_subject === 'reading');
+const subjOf = s => isRd(s) ? 'Reading' : 'Math';
+const av = (s, name, cls = '') => `<span class="av${isRd(s) ? ' rd' : cls ? ' ' + cls : ''}">${esc(ini(name ?? s.name))}</span>`;
 const first = n => String(n || '').trim().split(/\s+/)[0] || '';
 const ago = t => {
   if (!t) return '';
@@ -243,7 +246,7 @@ function drawSide(active) {
     <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan stack</button>
     <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}${k === 'stacks' && o.stacks_to_review ? `<span class="badge">${o.stacks_to_review > 99 ? '99+' : o.stacks_to_review}</span>` : ''}</a>`).join('')}</nav>
     <div class="slab"><span>Students</span><a href="#/students">All</a></div>
-    <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}"><span class="av">${esc(ini(s.name))}</span><span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? esc(levelOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
+    <div>${recent.length ? recent.map(s => `<a class="stu" href="#/students/${s.id}">${av(s)}<span class="nm">${esc(s.name)}</span><span class="nx">${s.level ? esc(levelOf(s)) : 'New'}</span></a>`).join('') : '<a class="stu" href="#/students" data-act="addStudent">Add your first student</a>'}</div>
     <div class="foot"><a class="ni ${active === 'settings' ? 'on' : ''}" href="#/settings">${ic('settings', 19)}Settings</a>
       <button class="acct" data-act="acct" aria-label="Account"><span class="av">${esc(S.me ? S.me.initials : '?')}</span><div><b>${esc(S.me ? S.me.name : '')}</b><small>${esc((S.ov && S.ov.settings && S.ov.settings.centre_name) || S.centre || (S.me ? S.me.email : ''))}</small></div></button></div>`;
   if (side._h !== html) { side.innerHTML = html; side._h = html; }
@@ -332,7 +335,7 @@ function drawToday() {
 function wrow(s, byDate = false) {
   const lead = byDate
     ? `<span class="nm"><span class="av">${ic(s.stack_id ? 'stack' : 'sheets', 15)}</span><span>${esc(new Date(s.created_at * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))}</span></span>`
-    : `<span class="nm"><span class="av">${esc(ini(s.student_name))}</span><span>${esc(s.student_name)}</span></span>`;
+    : `<span class="nm">${av(s, s.student_name)}<span>${esc(s.student_name)}</span></span>`;
   return `<div class="wr" data-href="#/review/${s.id}" role="link" tabindex="0">${lead}
     <span class="mu">${esc(sheetsOf(s) || (s.page_count ? s.page_count + ' pages' : ''))}${s.minutes ? ' · ' + num1(s.minutes) + ' min' : ''}</span>${stateHtml(s.status, s.reviewed_at)}${busy(s.status) || s.status === 'failed' ? '<span class="sc mu">—</span>' : scoreHtml(s)}</div>`;
 }
@@ -426,6 +429,7 @@ function reviewSpot(s) {
 function metaChips(s, minutes, done) {
   const spot = reviewSpot(s);
   return [
+    s.student_id ? `<span class="mc subj ${isRd(s) ? 'rd' : ''}">${subjOf(s)}</span>` : '',
     spot ? `<span class="mc"><b>${spot.left}</b> to review${s.stack_id ? ' in this stack' : ''}</span>` : '',
     s.level && s.first_sheet ? `<span class="mc"><b>${esc(sheetsOf(s))}</b></span>` : (done ? '<span class="mc miss" data-act="details">Level and sheet?</span>' : ''),
     minutes || (done ? '<span class="mc miss" data-act="details">Minutes?</span>' : ''),
@@ -741,7 +745,7 @@ function drawStack() {
     + (k.problem ? `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(k.problem.message)}</div><button class="btn p sm" data-act="rescan" data-part="${k.problem.part}">Scan part ${k.problem.part} again</button></div>` : '')
     + (items.filter(i => i.kind !== 'count').length ? `<div class="card sortout"><div class="lh"><h2>Sort out</h2></div>${items.filter(i => i.kind !== 'count').map(sortItem).join('')}</div>` : '')
     + stackPackages(k)
-    + (k.sheets.length ? `<div class="card"><div class="lh"><h2>Sheets</h2></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : ''));
+    + (k.sheets.length ? `<div class="card ksheets"><div class="lh"><h2>Sheets</h2></div><div class="strip" id="strip">${stripHtml(k)}</div></div>` : ''));
 }
 function drawStackProgress() {
   const k = S.stack, g = $('grading');
@@ -761,7 +765,7 @@ function drawStackProgress() {
 }
 const PHEAD = `<div class="wr whead prow" aria-hidden="true"><span>Student</span><span>Sheets</span><span>Status</span><span>Grades</span></div>`;
 function prow(p) {
-  return `<div class="wr prow" data-href="#/review/${p.id}" role="link" tabindex="0"><span class="nm"><span class="av pc${p.color ?? ''}">${esc(ini(p.student_name))}</span><span>${esc(p.student_name)}</span></span>
+  return `<div class="wr prow" data-href="#/review/${p.id}" role="link" tabindex="0"><span class="nm">${av(p, p.student_name, 'pc' + (p.color ?? ''))}<span>${esc(p.student_name)}</span></span>
     <span class="mu">${esc(sheetsOf(p))}${p.pending_review ? ` · <span class="flag">${p.pending_review} unsure</span>` : ''}${p.reviewed_at || p.status === 'approved' ? '' : `<span class="tags">${tagsHtml(p.tags)}</span>`}</span>${stateHtml(p.status, p.reviewed_at)}${scoreHtml(p)}</div>`;
 }
 function sortItem(it) {
@@ -830,9 +834,11 @@ function pickStudent(runId) {
     <div class="slist" id="pklist"></div>`, { wide: true });
   const list = () => {
     const q = st.q.toLowerCase();
-    const items = S.students.filter(s => !q || s.name.toLowerCase().includes(q));
-    let html = items.map(s => `<button class="sopt" data-sid="${s.id}"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'New student'}</small></div></button>`).join('');
-    if (st.q.trim() && !S.students.some(s => s.name.toLowerCase() === q)) html += `<button class="sopt" data-new="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
+    const run = (S.stack && S.stack.runs || []).find(r => r.id === runId);
+    const subj = run && run.subject || 'math';
+    const items = S.students.filter(s => (s.subject || 'math') === subj && (!q || s.name.toLowerCase().includes(q)));
+    let html = items.map(s => `<button class="sopt" data-sid="${s.id}">${av(s)}<div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'New student'}</small></div></button>`).join('');
+    if (st.q.trim() && !items.some(s => s.name.toLowerCase() === q)) html += `<button class="sopt" data-new="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
     $('pklist').innerHTML = html || '<div class="mu" style="padding:12px">Type a name to add a student.</div>';
   };
   $('pkq').addEventListener('input', e => { st.q = e.target.value; list(); });
@@ -1038,8 +1044,8 @@ async function pStudents() {
   render(crumbs([['Students']]) + `<div class="phead"><div class="t"><h1>Students</h1></div>
     <div class="r"><button class="btn p" data-act="addStudent">${ic('plus', 18, 2.6)}Add student</button></div></div>
     <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
-      <div class="top"><span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b></div></div>
-      <div class="row"><div><small class="mu">Level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
+      <div class="top">${av(s)}<div><b>${esc(s.name)}</b></div></div>
+      <div class="row"><div><small class="mu">${subjOf(s)} level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
         <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}</div>${S.students.length ? '' : '<div class="empty"><span class="seal">K</span><b>No students yet</b></div>'}`);
 }
 async function pStudent(id) {
@@ -1049,20 +1055,42 @@ async function pStudent(id) {
   document.title = `${s.name} · Kumark`;
   S.student = s;
   const st = s.stats || {};
+  if (s.summary_pending) pollSummary(id);
   render(crumbs([['Students', '#/students'], [s.name]]) + `<div class="phead"><a class="back" href="#/students" aria-label="Back">${ic('back', 20)}</a><div class="t"><h1 class="sm">${esc(s.name)}</h1>
-      <div class="meta"><span class="mc">Workload <b>${esc(s.workload_label)}</b></span></div></div>
+      <div class="meta"><span class="mc subj ${isRd(s) ? 'rd' : ''}">${subjOf(s)}</span><span class="mc">Workload <b>${esc(s.workload_label)}</b></span></div></div>
     <div class="r"><button class="btn s" data-act="editStudent">${ic('edit', 18)}Edit</button></div></div>
     <div class="prof stagger">
-      <div class="card tile red"><small>Level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
+      <div class="card tile red ${isRd(s) ? 'rd' : ''}"><small>${subjOf(s)} level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
       <div class="card tile"><small>Worksheets</small><b>${st.worksheets || 0}</b></div>
       <div class="card tile"><small>Average score</small><b>${st.avg == null ? '–' : Math.round(st.avg)}<sub>${st.avg == null ? '' : '%'}</sub></b></div>
       <div class="card tile"><small>Minutes per sheet</small><b>${st.min_per_sheet == null ? '–' : num1(st.min_per_sheet)}<sub>${st.min_per_sheet == null ? '' : 'min'}</sub></b></div>
     </div>
+    ${summaryCard(s)}
     <div class="row2" style="margin-top:0">
       <div class="card"><div class="lh"><h2>Worksheets</h2></div>${s.submissions.length ? WHEAD.replace('<span>Student</span>', '<span>Date</span>') + s.submissions.map(x => wrow({ ...x, student_name: s.name }, true)).join('') : '<div class="empty">Nothing yet</div>'}</div>
       <div class="panel"><div class="card chart"><h2 style="margin-bottom:10px">Score trend</h2>${trendChart(s.trend)}</div>
         <div class="card"><div class="lh"><h2>Skills</h2></div>${(s.skills || []).length ? s.skills.slice(0, 6).map(k => `<div class="skill"><span>${esc(k.skill)}</span><span class="track"><i style="width:${k.pct || 0}%"></i></span><b>${k.pct == null ? '–' : Math.round(k.pct) + '%'}</b></div>`).join('') : '<div class="empty" style="padding:18px">Nothing yet</div>'}</div></div>
     </div>`);
+}
+function summaryCard(s) {
+  const m = s.summary;
+  if (!m) return '';
+  const ins = m.insights || [], acts = m.actions || [];
+  return `<div class="card summ" id="summ"><div class="lh"><h2>Summary</h2>${s.summary_pending ? '<span class="sm-upd">Updating</span>' : ''}</div>
+    <div class="sm-body"><p class="sm-hl">${esc(m.headline)}</p>${m.overview ? `<p class="sm-ov">${esc(m.overview)}</p>` : ''}
+    <div class="sm-grid">${ins.length ? `<div><h3>Insights</h3>${ins.map(i => `<div class="sm-ins ${i.tone === 'good' ? 'good' : 'watch'}"><i></i><div><b>${esc(i.title)}</b>${i.detail ? `<small>${esc(i.detail)}</small>` : ''}</div></div>`).join('')}</div>` : ''}
+      ${acts.length ? `<div><h3>Next steps</h3>${acts.map(a => `<div class="sm-act">${ic('check', 16, 2.4)}<span>${esc(a)}</span></div>`).join('')}</div>` : ''}</div></div></div>`;
+}
+async function pollSummary(id, tries = 0) {
+  if (tries > 8) return;
+  await new Promise(r => setTimeout(r, 2500));
+  if (location.hash !== '#/students/' + id) return;
+  let s;
+  try { s = await api('/api/students/' + id); } catch { return; }
+  const el = $('summ');
+  if (!el || location.hash !== '#/students/' + id) return;
+  if (!s.summary_pending) { el.outerHTML = summaryCard(s); return; }
+  pollSummary(id, tries + 1);
 }
 function trendChart(tr) {
   const v = (tr || []).filter(x => x.pct != null);
@@ -1449,7 +1477,9 @@ function studentDialog(s = null) {
   const d = openDialog(`<h2 id="dlgTitle">${s ? 'Edit student' : 'Add student'}</h2>
     <form class="form" id="sform">
       <label class="field"><span>Name</span><input class="inp" name="name" value="${esc(s ? s.name : '')}" maxlength="80" required></label>
-      <label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3"></label>
+      <div class="two"><label class="field"><span>Subject</span><select class="inp sel" name="subject">
+          <option value="math" ${!isRd(s) ? 'selected' : ''}>Math</option><option value="reading" ${isRd(s) ? 'selected' : ''}>Reading</option></select></label>
+        <label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s ? s.level : '')}" maxlength="3" autocapitalize="characters"></label></div>
       <div class="field"><span>Workload</span><div id="wpick"></div></div>
       <div class="ferr" id="serr"></div>
       <div class="acts">${s ? `<button type="button" class="btn danger" data-act="delStudent" style="margin-right:auto">${ic('trash', 16)}Delete</button>` : ''}<button type="button" class="btn g" data-act="close">Cancel</button><button class="btn p" type="submit">${s ? 'Save' : 'Add student'}</button></div>
@@ -1573,7 +1603,7 @@ async function openPalette() {
     const studs = S.students.filter(s => !q || s.name.toLowerCase().includes(q)).slice(0, 6);
     const ws = subs.filter(s => !q || s.student_name.toLowerCase().includes(q) || sheetsOf(s).toLowerCase().includes(q)).slice(0, 6);
     const cmds = [{ label: 'Scan stack', href: null, act: () => scanStack(), icon: 'plus' }, { label: 'Upload PDFs', href: null, act: () => newStack(), icon: 'up' }, { label: 'Stacks', href: '#/stacks' }, { label: 'To review', href: '#/review' }, { label: 'Insights', href: '#/insights' }, { label: 'Settings', href: '#/settings' }].filter(c => !q || c.label.toLowerCase().includes(q));
-    st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `<span class="av">${esc(ini(s.name))}</span><div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'Student'}</small></div>` })),
+    st.items = [...studs.map(s => ({ href: '#/students/' + s.id, html: `${av(s)}<div><b>${esc(s.name)}</b><small>${subjOf(s)}${s.level ? ' · ' + esc(levelOf(s)) : ''}</small></div>` })),
       ...ws.map(s => ({ href: '#/review/' + s.id, html: `<span class="av">${ic('sheets', 16)}</span><div><b>${esc(s.student_name)} · ${esc(sheetsOf(s) || 'worksheet')}</b><small>${esc((STATE[s.status] || [s.status])[0])} · ${esc(ago(s.created_at))}</small></div>` })),
       ...cmds.map(c => ({ href: c.href, act: c.act, html: `<span class="av">${ic(c.icon || 'open', 16)}</span><div><b>${c.label}</b></div>${c.k ? `<span class="k">${c.k}</span>` : ''}` }))];
     st.i = Math.min(st.i, Math.max(0, st.items.length - 1));

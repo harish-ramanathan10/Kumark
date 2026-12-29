@@ -20,15 +20,27 @@ import re
 import unicodedata
 from difflib import SequenceMatcher
 
+from . import levels
 from .levels import follows, label, level_rank, linear
 
 # ------------------------------------------------------------------ pages and sheets
 
 
 def page_ident(p: dict) -> tuple[str, int] | None:
+    """A page's place: (level key, sheet number). Reading levels carry their "R-" prefix."""
     if p and p.get("level") and p.get("sheet_number"):
-        return (p["level"], int(p["sheet_number"]))
+        subject = p.get("subject") or levels.guess_subject(p["level"]) or "math"
+        return (levels.key(p["level"], subject), int(p["sheet_number"]))
     return None
+
+
+def subject_students(students: list[dict], ident) -> list[dict]:
+    """The student profiles a pile could belong to: those of its subject (a child in Math
+    and Reading has a profile for each)."""
+    if not ident:
+        return students
+    subj = levels.subject_of(ident[0])
+    return [s for s in students if levels.subject_name(s.get("subject")) == subj]
 
 
 def pair_passes(up: list[dict], down: list[dict], default_reversed: bool) -> dict:
@@ -278,8 +290,8 @@ def split_dropped_names(runs: list[dict], sheets: list[dict], students: list[dic
             continue
         tail = rs[named_at[-1] + 1:]
         mine = [n for n in [r.get("name") or ""] + [x["own"] for x in rs if x["own"]] if n]
-        others = [st for st in students if all(name_score(n, st) < 0.85 for n in mine)]
         start = tail[0]["ident"]
+        others = [st for st in subject_students(students, start) if all(name_score(n, st) < 0.85 for n in mine)]
         if not any(seq_fit(start, expected.get(st["id"]))[0] >= PLAUSIBLE for st in others):
             out.append(r)
             continue
@@ -419,6 +431,8 @@ def seq_fit(run_first: tuple[str, int], expected: tuple[str, int] | None) -> tup
     -1 means the student has no position yet."""
     if not expected or not expected[0]:
         return -1.0, "new"  # nothing to compare with
+    if levels.subject_of(run_first[0]) != levels.subject_of(expected[0]):
+        return 0.0, "far"  # another subject's sheets
     d = linear(*run_first) - linear(*expected)
     if d == 0:
         return 1.0, "next"
@@ -454,16 +468,21 @@ def match_runs(runs: list[dict], sheets: list[dict], students: list[dict], expec
             continue
         first = min((s["ident"] for s in rs), key=lambda x: linear(*x))
         last = max((s["ident"] for s in rs), key=lambda x: linear(*x))
+        studs = subject_students(students, first)
         if r.get("state") == "confirmed" and r.get("student_id"):
             res = {"student_id": r["student_id"], "state": "confirmed", "reason": "", "suggestions": [], "tags": []}
+        elif not studs:
+            subj = "Reading" if levels.subject_of(first[0]) == "reading" else "Math"
+            res = {"student_id": None, "state": "unknown", "reason": f"These are {subj} sheets, and no student is in {subj} yet.",
+                   "suggestions": [], "tags": []}
         else:
-            res = _decide(r, rs, first, students, exp)
-            gap = _small_gap(r, rs, res, prev, sheets, students, exp)
+            res = _decide(r, rs, first, studs, exp)
+            gap = _small_gap(r, rs, res, prev, sheets, studs, exp)
             if gap and (res["state"] != "auto" or res["student_id"] == gap["student_id"]):
                 res = gap  # the pile before carries on with a sheet or two missing
-            res = _own_conflict(rs, res, students) or res
-            res = _shuffled_overlap(r, rs, res, students, exp) or res
-            res = _head_points_elsewhere(runs, r, res, sheets, students, exp) or res
+            res = _own_conflict(rs, res, studs) or res
+            res = _shuffled_overlap(r, rs, res, studs, exp) or res
+            res = _head_points_elsewhere(runs, r, res, sheets, studs, exp) or res
         sid = res["student_id"]
         if sid and res["state"] in ("auto", "confirmed"):
             fit = seq_fit(first, exp.get(sid))[1]

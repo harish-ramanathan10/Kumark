@@ -19,6 +19,7 @@ import traceback
 from pathlib import Path
 
 from . import ai, config, corrections, db, grades, pdfio, sorting, workloads
+from . import levels
 from .levels import label, linear, level_rank, next_position
 
 MAX_PAGES_PER_FILE = 110  # 50 sheets both sides, with room to spare
@@ -172,7 +173,7 @@ def _save_page(p: dict, res: dict, s) -> None:
             "number_box": json.dumps(q.get("number_box") or []), "needs_review": int(q["confidence"] < s.review_threshold),
         })
     blank = res["blank"] or (not res["questions"] and not res["level"] and not res["sheet_number"])
-    db.update("page", p["id"], {"sheet_label": res["sheet_label"], "level": res["level"], "sheet_number": res["sheet_number"],
+    db.update("page", p["id"], {"sheet_label": res["sheet_label"], "subject": res.get("subject") or "math", "level": res["level"], "sheet_number": res["sheet_number"],
                                  "side": res["side"], "time_start": res["time_start"], "time_end": res["time_end"],
                                  "minutes": res["minutes"], "topic": res["topic"], "status": "graded",
                                  "grade_table": json.dumps(res.get("grade_table") or []), "written_name": res["written_name"],
@@ -284,23 +285,35 @@ def _faces(stack_id: int, st: dict) -> tuple[list[tuple[dict, dict]], dict | Non
 
 
 def _expected(stack_id: int, students: list[dict]) -> dict:
-    """Where each student left off: their saved position, or further if a
-    package from another stack (approved or not) already goes past it."""
+    """Where each student left off, as (level key, sheet): their saved position, or
+    further if a package from another stack (approved or not) already goes past it."""
     out = {}
     for s in students:
-        best = (s["level"], s["next_sheet"]) if s["level"] and s.get("sheet_known", 1) else None
+        subj = levels.subject_name(s.get("subject"))
+        best = (levels.key(s["level"], subj), s["next_sheet"]) if s["level"] and s.get("sheet_known", 1) else None
         for r in db.q("""SELECT p.level, MAX(p.sheet_number) n FROM page p JOIN submission sb ON sb.id=p.submission_id
                          WHERE sb.student_id=? AND (sb.stack_id IS NULL OR sb.stack_id<>?) AND p.level<>'' AND p.sheet_number IS NOT NULL
                          GROUP BY p.level""", (s["id"], stack_id)):
-            nxt = next_position(r["level"], r["n"])
+            nxt = next_position(levels.key(r["level"], subj), r["n"])
             if not best or linear(*nxt) > linear(*best):
                 best = nxt
         out[s["id"]] = best
     return out
 
 
+def pile_subject(stack_id: int, run_id: int) -> str:
+    """The subject of a pile's sheets, for a student added from it."""
+    r = db.one("SELECT start_idx, end_idx FROM stack_run WHERE id=? AND stack_id=?", (run_id, stack_id))
+    if not r:
+        return "math"
+    for p in db.q("""SELECT subject, level FROM page WHERE stack_id=? AND sheet_idx BETWEEN ? AND ? AND level<>''
+                     ORDER BY sheet_idx""", (stack_id, r["start_idx"], r["end_idx"])):
+        return levels.guess_subject(p["level"]) or levels.subject_name(p["subject"])
+    return "math"
+
+
 def _students() -> list[dict]:
-    rows = db.q("SELECT id, name, short_name, level, next_sheet, sheet_known, workload, workload_pos FROM student WHERE active=1")
+    rows = db.q("SELECT id, name, short_name, subject, level, next_sheet, sheet_known, workload, workload_pos FROM student WHERE active=1")
     for r in rows:
         r["workload"] = workloads.parse(_j(r["workload"], []) if (r["workload"] or "").startswith("[") else r["workload"]) if r["workload"] else []
     return rows
@@ -379,8 +392,9 @@ def _already_marked(stack_id: int, sheets: list[dict], decisions: dict) -> tuple
             continue
         lv, n = s["ident"]
         olds = db.q("""SELECT p.fingerprint, sb.approved_at FROM page p JOIN submission sb ON sb.id=p.submission_id
-                       WHERE sb.status='approved' AND (sb.stack_id IS NULL OR sb.stack_id<>?) AND p.level=? AND p.sheet_number=?""",
-                    (stack_id, lv, n))
+                       WHERE sb.status='approved' AND (sb.stack_id IS NULL OR sb.stack_id<>?) AND p.level=? AND p.sheet_number=?
+                       AND COALESCE(NULLIF(p.subject,''),'math')=?""",
+                    (stack_id, levels.plain(lv), n, levels.subject_of(lv)))
         hit = next((o for o in olds if pdfio.same_picture(o["fingerprint"], s["up"]["fingerprint"])
                     or pdfio.same_picture(o["fingerprint"], s["down"]["fingerprint"])), None)
         if hit:
@@ -514,7 +528,7 @@ def _apply_packages(stack_id: int, desired: list[dict]) -> None:
             continue
         sid = db.insert("submission", {
             "student_id": p["student_id"], "kind": "package", "stack_id": stack_id, "stack_pos": p["stack_pos"],
-            "level": p["level"], "first_sheet": p["first"], "sheet_count": p["count"], "page_count": len(p["page_ids"]),
+            "level": levels.plain(p["level"]), "first_sheet": p["first"], "sheet_count": p["count"], "page_count": len(p["page_ids"]),
             "filename": f"Stack {stack_id}", "pdf_path": "", "status": "graded", "message": "", "created_at": st["created_at"],
             "graded_at": time.time(), "model": config.get_settings().gemini_model, "summary": "{}",
             "tags": json.dumps(p["tags"] + [f"missing:{n}" for n in p["missing"]]), "workload_index": p["index"]})
@@ -599,8 +613,13 @@ def assign(stack_id: int, run_id: int, student_id: int | None) -> dict:
     r = db.one("SELECT * FROM stack_run WHERE id=? AND stack_id=?", (run_id, stack_id))
     if not r:
         raise StackError("That pile isn't part of this stack")
-    if student_id is not None and not db.one("SELECT id FROM student WHERE id=?", (student_id,)):
-        raise StackError("Student not found")
+    if student_id is not None:
+        st = db.one("SELECT id, subject FROM student WHERE id=?", (student_id,))
+        if not st:
+            raise StackError("Student not found")
+        subj = pile_subject(stack_id, run_id)
+        if levels.subject_name(st["subject"]) != subj:
+            raise StackError(f"These are {subj.title()} sheets. Choose the student's {subj.title()} profile.")
     return _with_rollback(stack_id, lambda: db.update("stack_run", run_id, {"student_id": student_id, "state": "confirmed" if student_id else "unknown"}))
 
 
@@ -763,7 +782,7 @@ def get(stack_id: int) -> dict:
                     FROM page WHERE stack_id=? ORDER BY part, pass_no, pass_pos""", (stack_id,))
     out["pages_read"] = sum(1 for p in pages if p["status"] == "graded")
     out["page_thumbs"] = [{"id": p["id"], "status": p["status"]} for p in pages]
-    students = {s["id"]: s for s in db.q("SELECT id, name, short_name, level, next_sheet FROM student")}
+    students = {s["id"]: s for s in db.q("SELECT id, name, short_name, subject, level, next_sheet FROM student")}
     runs = _runs(stack_id) if st["status"] in SORTED or st["status"] == "blocked" else []
     run_out = []
     color_of: dict = {}
@@ -778,9 +797,10 @@ def get(stack_id: int) -> dict:
             elif x in students:
                 sugg.append({"id": x, "name": students[x]["name"]})
         run_out.append({"id": r["id"], "start": r["start"], "end": r["end"], "student_id": sid,
-                        "student_name": students.get(sid, {}).get("name") if sid else None, "state": r["state"],
+                        "student_name": students.get(sid, {}).get("name") if sid else None,
+                        "student_subject": levels.subject_name(students.get(sid, {}).get("subject")) if sid else None, "state": r["state"],
                         "written_name": r["written_name"], "reason": r["reason"], "suggestions": sugg, "tags": r["tags"],
-                        "color": color_of.get(sid)})
+                        "color": color_of.get(sid), "subject": pile_subject(stack_id, r["id"])})
     out["runs"] = run_out
     excluded = set(decisions.get("excluded", []))
     sheets: dict[int, dict] = {}
@@ -823,7 +843,7 @@ def get(stack_id: int) -> dict:
                           "suggestions": r["suggestions"], "start": r["start"], "end": r["end"]})
     items += decisions.get("items", [])
     out["items"] = items
-    out["packages"] = db.q("""SELECT s.id, s.student_id, st.name student_name, s.level, s.first_sheet, s.sheet_count, s.page_count, s.status,
+    out["packages"] = db.q("""SELECT s.id, s.student_id, st.name student_name, st.subject student_subject, s.level, s.first_sheet, s.sheet_count, s.page_count, s.status,
                                      s.score, s.max_score, s.minutes, s.grades, s.tags, s.stack_pos, s.created_at, s.graded_at, s.approved_at, s.reviewed_at,
                                      (SELECT COUNT(*) FROM question q WHERE q.submission_id=s.id AND q.needs_review=1 AND q.reviewed_at IS NULL) pending_review
                               FROM submission s JOIN student st ON st.id=s.student_id WHERE s.stack_id=? ORDER BY s.stack_pos, s.id""", (stack_id,))
