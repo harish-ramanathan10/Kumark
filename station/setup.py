@@ -322,7 +322,23 @@ def overlay(attempt: int = 1) -> list[tuple[str, Path]]:
     one = next(sh for sh in sheets if (sh["up"]["code"] or "")[:1] == "1")
     face = "down" if one["up"]["code"] == "1a" else "up"
     plan = corrections.plan_print(sheets, top, face, s)
+    # what these test marks were printed with: the answer about them corrects this, not whatever was saved since
+    (_dir() / f"printed_try{attempt}.json").write_text(json.dumps({k: getattr(s, k) for k in _PRINT_KEYS}), encoding="utf-8")
     return corrections.build_print(plan, _dir(), f"test_marks_try{attempt}", s)
+
+
+_PRINT_KEYS = ("print_reverse", "print_swap_faces", "print_rotate_first", "print_rotate_second", "print_simplex_second_reverse",
+               "offset_first_x_mm", "offset_first_y_mm", "offset_second_x_mm", "offset_second_y_mm")
+
+
+def _printed_with(attempt: int) -> dict:
+    s = config.get_settings()
+    base = {k: getattr(s, k) for k in _PRINT_KEYS}
+    try:
+        base.update(json.loads((_dir() / f"printed_try{attempt}.json").read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        pass
+    return base
 
 
 def answer(data: dict) -> dict:
@@ -335,6 +351,8 @@ def answer(data: dict) -> dict:
     on side A and side B.
     """
     s = config.get_settings()
+    # corrections are worked out from the settings that print used, so saving the same answer twice changes nothing
+    base = _printed_with(2 if str(data.get("attempt")) == "2" else 1)
     q1, q2, q3 = (str(data.get(k) or "").lower() for k in ("q1", "q2", "q3"))
     up1, up2 = bool(data.get("q1_upside")), bool(data.get("q2_upside"))
     ch: dict = {}
@@ -343,16 +361,16 @@ def answer(data: dict) -> dict:
     if q1 not in valid:
         return {"ok": False, "advice": ["If side A of sheet 1 has no label, check that the sheets were loaded with sheet 1 on top "
                                         "and side A facing down, then print the test marks again."], "settings": config.public_settings()}
-    reverse, swap = s.print_reverse, s.print_swap_faces
+    reverse, swap = base["print_reverse"], base["print_swap_faces"]
     if q1[0] == "3":
         reverse = not reverse
     if q1[1] == "b":
         swap = not swap
-    rot = {"first": s.print_rotate_first, "second": s.print_rotate_second}
-    simplex_rev = s.print_simplex_second_reverse
+    rot = {"first": base["print_rotate_first"], "second": base["print_rotate_second"]}
+    simplex_rev = base["print_simplex_second_reverse"]
 
     def slot_now(code: str) -> str:  # which slot held this face's marks in the print just made
-        return "first" if (code[1] == "a") != s.print_swap_faces else "second"
+        return "first" if (code[1] == "a") != base["print_swap_faces"] else "second"
     if up1:
         rot[slot_now(q1)] = not rot[slot_now(q1)]
     if q2 in valid:
@@ -376,7 +394,7 @@ def answer(data: dict) -> dict:
                 err = 0.0
             if err:
                 key = f"offset_{slot}_{axis}_mm"
-                ch[key] = getattr(s, key) - err
+                ch[key] = base[key] - err
     done = good and not advice and not any(float(data.get(k) or 0) for k in ("a_dx", "a_dy", "b_dx", "b_dy"))
     if done:
         ch["setup_done"] = True

@@ -1321,7 +1321,7 @@ async function setupDialog() {
         <div class="three"><label class="field"><span>Sheet 1, side A</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
           <label class="field"><span>Sheet 1, side B</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
           <label class="field"><span>Sheet 3, side A</span><select class="inp" name="q3">${opt('q3', '3a')}</select></label></div>
-        <p class="mu" style="margin:4px 0 0">Off-centre? Enter millimetres (right and down are positive).</p>
+        <p class="mu" style="margin:4px 0 0">Cross off-centre? Enter how far it sits from the centre, in mm (right and down are positive).</p>
         <div class="four"><label class="field"><span>Side A, right</span><input class="inp" name="a_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side A, down</span><input class="inp" name="a_dy" inputmode="decimal" placeholder="0"></label>
           <label class="field"><span>Side B, right</span><input class="inp" name="b_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side B, down</span><input class="inp" name="b_dy" inputmode="decimal" placeholder="0"></label></div>
         <div id="sadvice"></div>
@@ -1338,7 +1338,7 @@ async function setupDialog() {
     if (f) f.onsubmit = async e => {
       e.preventDefault();
       const data = Object.fromEntries(new FormData(f));
-      data.q1_upside = !!data.q1_upside; data.q2_upside = !!data.q2_upside;
+      data.q1_upside = !!data.q1_upside; data.q2_upside = !!data.q2_upside; data.attempt = st.attempt;
       const btn = f.querySelector('button[type=submit]');
       await withBusy(btn, async () => {
         const r = await post('/api/setup/answer', data);

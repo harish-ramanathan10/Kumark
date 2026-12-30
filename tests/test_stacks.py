@@ -264,9 +264,18 @@ def test_printer_setup(http):
     st = r["settings"]
     assert st["print_reverse"] and st["print_rotate_second"] and not st["print_swap_faces"] and st["offset_first_x_mm"] == -1.5
     assert not r["done"]
-    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a"})
-    assert r["done"] and r["settings"]["setup_done"]
-    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3b"})
+    # saving the same answer about the same print again replaces it: nothing flips back, the offset doesn't double
+    r = http("/api/setup/answer", {"q1": "3a", "q2": "3b", "q2_upside": True, "a_dx": 1.5, "attempt": 1})
+    st = r["settings"]
+    assert st["print_reverse"] and st["print_rotate_second"] and st["offset_first_x_mm"] == -1.5
+    # the second try is printed with the fix, so its answer adds to it
+    http("/api/setup/marks", {"attempt": 2})
+    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a", "a_dx": 0.5, "attempt": 2})
+    assert r["settings"]["offset_first_x_mm"] == -2.0 and r["settings"]["print_reverse"] and not r["done"]
+    http("/api/setup/marks", {"attempt": 2})
+    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a", "attempt": 2})
+    assert r["done"] and r["settings"]["setup_done"] and r["settings"]["offset_first_x_mm"] == -2.0
+    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3b", "attempt": 2})
     assert "Skip Blank Page" in r["advice"][0]
     http("/api/setup/reset", {})
     assert not config.get_settings().print_reverse
