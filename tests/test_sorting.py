@@ -335,19 +335,20 @@ def test_print_files_double_sided_and_one_side(tmp_path):
     assert all(len(PdfReader(str(f[1])).pages) == 3 for f in files)
 
 
-def test_one_side_at_a_time_prints_a_sides_then_b_sides_reversed(tmp_path, monkeypatch):
-    """This printer's way: every side A in stack order, then every side B in reverse order, whatever an
-    older printer's setup learnt; the turned-over sheet still gets its side A marks first."""
+def test_one_side_at_a_time_side_a_up(tmp_path, monkeypatch):
+    """This printer's way, stack loaded side A up: every side B in stack order (the printer marks the side
+    facing down), then the pile turned over and every side A in the same order, whatever an older
+    printer's setup learnt; the turned-over sheet still gets the right marks on each side."""
     one = settings(print_mode="simplex", print_swap_faces=True, print_reverse=True, print_rotate_first=True)
     plan = corrections.plan_print(example(), "first", "down", one)
     written = []
     monkeypatch.setattr(corrections, "_draw", lambda c, m, w, h, ox, oy: written.append(m["code"]))
     files = corrections.build_print(plan, tmp_path, "t", one)
     firsts = [p["page"]["code"] for p in plan if p["slot"] == "first"]
-    assert firsts == ["C131a", "C132a", "A152a"] and not any(p["rotate"] for p in plan)
+    assert firsts == ["C131b", "C132b", "A152b"] and not any(p["rotate"] for p in plan)
     assert [f[0] for f in files] == ["first", "second"]  # written in that order: first file, then second
-    assert written == ["C131a", "C132a", "A152a", "A152b", "C132b", "C131b"]
-    assert plan[4]["marks"][0]["rot"] == 180  # the upside-down sheet keeps its turned marks
+    assert written == ["C131b", "C132b", "A152b", "C131a", "C132a", "A152a"]
+    assert plan[5]["marks"][0]["rot"] == 180  # the upside-down sheet keeps its turned marks
 
 
 # ------------------------------------------------------------------ random stacks

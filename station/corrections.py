@@ -129,16 +129,19 @@ def plan_print(sheets: list[dict], top: str, face: str, s) -> list[dict]:
 
 
 def _plan_one_side(sheets: list[dict]) -> list[dict]:
-    """One side at a time, the way the Brother MFC-L2740DW takes the stack: the first run prints every
-    sheet's side A in stack order, the second run every side B in reverse order (build_print reverses
-    the second file). Each sheet's side A is found from what was read on it, so a sheet that went
-    through the scanner turned over still gets its side A marks first."""
+    """One side at a time on the Brother MFC-L2740DW, with the stack loaded side A up, top sheet first.
+    The printer prints on the side facing down, so the first run marks every side B in stack order. Its
+    face-down output tray stacks them last sheet on top; turning that pile over (side to side, like a
+    page) puts side A down with the first sheet on top again, so the second run marks every side A in
+    the same order. Each sheet's side A is found from what was read on it, so a sheet that went through
+    the scanner turned over still gets the right marks on each side."""
     out = []
     for sh in sheets:
         up_side = str((sh.get("up") or {}).get("side") or "")
         down_side = str((sh.get("down") or {}).get("side") or "")
         a_face = "down" if down_side == "a" and up_side != "a" else "up"
-        for slot, fc in (("first", a_face), ("second", "down" if a_face == "up" else "up")):
+        b_face = "down" if a_face == "up" else "up"
+        for slot, fc in (("first", b_face), ("second", a_face)):
             out.append({"sheet": sh["idx"], "slot": slot, "face": fc, "page": sh.get(fc),
                         "marks": list(sh.get(f"{fc}_marks") or []), "rotate": False})
     return out
@@ -173,7 +176,7 @@ def build_print(plan: list[dict], out_dir: Path, name: str, s) -> list[tuple[str
 
     if s.print_mode == "simplex":
         firsts = [p for p in plan if p["slot"] == "first"]
-        seconds = list(reversed([p for p in plan if p["slot"] == "second"]))  # B sides go back in reversed
+        seconds = [p for p in plan if p["slot"] == "second"]  # the turned-over pile is back in stack order
         return [("first", write(firsts, out_dir / f"{name}_first.pdf", "Corrections, first side")),
                 ("second", write(seconds, out_dir / f"{name}_second.pdf", "Corrections, second side"))]
     return [("both", write(plan, out_dir / f"{name}.pdf", "Corrections, double-sided"))]
