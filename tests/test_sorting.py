@@ -284,7 +284,7 @@ def settings(**kw):
 def example():
     """The plan's worked example: C 131 normal, C 132 turned over, A 152 upside down."""
     def pg(code):
-        return {"code": code, "width_pt": 612, "height_pt": 792}
+        return {"code": code, "side": code[-1], "width_pt": 612, "height_pt": 792}
     mk = lambda code, rot=0: [{"kind": "cross", "x": 0.2, "y": 0.3, "size": 0.05, "rot": rot, "code": code}]
     return [
         {"idx": 0, "up": pg("C131a"), "down": pg("C131b"), "up_marks": mk("C131a"), "down_marks": mk("C131b")},
@@ -328,9 +328,26 @@ def test_print_files_double_sided_and_one_side(tmp_path):
     plan = corrections.plan_print(example(), "first", "down", settings())
     files = corrections.build_print(plan, tmp_path, "t", settings())
     assert [f[0] for f in files] == ["both"] and len(PdfReader(str(files[0][1])).pages) == 6
-    files = corrections.build_print(plan, tmp_path, "t", settings(print_mode="simplex", print_simplex_second_reverse=True))
+    one = settings(print_mode="simplex", print_swap_faces=True, print_reverse=True, print_rotate_second=True)
+    plan = corrections.plan_print(example(), "last", "up", one)
+    files = corrections.build_print(plan, tmp_path, "t", one)
     assert [f[0] for f in files] == ["first", "second"]
     assert all(len(PdfReader(str(f[1])).pages) == 3 for f in files)
+
+
+def test_one_side_at_a_time_prints_a_sides_then_b_sides_reversed(tmp_path, monkeypatch):
+    """This printer's way: every side A in stack order, then every side B in reverse order, whatever an
+    older printer's setup learnt; the turned-over sheet still gets its side A marks first."""
+    one = settings(print_mode="simplex", print_swap_faces=True, print_reverse=True, print_rotate_first=True)
+    plan = corrections.plan_print(example(), "first", "down", one)
+    written = []
+    monkeypatch.setattr(corrections, "_draw", lambda c, m, w, h, ox, oy: written.append(m["code"]))
+    files = corrections.build_print(plan, tmp_path, "t", one)
+    firsts = [p["page"]["code"] for p in plan if p["slot"] == "first"]
+    assert firsts == ["C131a", "C132a", "A152a"] and not any(p["rotate"] for p in plan)
+    assert [f[0] for f in files] == ["first", "second"]  # written in that order: first file, then second
+    assert written == ["C131a", "C132a", "A152a", "A152b", "C132b", "C131b"]
+    assert plan[4]["marks"][0]["rot"] == 180  # the upside-down sheet keeps its turned marks
 
 
 # ------------------------------------------------------------------ random stacks

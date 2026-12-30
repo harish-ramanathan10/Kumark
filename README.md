@@ -1,4 +1,4 @@
-# Kumark 3.5.5
+# Kumark 3.5.6
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -46,7 +46,9 @@ Built by Harish Ramanathan and Ryan Yao (Erindale Secondary School).
 6. **Print marking.** Once every workbook in the stack is reviewed, one button prints the marks straight onto
    the sheets in the tray, two-sided and at actual size. Each student's level and place
    move forward, and only ever forward. With **One side at a time** printing, Kumark prints
-   the first side, then asks you to put the stack back turned over.
+   every sheet's side A first (load the stack with the A sides facing down), then asks you to put
+   the stack back turned over and prints the B sides in reverse order, the way the Brother
+   MFC-L2740DW takes paper.
 
 No scanner set up? **Scan stack** opens the upload window instead, and **Stacks > Upload
 PDFs** always works: scan with the printer's own software and drop the PDFs in. Without a

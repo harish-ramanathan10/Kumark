@@ -110,6 +110,8 @@ def plan_print(sheets: list[dict], top: str, face: str, s) -> list[dict]:
     Each sheet gives two pages, its first and second slot. Returns
     [{"sheet", "slot": "first"|"second", "face": "up"|"down", "page", "marks", "rotate"}].
     """
+    if getattr(s, "print_mode", "") == "simplex":
+        return _plan_one_side(sheets)
     order = list(sheets) if top == "first" else list(reversed(sheets))
     if s.print_reverse:
         order.reverse()
@@ -123,6 +125,22 @@ def plan_print(sheets: list[dict], top: str, face: str, s) -> list[dict]:
             page = sh.get(fc)
             marks = list(sh.get(f"{fc}_marks") or [])
             out.append({"sheet": sh["idx"], "slot": slot, "face": fc, "page": page, "marks": turned(marks) if rotate else marks, "rotate": rotate})
+    return out
+
+
+def _plan_one_side(sheets: list[dict]) -> list[dict]:
+    """One side at a time, the way the Brother MFC-L2740DW takes the stack: the first run prints every
+    sheet's side A in stack order, the second run every side B in reverse order (build_print reverses
+    the second file). Each sheet's side A is found from what was read on it, so a sheet that went
+    through the scanner turned over still gets its side A marks first."""
+    out = []
+    for sh in sheets:
+        up_side = str((sh.get("up") or {}).get("side") or "")
+        down_side = str((sh.get("down") or {}).get("side") or "")
+        a_face = "down" if down_side == "a" and up_side != "a" else "up"
+        for slot, fc in (("first", a_face), ("second", "down" if a_face == "up" else "up")):
+            out.append({"sheet": sh["idx"], "slot": slot, "face": fc, "page": sh.get(fc),
+                        "marks": list(sh.get(f"{fc}_marks") or []), "rotate": False})
     return out
 
 
@@ -155,9 +173,7 @@ def build_print(plan: list[dict], out_dir: Path, name: str, s) -> list[tuple[str
 
     if s.print_mode == "simplex":
         firsts = [p for p in plan if p["slot"] == "first"]
-        seconds = [p for p in plan if p["slot"] == "second"]
-        if s.print_simplex_second_reverse:
-            seconds.reverse()
+        seconds = list(reversed([p for p in plan if p["slot"] == "second"]))  # B sides go back in reversed
         return [("first", write(firsts, out_dir / f"{name}_first.pdf", "Corrections, first side")),
                 ("second", write(seconds, out_dir / f"{name}_second.pdf", "Corrections, second side"))]
     return [("both", write(plan, out_dir / f"{name}.pdf", "Corrections, double-sided"))]
