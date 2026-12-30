@@ -480,7 +480,7 @@ function drawGradingProgress() {
   const doneN = s.pages.filter(p => p.status === 'graded').length;
   const k = s.status === 'queued' ? 0 : Math.max(s.progress || 0, doneN / Math.max(1, s.pages.length));
   const html = `<div class="sun"><span>${ic('up', 26, 2.6)}</span></div>
-    <div><h2>${s.status === 'queued' ? (s.queue_position > 1 ? `Waiting in line · ${s.queue_position - 1} ahead` : 'Starting…') : esc(s.message || 'Marking…')}</h2><div class="mu" style="margin-top:4px">${s.status === 'queued' ? 'Worksheets are marked one at a time.' : 'You can leave this page; marking carries on.'}</div></div>
+    <div><h2>${s.status === 'queued' ? (s.queue_position > 1 ? `Waiting in line · ${s.queue_position - 1} ahead` : 'Starting…') : esc(s.message || 'Marking…')}</h2></div>
     <div class="bar"><i style="width:${Math.round(k * 100)}%"></i></div>
     <div class="thumbs">${s.pages.map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (s.status === 'grading' && i === doneN ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
   if (!g.innerHTML) { g.innerHTML = html; return; }
@@ -755,7 +755,7 @@ function drawStackProgress() {
   const pct = Math.round(Math.max(k.progress || 0, done / total * 0.94) * 100);
   const head = k.status === 'sorting' ? 'Sorting the stack…' : k.queue_position > 1 ? `Waiting in line · ${k.queue_position - 1} ahead` : esc(k.message || 'Reading…');
   const html = `<div class="sun"><span>${ic('stack', 26)}</span></div>
-    <div><h2>${head}</h2><div class="mu" style="margin-top:4px">${S.settings && S.settings.scanner_ready ? 'While it reads, put the stack in the paper tray just as it came out.' : 'You can leave this page while it reads.'}</div></div>
+    <div><h2>${head}</h2></div>
     <div class="bar"><i style="width:${pct}%"></i></div>
     <div class="thumbs">${(k.page_thumbs || []).map((p, i) => `<div class="thumb ${p.status === 'graded' ? 'done' : (i === done ? 'now' : '')}" style="background-image:url('/api/pages/${p.id}/image.png?w=160')"></div>`).join('')}</div>`;
   if (!g.innerHTML) { g.innerHTML = html; return; }
@@ -840,7 +840,7 @@ function pickStudent(runId) {
     const items = S.students.filter(s => (s.subject || 'math') === subj && (!q || s.name.toLowerCase().includes(q)));
     let html = items.map(s => `<button class="sopt" data-sid="${s.id}">${av(s)}<div><b>${esc(s.name)}</b><small>${s.level ? esc(levelOf(s)) : 'New student'}</small></div></button>`).join('');
     if (st.q.trim() && !items.some(s => s.name.toLowerCase() === q)) html += `<button class="sopt" data-new="1"><span class="av" style="background:var(--brand);color:#fff">${ic('plus', 16, 2.6)}</span><div><b>Add “${esc(st.q.trim())}”</b><small>New student</small></div></button>`;
-    $('pklist').innerHTML = html || '<div class="mu" style="padding:12px">Type a name to add a student.</div>';
+    $('pklist').innerHTML = html;
   };
   $('pkq').addEventListener('input', e => { st.q = e.target.value; list(); });
   $('pklist').addEventListener('click', async e => {
@@ -964,11 +964,8 @@ function newStack({ file = null, stackId = null, part = null } = {}) {
 /* ---- printing ---- */
 function markingDialog() {
   const k = S.stack, set = S.settings || {};
-  const direct = set.printer_ready, simplex = set.print_mode === 'simplex';
-  const d = openDialog(`<h2 id="dlgTitle">Print marking</h2>
-    <div class="sub">Load the stack the same way as in printer setup.</div>
+  openDialog(`<h2 id="dlgTitle">Print marking</h2>
     ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
-    ${direct ? '' : `<ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>`}
     <div id="pfiles"></div>
     <div class="acts"><button class="btn g" data-act="close">Cancel</button><button class="btn p" id="pmake">${ic('print', 18)}Print marking</button></div>`, { wide: true });
   const done = r => {
@@ -998,9 +995,7 @@ function printDialog({ packageId = null, finished = false } = {}) {
   const pkg = packageId && S.ws ? S.ws : null;
   const simplex = set.print_mode === 'simplex';
   openDialog(`<h2 id="dlgTitle">${pkg ? `Print ${esc(first(pkg.student_name))}’s package` : finished ? 'Print the finished students' : 'Print the stack'}</h2>
-    <div class="sub">${pkg ? 'Load only this package’s sheets, the same way as in printer setup.' : 'Load the stack the same way as in printer setup.'}</div>
     ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
-    <ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>
     <div id="pfiles"></div>
     <div class="acts"><button class="btn g" data-act="close">Close</button><button class="btn p" id="pmake">${ic('print', 18)}Make print file${simplex ? 's' : ''}</button></div>`, { wide: true });
   $('pmake').onclick = withBusy($('pmake'), async () => {
@@ -1127,7 +1122,7 @@ async function pSettings() {
         <div class="srow"><div class="l"><b>Scanner</b></div><div class="keyrow"><select class="inp sel" id="scanDev" data-k="scanner_device"><option value="">None · upload PDFs</option>${s.scanner_device ? `<option value="${esc(s.scanner_device)}" selected>${s.scanner_device === 'demo' ? 'Demo scanner' : 'Saved scanner'}</option>` : ''}</select><select class="inp sel sm2" data-k="scan_type">${opt('scan_type', 'flip_reversed', 'One side · backs reversed')}${opt('scan_type', 'flip_same', 'One side · backs in order')}${opt('scan_type', 'both', 'Both sides at once')}</select></div></div>
         <div class="srow"><div class="l"><b>Printer</b></div><div class="keyrow"><select class="inp sel" id="prnDev" data-k="printer_name"><option value="">None · open a print file</option>${s.printer_name ? `<option selected>${esc(s.printer_name)}</option>` : ''}</select><select class="inp sel sm2" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div></div>
         <div class="srow"><div class="l"><b>Printer setup</b></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
-        <div class="srow shiftrow"><div class="l"><b>Mark shift</b><small>Millimetres, right and down positive</small></div><div class="shifts">${SHIFTS.map(([sd, ax, l]) => `<label><span>${l.replace('Side ', '').replace(',', '')}</span><input class="inp" data-k="offset_${sd}_${ax}_mm" inputmode="decimal" value="${mm(s[`offset_${sd}_${ax}_mm`])}"></label>`).join('')}</div></div>
+        <div class="srow shiftrow"><div class="l"><b>Mark shift (mm)</b></div><div class="shifts">${SHIFTS.map(([sd, ax, l]) => `<label><span>${l.replace('Side ', '').replace(',', '')}</span><input class="inp" data-k="offset_${sd}_${ax}_mm" inputmode="decimal" value="${mm(s[`offset_${sd}_${ax}_mm`])}"></label>`).join('')}</div></div>
       </div></div>
       <div class="sgroup"><h2>Marking</h2><div class="card">
         <div class="srow"><div class="l"><b>Tick correct questions</b></div>${sw('overlay_correct', s.overlay_correct)}</div>
@@ -1267,7 +1262,7 @@ async function setupDialog() {
   setupOpening = true;
   try { S.settings = await api('/api/settings'); } catch (e) { /* keep what the page has */ } finally { setupOpening = false; }
   const set = S.settings || {};
-  const two = set.scanner_mode === 'one_side', simplex = set.print_mode === 'simplex';
+  const two = set.scanner_mode === 'one_side';
   const demo = set.ai_provider === 'demo', scan = set.scanner_ready;
   const st = { step: 1, scans: {}, check: null, attempt: 1, checkedAt: 0 };
   const d = openDialog(`<h2 id="dlgTitle">Printer setup</h2><div id="sbody"></div>`, { wide: true });
@@ -1296,7 +1291,7 @@ async function setupDialog() {
       <div class="dzs">${(two ? [[1, 'First pass'], [2, 'Second pass']] : [[0, 'Scan']]).map(([p, l]) => `<div class="dz sdz ${st.scans[p] ? 'has' : ''}" data-pass="${p}" role="button" tabindex="0"><div class="sun"><span>${st.scans[p] ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${l}</b><small>${st.scans[p] ? esc(st.scans[p]) : 'PDF'}</small></div>`).join('')}</div>
       ${checked}
       <div class="acts">${demo ? '<button class="btn g" data-s="simulate">Use simulated scans</button>' : ''}<span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${Object.keys(st.scans).length >= (two ? 2 : 1) ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check the scan'}</button></div>`;
-    if (st.step === 3) body = `<p>Put the test sheets in the paper tray the way you’ll load worksheets. ${set.printer_ready ? '' : `Print ${simplex ? 'the first file, turn the stack over, then the second' : '2-sided, long edge, actual size, Skip Blank Page off'}.`}</p>
+    if (st.step === 3) body = `<p>Put the test sheets in the paper tray the way you’ll load worksheets.</p>
       <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
       <div class="acts"><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="next">They’re printed</button></div>`;
     if (st.step === 4) body = `<p>What’s in each ${st.attempt === 2 ? '“Second try”' : '“First try”'} square? Sheet 2, side B stays empty on purpose.</p>
@@ -1304,7 +1299,7 @@ async function setupDialog() {
         <div class="three"><label class="field"><span>Sheet 1, side A</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
           <label class="field"><span>Sheet 1, side B</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
           <label class="field"><span>Sheet 3, side A</span><select class="inp" name="q3">${opt('q3', '3a')}</select></label></div>
-        <p class="mu" style="margin:4px 0 0">Mark shift in mm, right and down positive. Cross off-centre? Change it from here.</p>
+        <p class="mu" style="margin:4px 0 0">Mark shift (mm)</p>
         <div class="four">${shiftFields(S.settings || set)}</div>
         <div id="sadvice"></div>
         <div class="acts"><button type="button" class="btn g" data-s="back">Back</button><button class="btn p" type="submit">Save</button></div></form>`;
@@ -1505,7 +1500,7 @@ function confirmDialog(title, text, label, fn) {
 function detailsDialog() {
   const s = S.ws;
   const d = openDialog(`<h2 id="dlgTitle">Worksheet details</h2>
-    <form class="form" id="dform"><div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s.level || '')}" maxlength="3" placeholder="e.g. C"></label>
+    <form class="form" id="dform"><div class="two"><label class="field"><span>Level</span><input class="inp" name="level" value="${esc(s.level || '')}" maxlength="3"></label>
       <label class="field"><span>First sheet</span><input class="inp" name="first_sheet" value="${s.first_sheet || ''}" inputmode="numeric"></label></div>
       <div class="two"><label class="field"><span>Number of sheets</span><input class="inp" name="sheet_count" value="${s.sheet_count || ''}" inputmode="numeric"></label>
       <label class="field"><span>Student’s minutes</span><input class="inp" name="minutes" value="${s.minutes ?? ''}" inputmode="decimal"></label></div>

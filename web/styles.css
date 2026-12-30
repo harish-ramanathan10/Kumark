@@ -604,8 +604,6 @@ textarea.inp { height: auto; min-height: 92px; padding: 12px 14px; resize: verti
 .seg3 { display: flex; gap: 8px; flex-wrap: wrap; }
 .seg3 button { flex: 1 1 200px; min-height: 44px; padding: 8px 14px; border-radius: 12px; border: 1.5px solid var(--line); background: #fff; font-weight: 600; color: var(--tx2); text-align: left; transition: border-color .15s, color .15s, background .15s; }
 .seg3 button.on { border-color: var(--brand); color: var(--ink); background: var(--brand-tt); }
-.checks { margin: 14px 0 4px; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; color: var(--tx2); font-size: 13.5px; }
-.checks b { color: var(--ink); }
 .pready { display: flex; gap: 12px; align-items: flex-start; padding: 14px 16px; border-radius: 14px; background: color-mix(in srgb, var(--ok) 9%, transparent); color: var(--ink); margin-top: 14px; }
 .pready > .ic { color: var(--ok); flex: none; margin-top: 2px; }
 .pready p { margin: 4px 0 10px; color: var(--tx2); }

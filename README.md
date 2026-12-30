@@ -1,4 +1,4 @@
-# Kumark 3.5.0
+# Kumark 3.5.1
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -275,6 +275,15 @@ so a test stack never repeats earlier sheets. The questions are generated, not K
 material, and no Kumon logo is printed. In demo mode the printer setup can use simulated
 scans. Demo mode can't grade real worksheets.
 
+## Sample data
+
+For trying Kumark out or taking photos, close Kumark and double-click **`sample-data.bat`**.
+It saves a copy of the database in `data\backups`, removes every student, stack and
+worksheet (your account and settings stay), and adds 30 sample students (18 Math, 12
+Reading) with eight weeks of marked, printed stacks, so every page has something on it. The
+newest stack is left waiting for review. It runs in demo mode: nothing goes to Gemini or the
+printer. To undo it, copy the backup over `data\kumark.db` with Kumark closed.
+
 ## Tips for good results
 
 - Scan flat and upright, at 150 to 200 dpi. Take staples out and keep each student's
@@ -326,6 +335,7 @@ station/
   students.py      students (a profile per subject) and progress
   insights.py      overview and insights numbers
   samples.py       sample worksheets and stacks for demos and tests
+  sample_data.py   sample-data.bat: 30 sample students with eight weeks of history
   config.py, db.py settings (data/settings.json), .env, SQLite (data/kumark.db)
 web/               the app (HTML/CSS/JS, no build step)
 tests/             pytest suite
