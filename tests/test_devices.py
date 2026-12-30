@@ -185,3 +185,27 @@ def test_a_scan_windows_cant_pass_on_gets_a_plain_message(fake_windows):
     fake_windows["d"] = Device(2, quirk="nothing")
     with pytest.raises(devices.DeviceError, match="didn't pass the scan"):
         devices.scan_feeder(1, 1, False)
+
+
+def test_scanner_list_survives_a_broken_entry_and_labels_connections(fake_windows, monkeypatch):
+    import win32com.client as client
+
+    def info(dev_id, props, kind=1):
+        def get(name):
+            if name not in props:
+                raise ComError("no such property")
+            return types.SimpleNamespace(Value=props[name])
+        return types.SimpleNamespace(DeviceID=dev_id, Type=kind, Properties=get)
+
+    class Broken:
+        DeviceID, Type = "broken", 1
+
+        def Properties(self, name):
+            raise ComError("The device is offline")
+    infos = [info("wsd-1", {"Name": "DCP-L2550DW series", "Port": "WSD-12ab"}), Broken(),
+             info("printer", {"Name": "Printer part"}, kind=2),
+             info("usb-1", {"Name": "Brother Scanner c1", "Port": "\\\\.\\Usbscan0"})]
+    manager = types.SimpleNamespace(DeviceInfos=types.SimpleNamespace(Count=len(infos), Item=lambda i: infos[i - 1]))
+    monkeypatch.setattr(client, "Dispatch", lambda name: manager)
+    got = [(d["id"], d["name"]) for d in devices.scanners()]
+    assert got == [("usb-1", "Brother Scanner c1 (USB)"), ("broken", "Scanner"), ("wsd-1", "DCP-L2550DW series (Wi-Fi)")]

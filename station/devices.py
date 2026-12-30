@@ -12,6 +12,7 @@ whole flow can be tried, and tested, without the hardware.
 from __future__ import annotations
 
 import io
+import re
 import sys
 import time
 from pathlib import Path
@@ -68,13 +69,39 @@ def scanners() -> list[dict]:
             import win32com.client
             pythoncom.CoInitialize()
             dm = win32com.client.Dispatch("WIA.DeviceManager")
+            found = []
             for i in range(1, dm.DeviceInfos.Count + 1):
-                info = dm.DeviceInfos.Item(i)
-                if info.Type == _SCANNER_TYPE:
-                    out.append({"id": info.DeviceID, "name": str(info.Properties("Name").Value)})
+                try:  # one scanner that doesn't answer (asleep, off the network) mustn't hide the others
+                    info = dm.DeviceInfos.Item(i)
+                    if int(info.Type) != _SCANNER_TYPE:
+                        continue
+                    name = _info(info, "Name") or _info(info, "Description") or "Scanner"
+                    via = _connection(_info(info, "Port"))
+                    found.append({"id": str(info.DeviceID), "name": f"{name} ({via})" if via else name, "via": via})
+                except Exception:  # noqa: BLE001
+                    continue
+            found.sort(key=lambda d: {"USB": 0, "": 1}.get(d.pop("via"), 2))  # cable first
+            out += found
         except Exception:  # noqa: BLE001  (a broken driver must not break the settings page)
             pass
     return out
+
+
+def _info(info, name: str) -> str:
+    try:
+        return str(info.Properties(name).Value or "").strip()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def _connection(port: str) -> str:
+    """"USB" or "Wi-Fi" from the port Windows reports for a scanner, or "" if it doesn't say."""
+    p = (port or "").lower()
+    if "usb" in p:
+        return "USB"
+    if any(k in p for k in ("wsd", "http", "tcp", "ip_", "net", "escl")) or re.search(r"\d+\.\d+\.\d+\.\d+", p):
+        return "Wi-Fi"
+    return ""
 
 
 def printers() -> list[str]:
