@@ -651,7 +651,9 @@ def api_setup_marks_file(req, name):
 
 @route("POST", "/api/setup/answer")
 def api_setup_answer(req):
-    return setup.answer(req.json())
+    out = setup.answer(req.json())
+    out["settings"] = _settings_out(req)  # with scanner_ready / printer_ready, so the page never goes stale
+    return out
 
 
 @route("POST", "/api/setup/reset")
@@ -659,7 +661,7 @@ def api_setup_reset(req):
     config.update_settings({"setup_done": False, "print_reverse": False, "print_swap_faces": False, "print_rotate_first": False,
                             "print_rotate_second": False, "print_simplex_second_reverse": False, "offset_first_x_mm": 0,
                             "offset_first_y_mm": 0, "offset_second_x_mm": 0, "offset_second_y_mm": 0})
-    return config.public_settings()
+    return _settings_out(req)
 
 
 # ------------------------------------------------------------------ samples & export

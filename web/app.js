@@ -1278,7 +1278,8 @@ function testStackDialog() {
 }
 
 /* ---- printer setup ---- */
-function setupDialog() {
+async function setupDialog() {
+  try { S.settings = await api('/api/settings'); } catch (e) { /* keep what the page has */ }
   const set = S.settings || {};
   const two = set.scanner_mode === 'one_side', simplex = set.print_mode === 'simplex';
   const demo = set.ai_provider === 'demo', scan = set.scanner_ready;
