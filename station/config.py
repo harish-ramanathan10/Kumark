@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
-VERSION = "3.3.0"
+VERSION = "3.3.1"
 
 
 def dirs() -> dict[str, Path]:
@@ -125,8 +125,27 @@ def get_settings() -> Settings:
         return _settings
 
 
+SCAN_TYPES = {  # how the scanner's feeder handles the two sides of a sheet
+    "both": {"scanner_mode": "both_sides"},                                           # both sides in one pass
+    "flip_reversed": {"scanner_mode": "one_side", "scan_second_pass_reversed": True},  # one side, flip: backs come out last-first
+    "flip_same": {"scanner_mode": "one_side", "scan_second_pass_reversed": False},     # one side, flip: backs come out first-first
+}
+
+
+def scan_type(s: "Settings") -> str:
+    if s.scanner_mode == "both_sides":
+        return "both"
+    return "flip_reversed" if s.scan_second_pass_reversed else "flip_same"
+
+
 def update_settings(changes: dict) -> Settings:
     s = get_settings()
+    if "scan_type" in changes:
+        changes = dict(changes)
+        t = str(changes.pop("scan_type"))
+        if t not in SCAN_TYPES:
+            raise ValueError(f"'{t}' isn't a valid choice")
+        changes.update(SCAN_TYPES[t])
     types = {f.name: type(getattr(s, f.name)) for f in fields(Settings)}
     with _lock:
         for k, v in changes.items():
@@ -167,6 +186,7 @@ def public_settings() -> dict:
     d["gemini_key_set"] = bool(k)
     d["gemini_key_hint"] = f"…{k[-4:]}" if len(k) > 8 else ""
     d["version"] = VERSION
+    d["scan_type"] = scan_type(s)
     return d
 
 

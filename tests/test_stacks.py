@@ -8,7 +8,7 @@ import time
 
 import pytest
 from pypdf import PdfReader
-from station import config, db, samples, setup, stacks, submissions
+from station import config, db, samples, setup, stacks, submissions, sorting
 from test_api import http  # noqa: F401  (fixture)
 
 
@@ -330,7 +330,7 @@ def test_test_stacks_never_reuse_earlier_sheets(http, monkeypatch):
         r = http("/api/test-stack", {"options": {**neat, "count": 3, "seed": seed}, "action": "create"})
         s = wait(http, r["id"])
         assert not [i for i in s["items"] if i["kind"] == "already"], s["items"]
-        idents = {sh["label"].rsplit(" ", 1)[0] for sh in s["sheets"] if sh["label"]}
+        idents = {sh["label"] for sh in s["sheets"] if sh["label"]}
         assert idents and not idents & seen  # the second stack carries on where the first left off
         seen |= idents
         for p in s["packages"]:
@@ -466,3 +466,28 @@ def test_a_new_students_sheet_is_learnt_not_guessed(kumark):
     s = st_mod.update(s["id"], {"level": "D"})  # moved up a level: the sheet in it is learnt again
     assert s["sheet_known"] == 0
     assert st_mod.create({"name": "Mia Kim", "level": "B", "next_sheet": 12})["sheet_known"] == 1
+
+
+def test_a_stack_with_no_worksheets_says_so(kumark):
+    from station import db
+    sid = db.insert("stack", {"status": "review", "created_at": 0})
+    stacks.update_status(sid)
+    assert db.one("SELECT status FROM stack WHERE id=?", (sid,))["status"] == "empty"
+
+
+def test_scanning_types(http):
+    signin(http)
+    for t, mode, rev in (("both", "both_sides", None), ("flip_same", "one_side", False), ("flip_reversed", "one_side", True)):
+        s = http("/api/settings", {"scan_type": t})
+        assert s["scan_type"] == t and s["scanner_mode"] == mode and (rev is None or s["scan_second_pass_reversed"] is rev)
+    assert http("/api/settings", {"scan_type": "sideways"}, expect=400)
+    # a feeder whose backs come out in the same order as the fronts
+    students(http)
+    http("/api/settings", {"scan_type": "flip_same"})
+    sid = upload(http, samples.stack_pdfs(PILES, "one_side", second_reversed=False, seed=8))
+    http(f"/api/stacks/{sid}/start", {})
+    s = wait(http, sid)
+    assert s["status"] == "review" and s["counts"]["packages"] == 4
+    # sheets with no numbers to go by (setup pages) are paired the way the setting says
+    up = [{"level": "", "sheet_number": None}] * 3
+    assert sorting.pair_passes(up, up, False)["by"] == "setup" and sorting.pair_passes(up, up, True)["reversed"] is True

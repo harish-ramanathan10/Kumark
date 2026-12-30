@@ -23,7 +23,7 @@ from . import levels
 from .levels import label, linear, level_rank, next_position
 
 MAX_PAGES_PER_FILE = 110  # 50 sheets both sides, with room to spare
-SORTED = ("sort", "review", "ready", "printed")
+SORTED = ("sort", "review", "ready", "printed", "empty")
 
 
 class StackError(RuntimeError):
@@ -553,6 +553,8 @@ def update_status(stack_id: int) -> None:
     subs = db.q("SELECT status, reviewed_at FROM submission WHERE stack_id=?", (stack_id,))
     if open_runs or blocking:
         status = "sort"
+    elif not subs:
+        status = "empty"  # nothing in it is a Kumon worksheet
     elif subs and all(s["status"] == "approved" for s in subs) and st["printed_at"]:
         status = "printed"
     elif subs and all(s["status"] == "approved" or s["reviewed_at"] for s in subs):
@@ -829,7 +831,8 @@ def get(stack_id: int) -> dict:
             tags.append("not_worksheet")
         if i in excluded:
             tags.append("left_out")
-        sh.update({"label": main.get("sheet_label") or "", "name": u.get("written_name") or d.get("written_name") or u.get("own_name") or d.get("own_name") or "",
+        lv, num = main.get("level") or "", main.get("sheet_number")
+        sh.update({"label": label(lv, num) if lv and num else (str(num) if num else ""), "name": u.get("written_name") or d.get("written_name") or u.get("own_name") or d.get("own_name") or "",
                    "run_id": run["id"] if run else None, "tags": tags,
                    "package_id": u.get("submission_id") or d.get("submission_id")})
         sheet_list.append(sh)

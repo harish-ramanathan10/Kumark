@@ -818,7 +818,7 @@ html[data-theme=office] {
 .scard .row small { display: block; margin-bottom: 2px; }
 .scard .row b { line-height: 1.1; }
 .btn.addr { font-variant-numeric: tabular-nums; }
-.inp.sel.sm2 { max-width: 190px; }
+.inp.sel.sm2 { max-width: 240px; }
 .keyrow .inp.sel { min-width: 0; }
 .scanbox { display: flex; align-items: center; gap: 20px; padding: 28px; }
 .scanbox h2 { font-size: 20px; }

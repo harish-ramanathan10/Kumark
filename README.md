@@ -1,4 +1,4 @@
-# Kumark 3.3
+# Kumark 3.3.1
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -102,8 +102,17 @@ under the wrong student.
 
 ### Scanner, printer and setup
 
-**Settings > Scanner and printer** sets the scanner (one side per pass, or both sides
-in one pass) and printing (double-sided, or one side at a time). **Printer setup** is a
+**Settings > Scanner and printer** sets how the scanner's feeder handles the two sides of
+each sheet, and printing (double-sided, or one side at a time):
+
+- **One side · backs reversed**: the feeder scans one side; you turn the stack over and put
+  it back, and the backs come through last sheet first (3, 2, 1). Most one-sided feeders,
+  such as the Brother DCP-L2550DW, work this way.
+- **One side · backs in order**: the same, but the backs come through first sheet first.
+- **Both sides at once**: a two-sided feeder scans both sides in one pass.
+
+Kumark also checks the order against the sheet numbers on the worksheets and goes with
+them when they disagree; the setting decides when there are no numbers to go by. **Printer setup** is a
 one-time test with three sheets of blank paper: print the test sheets, scan them the way
 you scan worksheets, print the test marks, and say what landed where. Kumark learns
 whether this printer needs the sheets reversed, the faces swapped or a face turned, and
@@ -155,8 +164,11 @@ are lost) and CSV export.
    same Wi-Fi, and install its driver from the maker's website (Brother: "Full Driver &
    Software Package"). If **Windows Fax and Scan** can scan from its feeder, Kumark can too.
 2. Run **`setup.bat`** again once, so Kumark gets its scanner and printer support.
-3. In **Settings > Scanner and printer**, pick the **Scanner** (and whether it scans one side
-   or both sides per pass) and the **Printer** (two-sided or one side at a time).
+3. In **Settings > Scanner and printer**, pick the **Scanner** and how its feeder handles the
+   two sides, and the **Printer** (two-sided or one side at a time). If the printer shows
+   under Printer but not under Scanner, only its printer driver is installed: install the
+   maker's full driver package (for a Brother, the Full Driver & Software Package, with the
+   USB cable plugged in).
 4. Run **Printer setup** once so the marks line up.
 
 Most printer-scanners work this way, because Kumark uses Windows' own scanning (WIA) and

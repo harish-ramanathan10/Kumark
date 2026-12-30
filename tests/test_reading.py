@@ -80,6 +80,7 @@ def test_a_mixed_math_and_reading_stack(http):
                    (ids[("Arjun Singh", "math")], "B", 91, 2), (ids[("Zoe Lim", "reading")], "J", 21, 2)]
     assert [p["student_subject"] for p in s["packages"]] == ["math", "reading", "math", "reading"]
     assert {r["subject"] for r in s["runs"]} == {"math", "reading"}
+    assert [x["label"] for x in s["sheets"][:3]] == ["C 131", "C 132", "AI 51"]  # a sheet is front and back: no side letter
     # Reading pages are marked like Math ones, and the booklet summary is about the student
     w = http(f"/api/submissions/{s['packages'][1]['id']}")
     assert w["pages"][0]["sheet_label"] == "AI 51 a" and w["student_subject"] == "reading"

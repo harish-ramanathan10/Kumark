@@ -73,7 +73,7 @@ const levelOf = st => st && st.level ? `Level ${st.level}` : '';
 const busy = st => st === 'queued' || st === 'grading';
 const STATE = { queued: ['Waiting', 'live'], grading: ['Marking', 'live'], needs_review: ['To review', 'red'], graded: ['To review', 'red'], approved: ['Printed', 'ok'], failed: ['Failed', 'red'] };
 const stateHtml = (st, reviewed) => { const [t, c] = st !== 'approved' && reviewed && !busy(st) ? ['Reviewed', 'ind'] : STATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
-const KSTATE = { uploading: ['Not started', ''], reading: ['Reading', 'live'], sorting: ['Sorting', 'live'], sort: ['Sort out', 'red'], blocked: ['Rescan needed', 'red'], review: ['To review', 'red'], ready: ['Ready to print', 'ok'], printed: ['Printed', 'ok'], failed: ['Failed', 'red'] };
+const KSTATE = { uploading: ['Not started', ''], reading: ['Reading', 'live'], sorting: ['Sorting', 'live'], sort: ['Sort out', 'red'], empty: ['No worksheets', ''], blocked: ['Rescan needed', 'red'], review: ['To review', 'red'], ready: ['Ready to print', 'ok'], printed: ['Printed', 'ok'], failed: ['Failed', 'red'] };
 const kstateHtml = st => { const [t, c] = KSTATE[st] || [st, '']; return `<span class="state ${c}"><i></i>${t}</span>`; };
 const kbusy = st => st === 'reading' || st === 'sorting';
 const stackName = k => { const d = new Date(k.created_at * 1000), today = new Date().toDateString() === d.toDateString(); return `Stack from ${today ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ', '}${d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`; };
@@ -649,7 +649,7 @@ function refreshMeta() {
 /* ============================================================ REVIEW */
 const FLAG = new Set(['corrected', 'part_set', 'missing', 'name_later', 'no_name', 'same_name', 'reordered', 'gap', 'name_unclear', 'merged']);
 function stackPackages(k) {
-  return `<div class="card" id="kpk"><div class="lh"><h2>Packages</h2></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : 'Settle the Sort out list to make packages.'}</div>`}</div>`;
+  return `<div class="card" id="kpk"><div class="lh"><h2>Packages</h2></div>${k.packages.length ? PHEAD + `<div class="stagger">${k.packages.map(prow).join('')}</div>` : `<div class="empty">${k.problem ? 'Packages appear once both passes match.' : k.status === 'empty' ? 'No Kumon worksheets were found in this stack.' : 'Settle the Sort out list to make packages.'}</div>`}</div>`;
 }
 function unsureCard(it) {
   return `<div class="card" style="padding:14px;display:flex;flex-direction:column;gap:12px" data-uq="${it.id}">
@@ -723,7 +723,7 @@ function stackHeader(k) {
 function stackActions(k) {
   const more = `<button class="icb" data-act="kmenu" aria-label="More">${ic('more', 20)}</button>`;
   if (kbusy(k.status) || k.status === 'uploading') return more;
-  if (k.scan || k.status === 'printed' || k.status === 'sort' || kbusy(k.status)) return more;
+  if (k.scan || k.status === 'printed' || k.status === 'sort' || k.status === 'empty' || kbusy(k.status)) return more;
   if (k.counts && k.counts.to_review) return `<button class="btn p" data-act="reviewStack">${ic('review', 18)}Review stack</button>${more}`;
   return `<button class="btn ${k.can_print ? 'p' : 's'}" data-act="printMarking" ${k.can_print ? '' : `title="${esc(k.print_reason)}"`}>${ic('print', 18)}Print marking</button>${more}`;
 }
@@ -1146,7 +1146,7 @@ async function pSettings() {
         ${s.is_main ? `<div class="srow"><div class="l"><b>Other computers on this Wi-Fi</b></div><div class="keyrow">${s.lan_access && s.lan_url ? `<button class="btn s sm addr" data-act="copyAddr" data-u="${esc(s.lan_url)}" title="Copy">${ic('copy', 15)}${esc(s.lan_url.replace('http://', ''))}</button>` : ''}${sw('lan_access', s.lan_access)}</div></div>` : ''}
       </div></div>
       <div class="sgroup"><h2>Scanner and printer</h2><div class="card">
-        <div class="srow"><div class="l"><b>Scanner</b></div><div class="keyrow"><select class="inp sel" id="scanDev" data-k="scanner_device"><option value="">None · upload PDFs</option>${s.scanner_device ? `<option value="${esc(s.scanner_device)}" selected>${s.scanner_device === 'demo' ? 'Demo scanner' : 'Saved scanner'}</option>` : ''}</select><select class="inp sel sm2" data-k="scanner_mode">${opt('scanner_mode', 'one_side', 'One side per pass')}${opt('scanner_mode', 'both_sides', 'Both sides')}</select></div></div>
+        <div class="srow"><div class="l"><b>Scanner</b></div><div class="keyrow"><select class="inp sel" id="scanDev" data-k="scanner_device"><option value="">None · upload PDFs</option>${s.scanner_device ? `<option value="${esc(s.scanner_device)}" selected>${s.scanner_device === 'demo' ? 'Demo scanner' : 'Saved scanner'}</option>` : ''}</select><select class="inp sel sm2" data-k="scan_type">${opt('scan_type', 'flip_reversed', 'One side · backs reversed')}${opt('scan_type', 'flip_same', 'One side · backs in order')}${opt('scan_type', 'both', 'Both sides at once')}</select></div></div>
         <div class="srow"><div class="l"><b>Printer</b></div><div class="keyrow"><select class="inp sel" id="prnDev" data-k="printer_name"><option value="">None · open a print file</option>${s.printer_name ? `<option selected>${esc(s.printer_name)}</option>` : ''}</select><select class="inp sel sm2" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div></div>
         <div class="srow"><div class="l"><b>Printer setup</b></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
       </div></div>
@@ -1171,7 +1171,7 @@ async function pSettings() {
     try {
       S.settings = await post('/api/settings', { [k]: v });
       if (S.ov) S.ov.settings = S.settings;
-      if (!quiet) snack(k === 'scanner_mode' || k === 'print_mode' ? 'Saved. Run printer setup again.' : k === 'gemini_model' ? `Using ${v}` : 'Saved');
+      if (!quiet) snack(k === 'scanner_mode' || k === 'scan_type' || k === 'print_mode' ? 'Saved. Run printer setup again.' : k === 'gemini_model' ? `Using ${v}` : 'Saved');
       if (k === 'centre_name') drawSide('settings');
     } catch (e) { fail(e); }
   };
@@ -1231,7 +1231,7 @@ function testStackDialog() {
     </div>
     <div class="field"><span>How scrambled</span><div class="segs" id="tsLevel">${['neat', 'some', 'messy', 'chaos'].map(k => `<button type="button" data-l="${k}" class="${k === st.level ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('')}</div></div>
     <details class="tune"><summary>Fine-tune</summary><div class="rngs" id="tsRngs"></div>
-      ${two ? `<label class="mini"><input type="checkbox" id="tsRev" checked> Second pass comes out reversed</label><label class="mini"><input type="checkbox" id="tsFlip"> Second pass upside down</label>` : ''}</details>
+      ${two ? `<label class="mini"><input type="checkbox" id="tsRev" ${(S.settings || {}).scan_second_pass_reversed === false ? '' : 'checked'}> Second pass comes out reversed</label><label class="mini"><input type="checkbox" id="tsFlip"> Second pass upside down</label>` : ''}</details>
     <div class="acts"><button class="btn s" id="tsDl">${ic('download', 16)}Download PDFs</button><span class="grow"></span><button class="btn p" id="tsMake">${ic('stack', 16)}Make stack</button></div>`, { wide: true });
   const rngs = () => {
     $('tsRngs').innerHTML = MIXUPS.map(([k, l]) => `<label class="rng"><span>${l}</span><input type="range" min="0" max="100" step="5" value="${st.o[k]}" data-k="${k}"><b>${st.o[k]}%</b></label>`).join('');
