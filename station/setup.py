@@ -346,9 +346,9 @@ def answer(data: dict) -> dict:
 
     q1: the label seen in the square on sheet 1, side A ("1a", "1b", "3a",
     "3b" or "none"); q1_upside: it was upside down. q2/q2_upside: the same
-    for sheet 1, side B. q3: the label seen on sheet 3, side A. Offsets: how
-    far the marks sit from the square's centre in mm (right and down positive)
-    on side A and side B.
+    for sheet 1, side B. q3: the label seen on sheet 3, side A. a_x, a_y, b_x,
+    b_y: the mark shift for side A and side B in mm (right and down positive),
+    as staff set it; the form starts from the shift this print used.
     """
     s = config.get_settings()
     # corrections are worked out from the settings that print used, so saving the same answer twice changes nothing
@@ -385,23 +385,30 @@ def answer(data: dict) -> dict:
     if good and q3 and q3 != "3a":
         advice.append("Sheets 1 came out right but sheet 3 didn't: the printer is skipping pages with nothing on them. "
                       "Turn off Skip Blank Page in the printer settings on this computer, then print the test marks again.")
-    a_slot = "second" if swap else "first"  # after the fix, side A's marks are in this slot
-    for side, slot in (("a", a_slot), ("b", "first" if a_slot == "second" else "second")):
+    # the mark shift for each side, as typed (prefilled with what this print used); blank keeps that value
+    def was(side: str, axis: str) -> float:
+        slot = ("second" if base["print_swap_faces"] else "first") if side == "a" else ("first" if base["print_swap_faces"] else "second")
+        return float(base[f"offset_{slot}_{axis}_mm"])
+    changed = False
+    for side in ("a", "b"):
+        slot = ("second" if swap else "first") if side == "a" else ("first" if swap else "second")
         for axis in ("x", "y"):
+            v = data.get(f"{side}_{axis}")
             try:
-                err = float(data.get(f"{side}_d{axis}") or 0)
+                v = was(side, axis) if v in (None, "") else max(-20.0, min(20.0, round(float(v), 1)))
             except (TypeError, ValueError):
-                err = 0.0
-            if err:
-                key = f"offset_{slot}_{axis}_mm"
-                ch[key] = base[key] - err
-    done = good and not advice and not any(float(data.get(k) or 0) for k in ("a_dx", "a_dy", "b_dx", "b_dy"))
+                v = was(side, axis)
+            changed = changed or abs(v - was(side, axis)) > 1e-9
+            ch[f"offset_{slot}_{axis}_mm"] = v
+    done = good and not advice
     if done:
         ch["setup_done"] = True
+        if changed:
+            advice.append("Shift saved. Print the second try to check it.")
     elif not advice:
         advice.append("Settings adjusted. Print the test marks again into the second-try squares to confirm.")
     config.update_settings(ch)
-    return {"ok": True, "done": done, "advice": advice, "settings": config.public_settings()}
+    return {"ok": True, "done": done, "recheck": done and changed, "advice": advice, "settings": config.public_settings()}
 
 
 def simulated_scan(mode: str, second_reversed: bool = True, turn: set | None = None) -> list[tuple[int, bytes]]:

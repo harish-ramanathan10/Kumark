@@ -260,21 +260,28 @@ def test_printer_setup(http):
     pdf, _ = http(m["files"][0]["url"])
     assert len(PdfReader(__import__("io").BytesIO(pdf)).pages) == 6
     # a printer that reverses the stack and turns the second page
-    r = http("/api/setup/answer", {"q1": "3a", "q2": "3b", "q2_upside": True, "a_dx": 1.5})
+    r = http("/api/setup/answer", {"q1": "3a", "q2": "3b", "q2_upside": True, "a_x": -1.5})
     st = r["settings"]
     assert st["print_reverse"] and st["print_rotate_second"] and not st["print_swap_faces"] and st["offset_first_x_mm"] == -1.5
-    assert not r["done"]
-    # saving the same answer about the same print again replaces it: nothing flips back, the offset doesn't double
-    r = http("/api/setup/answer", {"q1": "3a", "q2": "3b", "q2_upside": True, "a_dx": 1.5, "attempt": 1})
+    assert st["offset_a_x_mm"] == -1.5 and st["offset_b_x_mm"] == 0 and not r["done"]
+    # saving the same answer about the same print again replaces it: nothing flips back, the shift is what was typed
+    r = http("/api/setup/answer", {"q1": "3a", "q2": "3b", "q2_upside": True, "a_x": -1.5, "attempt": 1})
     st = r["settings"]
     assert st["print_reverse"] and st["print_rotate_second"] and st["offset_first_x_mm"] == -1.5
-    # the second try is printed with the fix, so its answer adds to it
+    # the second try: right faces, staff fine-tune the shift from where it is: saved, done, check it again
     http("/api/setup/marks", {"attempt": 2})
-    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a", "a_dx": 0.5, "attempt": 2})
-    assert r["settings"]["offset_first_x_mm"] == -2.0 and r["settings"]["print_reverse"] and not r["done"]
+    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a", "a_x": -2, "b_y": 0.5, "attempt": 2})
+    st = r["settings"]
+    assert st["offset_a_x_mm"] == -2.0 and st["offset_b_y_mm"] == 0.5 and st["print_reverse"] and r["done"] and r["recheck"]
     http("/api/setup/marks", {"attempt": 2})
-    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a", "attempt": 2})
-    assert r["done"] and r["settings"]["setup_done"] and r["settings"]["offset_first_x_mm"] == -2.0
+    r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3a", "a_x": "-2", "a_y": "", "attempt": 2})
+    assert r["done"] and not r["recheck"] and r["settings"]["setup_done"] and r["settings"]["offset_a_x_mm"] == -2.0
+    assert r["settings"]["offset_b_y_mm"] == 0.5  # left out: kept
+    # the shift can be set straight from Settings, by side; a printer that swaps faces stores side A on the second slot
+    st = http("/api/settings", {"print_swap_faces": True, "offset_a_y_mm": 3, "offset_b_x_mm": "-1.25"})
+    assert st["offset_second_y_mm"] == 3 and st["offset_a_y_mm"] == 3 and st["offset_first_x_mm"] == -1.2 and st["offset_b_x_mm"] == -1.2
+    http("/api/settings", {"offset_a_x_mm": "far"}, expect=400)
+    http("/api/settings", {"print_swap_faces": False})
     r = http("/api/setup/answer", {"q1": "1a", "q2": "1b", "q3": "3b", "attempt": 2})
     assert "Skip Blank Page" in r["advice"][0]
     http("/api/setup/reset", {})

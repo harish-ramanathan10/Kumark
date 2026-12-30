@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
-VERSION = "3.3.9"
+VERSION = "3.4.0"
 
 
 def dirs() -> dict[str, Path]:
@@ -138,8 +138,28 @@ def scan_type(s: "Settings") -> str:
     return "flip_reversed" if s.scan_second_pass_reversed else "flip_same"
 
 
+SIDE_OFFSETS = ("offset_a_x_mm", "offset_a_y_mm", "offset_b_x_mm", "offset_b_y_mm")
+
+
+def side_slot(s, side: str) -> str:
+    """The print slot that carries a sheet's side A or B marks: first, unless this printer swaps the faces."""
+    return ("second" if s.print_swap_faces else "first") if side == "a" else ("first" if s.print_swap_faces else "second")
+
+
 def update_settings(changes: dict) -> Settings:
     s = get_settings()
+    side = {k: changes[k] for k in SIDE_OFFSETS if k in changes}
+    if side:  # the mark shift by sheet side, as staff see it: stored on the print slot that side uses
+        changes = {k: v for k, v in changes.items() if k not in SIDE_OFFSETS}
+        swap = changes.get("print_swap_faces", s.print_swap_faces)
+        swap = swap if isinstance(swap, bool) else str(swap).lower() in ("1", "true", "yes", "on")
+        for k, v in side.items():
+            sd, axis = k[7], k[9]
+            slot = ("second" if swap else "first") if sd == "a" else ("first" if swap else "second")
+            try:
+                changes[f"offset_{slot}_{axis}_mm"] = float(v)
+            except (TypeError, ValueError):
+                raise ValueError("Enter the shift in millimetres, such as 1.5 or -2") from None
     if "scan_type" in changes:
         changes = dict(changes)
         t = str(changes.pop("scan_type"))
@@ -187,6 +207,9 @@ def public_settings() -> dict:
     d["gemini_key_hint"] = f"…{k[-4:]}" if len(k) > 8 else ""
     d["version"] = VERSION
     d["scan_type"] = scan_type(s)
+    for side in ("a", "b"):
+        for axis in ("x", "y"):
+            d[f"offset_{side}_{axis}_mm"] = getattr(s, f"offset_{side_slot(s, side)}_{axis}_mm")
     return d
 
 

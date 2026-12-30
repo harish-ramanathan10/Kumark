@@ -1149,6 +1149,7 @@ async function pSettings() {
         <div class="srow"><div class="l"><b>Scanner</b></div><div class="keyrow"><select class="inp sel" id="scanDev" data-k="scanner_device"><option value="">None · upload PDFs</option>${s.scanner_device ? `<option value="${esc(s.scanner_device)}" selected>${s.scanner_device === 'demo' ? 'Demo scanner' : 'Saved scanner'}</option>` : ''}</select><select class="inp sel sm2" data-k="scan_type">${opt('scan_type', 'flip_reversed', 'One side · backs reversed')}${opt('scan_type', 'flip_same', 'One side · backs in order')}${opt('scan_type', 'both', 'Both sides at once')}</select></div></div>
         <div class="srow"><div class="l"><b>Printer</b></div><div class="keyrow"><select class="inp sel" id="prnDev" data-k="printer_name"><option value="">None · open a print file</option>${s.printer_name ? `<option selected>${esc(s.printer_name)}</option>` : ''}</select><select class="inp sel sm2" data-k="print_mode">${opt('print_mode', 'duplex', 'Double-sided')}${opt('print_mode', 'simplex', 'One side at a time')}</select></div></div>
         <div class="srow"><div class="l"><b>Printer setup</b></div><button class="btn ${s.setup_done ? 's' : 'p'} sm" data-act="runSetup">${s.setup_done ? 'Run again' : 'Run setup'}</button></div>
+        <div class="srow shiftrow"><div class="l"><b>Mark shift</b><small>Millimetres, right and down positive</small></div><div class="shifts">${SHIFTS.map(([sd, ax, l]) => `<label><span>${l.replace('Side ', '').replace(',', '')}</span><input class="inp" data-k="offset_${sd}_${ax}_mm" inputmode="decimal" value="${mm(s[`offset_${sd}_${ax}_mm`])}"></label>`).join('')}</div></div>
       </div></div>
       <div class="sgroup"><h2>Marking</h2><div class="card">
         <div class="srow"><div class="l"><b>Tick correct questions</b></div>${sw('overlay_correct', s.overlay_correct)}</div>
@@ -1179,7 +1180,8 @@ async function pSettings() {
     if (el.tagName === 'BUTTON') return;
     const h = () => {
       let v = el.value;
-      if (el.type === 'number') { const n = parseFloat(v); if (isNaN(n) || n < 0.2 || n > 20) { snack('Enter a number between 0.2 and 20', true); return; } v = n; }
+      if (el.dataset.k.startsWith('offset_')) { const n = parseFloat(v || '0'); if (isNaN(n) || n < -20 || n > 20) { snack('Enter millimetres between -20 and 20', true); el.value = mm(S.settings[el.dataset.k]); return; } el.value = mm(n); v = n; }
+      else if (el.type === 'number') { const n = parseFloat(v); if (isNaN(n) || n < 0.2 || n > 20) { snack('Enter a number between 0.2 and 20', true); return; } v = n; }
       save(el.dataset.k, v);
     };
     if (el.tagName === 'SELECT') el.addEventListener('change', h);
@@ -1278,6 +1280,9 @@ function testStackDialog() {
 }
 
 /* ---- printer setup ---- */
+const SHIFTS = [['a', 'x', 'Side A, right'], ['a', 'y', 'Side A, down'], ['b', 'x', 'Side B, right'], ['b', 'y', 'Side B, down']];
+const mm = v => { const n = Math.round((+v || 0) * 10) / 10; return String(n); };
+const shiftFields = st => SHIFTS.map(([sd, ax, l]) => `<label class="field"><span>${l}</span><input class="inp" name="${sd}_${ax}" inputmode="decimal" value="${mm(st[`offset_${sd}_${ax}_mm`])}"></label>`).join('');
 let setupOpening = false;
 async function setupDialog() {
   if (setupOpening) return;  // a double click opens it once
@@ -1321,9 +1326,8 @@ async function setupDialog() {
         <div class="three"><label class="field"><span>Sheet 1, side A</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
           <label class="field"><span>Sheet 1, side B</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
           <label class="field"><span>Sheet 3, side A</span><select class="inp" name="q3">${opt('q3', '3a')}</select></label></div>
-        <p class="mu" style="margin:4px 0 0">Cross off-centre? Enter how far it sits from the centre, in mm (right and down are positive).</p>
-        <div class="four"><label class="field"><span>Side A, right</span><input class="inp" name="a_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side A, down</span><input class="inp" name="a_dy" inputmode="decimal" placeholder="0"></label>
-          <label class="field"><span>Side B, right</span><input class="inp" name="b_dx" inputmode="decimal" placeholder="0"></label><label class="field"><span>Side B, down</span><input class="inp" name="b_dy" inputmode="decimal" placeholder="0"></label></div>
+        <p class="mu" style="margin:4px 0 0">Mark shift in mm, right and down positive. Cross off-centre? Change it from here.</p>
+        <div class="four">${shiftFields(S.settings || set)}</div>
         <div id="sadvice"></div>
         <div class="acts"><button type="button" class="btn g" data-s="back">Back</button><button class="btn p" type="submit">Save</button></div></form>`;
     $('sbody').innerHTML = head + `<div class="sstep">${body}</div>`;
@@ -1343,7 +1347,7 @@ async function setupDialog() {
       await withBusy(btn, async () => {
         const r = await post('/api/setup/answer', data);
         S.settings = r.settings; if (S.ov) S.ov.settings = r.settings;
-        if (r.done) { closeDialog(); snack('Printer setup done. Marks will line up.'); if (location.hash === '#/settings') route(); return; }
+        if (r.done && !r.recheck) { closeDialog(); snack('Printer setup done. Marks will line up.'); if (location.hash === '#/settings') route(); return; }
         $('sadvice').innerHTML = `<div class="banner">${ic('alert', 20)}<div class="grow">${r.advice.map(esc).join(' ')}</div>${r.ok ? `<button type="button" class="btn p sm" data-s="again">Print the second try</button>` : ''}</div>`;
       })();
     };

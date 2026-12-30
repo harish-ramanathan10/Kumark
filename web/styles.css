@@ -887,3 +887,9 @@ html[data-theme=office] {
 .spages figure.ok figcaption { color: var(--ok); }
 .spages figure.off figcaption { color: var(--red); }
 @media (max-width: 560px) { .spages { grid-template-columns: 1fr; } .spair > div { max-width: 260px; } }
+/* mark shift: four small millimetre fields */
+.shifts { display: grid; grid-template-columns: repeat(4, 76px); gap: 8px; }
+.shifts label { display: flex; flex-direction: column; gap: 4px; }
+.shifts span { font-size: 12px; color: var(--tx2); white-space: nowrap; }
+.srow .shifts .inp { width: 100%; text-align: center; padding: 0 8px; }
+@media (max-width: 860px) { .srow.shiftrow { flex-wrap: wrap; } .shifts { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; } }
