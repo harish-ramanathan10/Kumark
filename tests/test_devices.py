@@ -168,6 +168,7 @@ def test_prints_at_actual_size_two_sided(kumark, monkeypatch, tmp_path):
     assert devices.printer_ready()
     assert devices.print_pdfs([pdf], duplex=True) == 2
     assert dm.Duplex == 2 and dm.Fields & 0x1000
+    assert dm.PaperSize == 1 and dm.Fields & 0x0002  # Letter, so a driver left on A4 can't stop two-sided printing
     assert calls == ["doc", "page", "page", "end", "del"]
     assert drawn[0] == (-50, -60, -50 + 5100, -60 + 6600)  # 8.5 x 11 in at 600 dpi, shifted by the unprintable edge
 
@@ -274,3 +275,13 @@ def test_a_driver_that_never_answers_does_not_freeze_kumark(fake_windows, monkey
         devices.scan_feeder(1, 1, False)
     assert _t.time() - t < 3
     release.set()
+
+
+def test_paper_code_from_the_page_size(tmp_path):
+    from reportlab.pdfgen import canvas
+    out = {}
+    for name, size in {"letter": (612, 792), "a4": (595.3, 841.9), "legal": (612, 1008), "b5": (515.9, 728.5), "wide": (792, 612)}.items():
+        p = tmp_path / f"{name}.pdf"
+        c = canvas.Canvas(str(p), pagesize=size); c.showPage(); c.save()
+        out[name] = devices._paper_code(p)
+    assert out == {"letter": 1, "a4": 9, "legal": 5, "b5": None, "wide": 1}

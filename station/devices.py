@@ -499,6 +499,22 @@ def print_pdfs(paths: list[Path], duplex: bool) -> int:
     return sum(_print_windows(p, s.printer_name, duplex) for p in paths)
 
 
+_DM_PAPERSIZE = 0x0002
+_PAPERS = {1: (612, 792), 5: (612, 1008), 9: (595.3, 841.9)}  # Windows paper codes: Letter, Legal, A4 (points)
+
+
+def _paper_code(path: Path) -> int | None:
+    """The Windows paper code for the PDF's page size (Letter, Legal or A4), or None for anything else."""
+    try:
+        import pypdfium2 as pdfium
+        w, h = pdfium.PdfDocument(str(path))[0].get_size()
+    except Exception:  # noqa: BLE001
+        return None
+    w, h = min(w, h), max(w, h)
+    code, (pw, ph) = min(_PAPERS.items(), key=lambda kv: abs(kv[1][0] - w) + abs(kv[1][1] - h))
+    return code if abs(pw - w) <= 22 and abs(ph - h) <= 22 else None  # within about 8 mm
+
+
 def _print_windows(path: Path, printer: str, duplex: bool) -> int:
     import pypdfium2 as pdfium
     import win32con
@@ -512,6 +528,10 @@ def _print_windows(path: Path, printer: str, duplex: bool) -> int:
         win32print.ClosePrinter(h)
     dm.Duplex = win32con.DMDUP_VERTICAL if duplex else win32con.DMDUP_SIMPLEX  # long edge
     dm.Fields |= win32con.DM_DUPLEX
+    paper = _paper_code(path)
+    if paper:  # tell the driver the real paper size: a driver left on A4 makes Brothers stop with "Size Error 2-sided"
+        dm.PaperSize = paper
+        dm.Fields |= _DM_PAPERSIZE
     hdc = win32gui.CreateDC("WINSPOOL", printer, dm)
     if not hdc:
         raise DeviceError(f"Couldn't open the printer {printer}")
