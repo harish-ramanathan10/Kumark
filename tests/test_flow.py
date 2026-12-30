@@ -269,3 +269,21 @@ def test_sheets_and_grade_circle(kumark):
     marks = corrections.page_marks({**pages[0], "grade_circle": sh[0]["grade_box"], "width_pt": 612, "height_pt": 792}, False)
     circle = marks[0]
     assert circle["kind"] == "circle" and abs(circle["x"] - 0.25) < 1e-9 and abs(circle["y"] - 0.125) < 1e-9
+
+
+def test_only_the_grade_column_is_circled():
+    """A box around the whole grade table (or the same box for every column) circles one column, not all five."""
+    from station import grades
+    labels = ["100%", "~90%", "~80%", "~70%", "69%~"]
+    whole = [[300, 140, 380, 540]] * 5
+    table = [{"label": l, "box": b} for l, b in zip(labels, whole)]
+    b = grades.column_box(table, 1)
+    assert b[0] == 300 and b[2] == 380 and 140 < b[1] < b[3] < 540 and (b[3] - b[1]) < 400 / 4
+    assert grades.column_box(table, 0)[1] == 140 and grades.column_box(table, 4)[3] == 540
+    # good boxes are kept as read; a single one stretched over the table is replaced
+    cols = [[300, 140 + 80 * i, 380, 220 + 80 * i] for i in range(5)]
+    good = [{"label": l, "box": c} for l, c in zip(labels, cols)]
+    assert grades.column_box(good, 2) == cols[2]
+    good[3]["box"] = [300, 140, 380, 540]
+    assert (lambda x: x[3] - x[1])(grades.column_box(good, 3)) < 120
+    assert grades.column_box(good, 9) == [] and grades.column_box([], 0) == []

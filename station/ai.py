@@ -43,7 +43,7 @@ First read the page header:
     points: a points number printed for that grade, else 0.
     mistakes_min and mistakes_max: the mistakes range printed under that grade ("0" is 0 to 0, "2~3" is 2 to 3, "3~" is 3 to -1). Use -1 for both when it shows "—" or nothing.
     percent_min: the percentage in the label as a number (90 for "~90%", 100 for "100%"), -1 if none.
-    box_2d: the box around that whole grade column (grade and mistakes cells together) as [ymin, xmin, ymax, xmax], 0 to 1000 relative to the page. It gets circled, so be precise.
+    box_2d: the box around that one grade column only (its grade cell and the mistakes cell under it) as [ymin, xmin, ymax, xmax], 0 to 1000 relative to the page. Each column gets its own box, never the whole grade table. It gets circled, so be precise.
   An empty list if this page has no grade box (back sides usually don't). The page may be photographed sideways or upside down: still read it and give boxes relative to the image as you see it.
 
 Then grade every question on the page, in reading order, using the printed question numbers. Include questions left blank.

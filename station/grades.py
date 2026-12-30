@@ -101,6 +101,37 @@ def choose(bands: list[dict], mistakes: int, total: int) -> tuple[dict | None, i
     return bands[order[-1]], order[-1]
 
 
+def column_box(table: list[dict], idx: int | None) -> list[int]:
+    """The box to circle for grade column `idx`: the one the AI read, unless it plainly covers more than
+    that one column (a box around the whole grade table, or the same box given for several columns).
+    Then the column is worked out from the table's width, the 100% column a little wider, as printed."""
+    if idx is None or not (0 <= idx < len(table)):
+        return []
+    boxes = [c.get("box") or [] for c in table]
+    mine = boxes[idx]
+    good = [b for b in boxes if len(b) == 4]
+    n = len(table)
+    if n < 2 or not good:
+        return mine
+    x0, x1 = min(b[1] for b in good), max(b[3] for b in good)
+    span = x1 - x0
+    if span <= 0:
+        return mine
+
+    def same(a, b):
+        return len(a) == 4 and len(b) == 4 and sum(abs(a[k] - b[k]) for k in range(4)) <= 20
+
+    too_wide = len(mine) == 4 and (mine[3] - mine[1]) > 1.8 * span / n
+    repeated = len(mine) == 4 and sum(1 for b in boxes if same(b, mine)) > 1
+    if len(mine) == 4 and not too_wide and not repeated:
+        return mine
+    weights = [1.4 if i == 0 and str(table[0].get("label", "")).startswith("100") else 1.0 for i in range(n)]
+    unit = span / sum(weights)
+    left = x0 + unit * sum(weights[:idx])
+    ys = mine if len(mine) == 4 else good[0]
+    return [ys[0], round(left), ys[2], round(left + unit * weights[idx])]
+
+
 def sheets(pages: list[dict]) -> list[dict]:
     """Group pages into sheets and grade each sheet.
 
@@ -155,7 +186,7 @@ def sheets(pages: list[dict]) -> list[dict]:
             "points": band.get("points"),
             "grade_index": idx,
             "grade_from_box": found,
-            "grade_box": (band.get("box") or []) if found else [],
+            "grade_box": column_box(table, idx) if found else [],
             "bands": [{"label": b["label"], "points": b.get("points")} for b in (table or DEFAULT_BANDS)],
         })
     return out
