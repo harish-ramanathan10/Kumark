@@ -108,9 +108,8 @@ def test_stack_from_scan_to_print(http, mode, monkeypatch):
     assert len(reader.pages) == 16  # two pages for every sheet, the blank sheet included
     # one side at a time: two files of eight pages each
     http("/api/settings", {"print_mode": "simplex"})
-    r = http(f"/api/stacks/{sid}/print", {"top": "last", "face": "up"})
+    r = http(f"/api/stacks/{sid}/print", {})
     assert [f["part"] for f in r["files"]] == ["first", "second"]
-    assert config.get_settings().load_top == "last"
 
 
 def test_print_pages_carry_each_face_marks_where_they_were_read(http):

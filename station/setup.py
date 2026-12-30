@@ -6,8 +6,8 @@
 2. Staff scan the test sheets exactly as they scan worksheets. Kumark checks
    that every face was found and paired, and learns how this scanner orders
    its second pass.
-3. Staff load the sheets (sheet 1 on top, side A facing down, tops toward the
-   back of the tray) and print the test marks. Each square should receive its
+3. Staff load the sheets in the paper tray the way they will load worksheets,
+   and print the test marks. Each square should receive its
    own label. One face (2B) gets nothing on purpose: a printer driver that
    skips blank pages pushes every later label one face late.
 4. Staff say what they see. Kumark works out whether this printer needs the
@@ -316,12 +316,8 @@ def overlay(attempt: int = 1) -> list[tuple[str, Path]]:
         sheets.append({"idx": sh["idx"], "up": u, "down": dn,
                        "up_marks": _marks_for(u["code"], u["upside_down"], attempt),
                        "down_marks": _marks_for(dn["code"], dn["upside_down"], attempt)})
-    # the test is loaded the standard way: sheet 1 on top, side A facing down
-    first = sheets[0]
-    top = "first" if (first["up"]["code"] or "")[:1] == "1" else "last"
-    one = next(sh for sh in sheets if (sh["up"]["code"] or "")[:1] == "1")
-    face = "down" if one["up"]["code"] == "1a" else "up"
-    plan = corrections.plan_print(sheets, top, face, s)
+    # loaded just as worksheets will be: what the printer does with that is what the answers teach Kumark
+    plan = corrections.plan_print(sheets, "first", "down", s)
     # what these test marks were printed with: the answer about them corrects this, not whatever was saved since
     (_dir() / f"printed_try{attempt}.json").write_text(json.dumps({k: getattr(s, k) for k in _PRINT_KEYS}), encoding="utf-8")
     return corrections.build_print(plan, _dir(), f"test_marks_try{attempt}", s)

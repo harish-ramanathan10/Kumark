@@ -1,4 +1,4 @@
-# Kumark 3.4.0
+# Kumark 3.5.0
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -143,7 +143,9 @@ its marks upside down too.
 
 - A page where every answer is right gets **one large tick** across the page.
 - Otherwise each question gets a mark **right over its question number**: a **cross**
-  for 0 and a **triangle** for half marks.
+  for 0 and a **triangle** for half marks. A half mark is only for the right answer written
+  slightly wrong (a spelling slip, a fraction not reduced, a missing unit); a wrong answer,
+  such as 27 ÷ 8 = 3 R4, is always a cross.
 - Correct questions get a **tick** over the number only if **Settings > Mark correct
   questions** is on. It is off by default.
 - The sheet's grade is **circled** in the grade box on its front page.

@@ -24,8 +24,8 @@ def test_grade_page_request_and_parse(kumark, monkeypatch):
             "topic": "Division", "questions": [
         {"number": "1", "question": "23 ÷ 4 =", "student_answer": "5 R3", "working": "4x5=20, 3 left", "correct_answer": "5 R3",
          "mark": 1, "feedback": "", "skill": "Division with remainders", "confidence": 0.97, "box_2d": [100, 300, 160, 500]},
-        {"number": "2", "question": "17 ÷ 3 =", "student_answer": "5", "working": "3x5=15, 2 left", "correct_answer": "5 R2",
-         "mark": 0.4, "feedback": "Add the remainder.", "skill": "Division with remainders", "confidence": 0.7, "box_2d": [200, 300, 150, 500]},
+        {"number": "2", "question": "1/4 + 2/4 =", "student_answer": "6/8", "working": "1/4 + 2/4 = 3/4", "correct_answer": "3/4",
+         "mark": 0.4, "feedback": "Reduce the fraction.", "skill": "Adding fractions", "confidence": 0.7, "box_2d": [200, 300, 150, 500]},
     ]}
 
     def fake_post(url, headers, json, timeout):
@@ -113,3 +113,15 @@ def test_switches_to_available_model(kumark, monkeypatch):
     assert r["model"] == "gemini-3.5-flash" and r["switched_from"] == "gemini-2.5-flash"
     assert used == ["gemini-2.5-flash", "gemini-3.8-flash", "gemini-3.5-flash"]
     assert config.get_settings().gemini_model == "gemini-3.5-flash"
+
+
+def test_half_marks_only_for_the_right_value_written_slightly_wrong():
+    q = lambda sa, ca, mark=0.5: ai._clean_question({"student_answer": sa, "correct_answer": ca, "mark": mark}, 0)["mark"]
+    assert q("3 R4", "3 R3") == 0 and q("3", "3 R3") == 0 and q("3R3", "3 R3") == 0.5  # the value is what counts
+    assert q("6/8", "3/4") == 0.5 and q("1 1/2", "3/2") == 0.5 and q("x = -4", "x = 4") == 0 and q("x=-4", "-4") == 0.5
+    assert q("4002", "4012") == 0 and q("12 cm", "12") == 0.5  # a missing unit can stay a half mark
+    assert q("2x + 3x", "5x") == 0.5  # expressions are left to the AI
+    assert q("3 R4", "3 R3", mark=1) == 1  # only half marks are checked
+    reading = ai._clean_question({"student_answer": "4", "correct_answer": "5", "mark": 0.5}, 0, "reading")["mark"]
+    assert reading == 0.5
+    assert ai.math_value("−7") == -7 and ai.math_value("1,200") == 1200 and ai.math_value("5 R0") == 5

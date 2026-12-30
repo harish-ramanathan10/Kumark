@@ -437,18 +437,15 @@ def api_stack_scan_retry(req, sid):
 @route("POST", "/api/stacks/{sid}/print-marking")
 def api_stack_print_marking(req, sid):
     """Approve the whole stack and print its marking."""
-    s = config.get_settings()
-    b = req.json()
-    res = stacks.print_marking(int(sid), req.account["id"], str(b.get("top") or s.load_top), str(b.get("face") or s.load_face))
+    # the stack goes in the tray the same way as the printer setup's test sheets; setup learnt the rest
+    res = stacks.print_marking(int(sid), req.account["id"], "first", "down")
     files = [{"part": part, "url": f"/api/stacks/{sid}/print/{path.name}"} for part, path in res["files"]]
     return {"printed": res["printed"], "sheets": res["sheets"], "files": files, "stack": stacks.get(int(sid))}
 
 
 @route("POST", "/api/stacks/{sid}/print-second")
 def api_stack_print_second(req, sid):
-    s = config.get_settings()
-    b = req.json()
-    res = stacks.print_second_side(int(sid), str(b.get("top") or s.load_top), str(b.get("face") or s.load_face))
+    res = stacks.print_second_side(int(sid), "first", "down")
     return {**res, "stack": stacks.get(int(sid))}
 
 

@@ -973,7 +973,6 @@ def print_files(stack_id: int, top: str, face: str, package_ids: list[int] | Non
     sheets = print_sheets(stack_id, package_ids, skip)
     if not sheets:
         raise StackError("There's nothing to print")
-    config.update_settings({"load_top": top, "load_face": face})
     plan = corrections.plan_print(sheets, top, face, s)
     name = f"stack_{stack_id}" + (f"_pk{'-'.join(map(str, package_ids))}" if package_ids and not finished_only else "") + ("_finished" if finished_only else "")
     paths = corrections.build_print(plan, config.dirs()["corrections"], name, s)

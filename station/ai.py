@@ -54,8 +54,8 @@ For each question:
 - correct_answer: the correct final answer, in the form the worksheet expects. For Reading, the answer the worksheet asks for, taken from the passage, the example or the instructions; for an open question, a short model answer.
 - mark: 1, 0.5 or 0.
     1   = the final answer is fully correct.
-    0.5 = partly correct. Math: the right method with one small slip, an incomplete answer (for example a missing remainder or unit), a correct value in the wrong form, or a multi-part answer with only some parts right. Reading: the right word or idea with one spelling mistake, a missing capital letter or end mark that the question practises, or only part of what was asked.
-    0   = wrong, blank, or unreadable.
+    0.5 = the right answer, written slightly wrong. Math: the correct value in an unfinished or wrong form, such as a fraction not reduced (6/8 for 3/4), an improper fraction where a mixed number is asked, an expression not fully simplified, or a missing unit. Reading: the right word or idea with one spelling mistake, or a missing capital letter or end mark that the question practises.
+    0   = wrong, blank, or unreadable. Any wrong or missing number, word or part makes the answer wrong, even after the right method: 27 ÷ 8 = 3 R4 (the answer is 3 R3) is 0, a missing remainder is 0, and a multi-part answer with one part wrong is 0.
   Reading answers: accept any wording that means the same and is supported by the passage, unless the question asks for exact words from the passage or a word copied from the example; then it must match.
 - feedback: if the mark is below 1, exactly two short sentences (at most 30 words in total) for the instructor, in the third person about the student (never "you"): the first says what the student got wrong, the second says what they should practise to fix it. "" if the mark is 1.
 - skill: a 2 to 5 word skill tag, for example "Division with remainders".
@@ -197,10 +197,43 @@ def clean_box(box) -> list[int]:
     return box
 
 
-def _clean_question(q: dict, i: int) -> dict:
+_VAR = re.compile(r"^[a-z]\s*=\s*", re.I)
+
+
+def math_value(s: str):
+    """The value of a simple Math answer: a number, a fraction, a mixed number, or a quotient with a
+    remainder ("3 R4"). None for anything else (expressions, words), which is left to the AI."""
+    from fractions import Fraction
+    t = _VAR.sub("", str(s or "").strip()).replace("−", "-").replace(",", "")
+    t = re.sub(r"\s+", " ", t)
+    try:
+        if m := re.fullmatch(r"(-?\d+) ?[rR] ?(\d+)", t):
+            q, r = int(m[1]), int(m[2])
+            return ("R", q, r) if r else Fraction(q)
+        if m := re.fullmatch(r"(-?)(\d+) (\d+) ?/ ?(\d+)", t):
+            v = int(m[2]) + Fraction(int(m[3]), int(m[4]))
+            return -v if m[1] else v
+        if m := re.fullmatch(r"(-?\d+) ?/ ?(-?\d+)", t):
+            return Fraction(int(m[1]), int(m[2]))
+        if re.fullmatch(r"-?\d+(\.\d+)?", t):
+            return Fraction(t)
+    except (ValueError, ZeroDivisionError):
+        return None
+    return None
+
+
+def _wrong_value(student: str, correct: str) -> bool:
+    """True when both answers are simple Math values and they differ: then it can't be a half mark."""
+    a, b = math_value(student), math_value(correct)
+    return a is not None and b is not None and a != b
+
+
+def _clean_question(q: dict, i: int, subject: str = "math") -> dict:
     box = clean_box(q.get("box_2d"))
     nbox = clean_box(q.get("number_box_2d"))
     mark = snap_mark(q.get("mark", 0))
+    if mark == 0.5 and subject != "reading" and _wrong_value(q.get("student_answer", ""), q.get("correct_answer", "")):
+        mark = 0.0  # a half mark is for the right value written slightly wrong, never for a wrong value
     return {
         "number": str(q.get("number") or i + 1).strip(),
         "question": str(q.get("question", "")).strip(),
@@ -285,7 +318,7 @@ def clean_page(data: dict) -> dict:
         "time_start": start, "time_end": end, "minutes": minutes, "sheet_label": label,
         "topic": str(data.get("topic") or "").strip()[:80],
         "grade_table": grades.clean_table(data.get("grade_table")),
-        "questions": [_clean_question(q, i) for i, q in enumerate(data.get("questions") or []) if isinstance(q, dict)],
+        "questions": [_clean_question(q, i, subject) for i, q in enumerate(data.get("questions") or []) if isinstance(q, dict)],
     }
 
 
@@ -720,7 +753,7 @@ def _demo_page(page_index: int, sample_truth: str) -> dict:
         elif sa == "":
             mark, fb = 0.0, "The student left this question blank. They should attempt every question, even when unsure."
         elif "R" in ca and sa == ca.split(" R")[0] and p.get("subject") != "reading":
-            mark, fb = 0.5, "The quotient is right but the remainder is missing. They should always finish with R and what is left over."
+            mark, fb = 0.0, "The student left out the remainder. They should always finish with R and what is left over."
         elif p.get("subject") == "reading" and _close_spelling(sa, ca):
             mark, fb = 0.5, f"The student had the right answer but spelt it “{sa}”. They should check spelling against the passage."
         else:
@@ -738,10 +771,10 @@ def _demo_summary(pages: list[dict], name: str = "The student") -> dict:
     return {
         "headline": "Excellent booklet." if pct >= 0.9 else "Solid booklet with a few slips." if pct >= 0.7 else "Needs more practice at this level.",
         "overall_comment": f"{name} got {len(allq) - len(lost)} of {len(allq)} questions fully correct. "
-                           + ("Most of the lost marks were missing remainders. " if halves else "The mistakes were small slips rather than gaps in method. " if lost else "Every answer was right, with tidy working throughout. ")
+                           + ("Some answers were right but written slightly wrong. " if halves else "The mistakes were small slips rather than gaps in method. " if lost else "Every answer was right, with tidy working throughout. ")
                            + ("Checking each answer before moving on would catch most of these. " if lost else "")
                            + (f"{name} is ready to move on once the corrections are done." if pct >= 0.9 else f"{name} would benefit from more practice at this level."),
         "strengths": ["Neat, clear working", "Steady pace through the booklet"],
-        "focus_areas": ["Writing the remainder in every answer"] if halves else ["Checking answers carefully"],
+        "focus_areas": ["Checking spelling and the form of each answer"] if halves else ["Checking answers carefully"],
         "next_steps": ["Have them redo the questions marked wrong"] + (["Review remainders with them before the next set"] if halves else ["Remind them to check each answer before moving on"]),
     }

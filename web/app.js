@@ -123,6 +123,7 @@ function snack(msg, err = false) {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, err ? 6000 : 2800);
 }
 const fail = e => { if (!(e instanceof SignedOut)) snack(e && e.message ? e.message : String(e), true); };
+const LOGO = '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M13.8 14.4 17.6 21.4 25 9.6" stroke="#98D2F2" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9.6 8.6v14.8M9.6 17.4 18 9" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
 function withBusy(btn, fn) {
   return async (...a) => {
     if (btn) { if (btn.classList.contains('busy')) return; btn.classList.add('busy'); btn.disabled = true; }
@@ -138,9 +139,9 @@ function chips(n, total, cls) {
 
 /* ============================================================ boot & auth */
 async function boot() {
-  root.innerHTML = '<div class="loading"><span class="seal">K</span></div>';
+  root.innerHTML = `<div class="loading"><span class="seal">${LOGO}</span></div>`;
   let st;
-  try { st = await api('/api/auth/status'); } catch (e) { root.innerHTML = `<div class="loading"><div class="empty"><span class="seal">K</span><b>Kumark isn’t running</b>Start it with run.bat, then refresh this page.</div></div>`; return; }
+  try { st = await api('/api/auth/status'); } catch (e) { root.innerHTML = `<div class="loading"><div class="empty"><span class="seal">${LOGO}</span><b>Kumark isn’t running</b>Start it with run.bat, then refresh this page.</div></div>`; return; }
   S.centre = st.centre_name;
   S.canCreate = st.can_create !== false;
   if (!st.signed_in) return renderAuth(st.has_accounts || !S.canCreate ? 'signin' : 'signup', !st.has_accounts);
@@ -163,7 +164,7 @@ function renderAuth(mode, firstRun, note = '') {
   document.title = 'Sign in · Kumark';
   root.innerHTML = `<div class="auth">
     <div class="art"><div class="ring2"></div><div class="bigsun"></div>
-      <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
+      <div class="brand"><span class="seal">${LOGO}</span><b>Kumark</b></div>
       <h1>Marking, streamlined.</h1><p>Scan, check, print.</p></div>
     <div class="formside"><div class="box" id="authbox"></div></div></div>`;
   drawAuthForm(mode, firstRun, note);
@@ -227,7 +228,7 @@ async function signOut() {
 async function enterApp() {
   root.innerHTML = `<div class="app" id="app">
     <aside class="side" id="side"></aside><div class="scrim2" id="scrim2"></div>
-    <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">K</span><b>Kumark</b><button class="icb" data-act="newStack" aria-label="Scan a stack">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
+    <div class="main" id="main"><div class="mtop"><button class="icb" data-act="menu" aria-label="Menu">${ic('menu', 20)}</button><span class="seal">${LOGO}</span><b>Kumark</b><button class="icb" data-act="newStack" aria-label="Scan a stack">${ic('plus', 20, 2.4)}</button></div><div id="view"></div></div></div>`;
   $('scrim2').onclick = () => $('app').classList.remove('menu-open');
   await Promise.all([loadMeta(), loadStudents()]);
   route();
@@ -242,7 +243,7 @@ function drawSide(active) {
   const recent = [...S.students].sort((a, b) => (b.last_at || b.created_at || 0) - (a.last_at || a.created_at || 0)).slice(0, 6);
   const nav = [['today', 'Today', 'home', '#/'], ['stacks', 'Stacks', 'stack', '#/stacks'], ['review', 'Review', 'review', '#/review'], ['students', 'Students', 'users', '#/students'], ['insights', 'Insights', 'chart', '#/insights']];
   const html = `
-    <div class="brand"><span class="seal">K</span><b>Kumark</b></div>
+    <div class="brand"><span class="seal">${LOGO}</span><b>Kumark</b></div>
     <button class="newbtn" data-act="newStack">${ic('plus', 18, 2.6)}Scan stack</button>
     <nav class="nav">${nav.map(([k, l, i, h]) => `<a class="ni ${active === k ? 'on' : ''}" href="${h}">${ic(i, 19)}${l}${k === 'review' && o.to_review ? `<span class="badge">${o.to_review > 99 ? '99+' : o.to_review}</span>` : ''}${k === 'stacks' && o.stacks_to_review ? `<span class="badge">${o.stacks_to_review > 99 ? '99+' : o.stacks_to_review}</span>` : ''}</a>`).join('')}</nav>
     <div class="slab"><span>Students</span><a href="#/students">All</a></div>
@@ -322,7 +323,7 @@ function drawToday() {
   if (ks) {
     const list = o.stacks || [];
     ks.innerHTML = `<div class="lh"><h2>Recent stacks</h2><a href="#/stacks">All stacks</a></div>` + (list.length ? KHEAD + list.map(krow).join('')
-      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan stack</button></div>`);
+      : `<div class="empty"><span class="seal">${LOGO}</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan stack</button></div>`);
   }
   const wk = o.worksheets_week || 0, tr = o.to_review || 0;
   const st = $('stats');
@@ -374,7 +375,7 @@ async function pWorksheet(id) {
   let s;
   try { s = await api('/api/submissions/' + id); } catch (e) {
     if (e instanceof SignedOut) return;
-    render(`<div class="card empty"><span class="seal">K</span><b>Workbook not found</b><a class="link" href="#/review">Review</a></div>`);
+    render(`<div class="card empty"><span class="seal">${LOGO}</span><b>Workbook not found</b><a class="link" href="#/review">Review</a></div>`);
     return;
   }
   if (location.hash !== '#/review/' + id) return;
@@ -669,7 +670,7 @@ async function pStacks() {
     try { r = await api('/api/stacks'); } catch (e) { fail(e); return; }
     if (location.hash !== '#/stacks' || !$('klist')) return;
     $('klist').innerHTML = r.stacks.length ? KHEAD + `<div class="stagger">${r.stacks.map(krow).join('')}</div>`
-      : `<div class="empty"><span class="seal">K</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan a stack</button></div>`;
+      : `<div class="empty"><span class="seal">${LOGO}</span><b>No stacks yet</b><button class="btn p" data-act="newStack" style="margin-top:14px">${ic('scan', 18)}Scan a stack</button></div>`;
     stagger($('klist'));
     if (r.stacks.some(k => kbusy(k.status))) { clearTimer(); S.timer = setTimeout(() => { if (location.hash === '#/stacks') draw(); }, 2500); }
   };
@@ -681,7 +682,7 @@ async function pStack(id, quiet = false) {
   let k;
   try { k = await api('/api/stacks/' + id); } catch (e) {
     if (e instanceof SignedOut) return;
-    render(`<div class="card empty"><span class="seal">K</span><b>Stack not found</b><a class="link" href="#/stacks">Back to stacks</a></div>`);
+    render(`<div class="card empty"><span class="seal">${LOGO}</span><b>Stack not found</b><a class="link" href="#/stacks">Back to stacks</a></div>`);
     return;
   }
   if (location.hash !== '#/stacks/' + id) return;
@@ -962,36 +963,26 @@ function newStack({ file = null, stackId = null, part = null } = {}) {
 
 /* ---- printing ---- */
 function markingDialog() {
-  const k = S.stack, g = k.print_guide || {}, set = S.settings || {};
-  const st = { top: set.load_top || 'first', face: set.load_face || 'down' };
+  const k = S.stack, set = S.settings || {};
   const direct = set.printer_ready, simplex = set.print_mode === 'simplex';
-  const firstLabel = `${esc(g.first_student ? first(g.first_student) + '’s' : 'The')} first sheet${g.first_sheet ? ` (${esc(g.first_sheet.replace(/ [ab]$/, ''))})` : ''}`;
-  const lastLabel = `${esc(g.last_student ? first(g.last_student) + '’s' : 'The')} last sheet${g.last_sheet ? ` (${esc(g.last_sheet.replace(/ [ab]$/, ''))})` : ''}`;
   const d = openDialog(`<h2 id="dlgTitle">Print marking</h2>
+    <div class="sub">Load the stack the same way as in printer setup.</div>
     ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
-    <div class="field"><span>On top in the paper tray</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
-    <div class="field"><span>The name side is</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
     ${direct ? '' : `<ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>`}
     <div id="pfiles"></div>
     <div class="acts"><button class="btn g" data-act="close">Cancel</button><button class="btn p" id="pmake">${ic('print', 18)}Print marking</button></div>`, { wide: true });
-  d.querySelectorAll('.seg3').forEach(sg => sg.addEventListener('click', e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    st[sg.dataset.k] = b.dataset.v;
-    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-  }));
   const done = r => {
-    S.stack = r.stack; S.settings.load_top = st.top; S.settings.load_face = st.face;
+    S.stack = r.stack;
     drawStack();
     Promise.all([loadMeta(), loadStudents()]).then(() => drawSide('stacks'));
   };
   $('pmake').onclick = withBusy($('pmake'), async () => {
-    const r = await post(`/api/stacks/${k.id}/print-marking`, { top: st.top, face: st.face });
+    const r = await post(`/api/stacks/${k.id}/print-marking`, {});
     if (r.printed === true) { closeDialog(); done(r); snack(`Printing ${r.sheets} sheet${r.sheets === 1 ? '' : 's'}`); return; }
     if (r.printed === 'first') {
       $('pfiles').innerHTML = `<div class="pready">${ic('refresh', 18, 2.4)}<div class="grow"><b>When the first side is done, put the stack back in the tray, turned over</b><div class="opts"><button class="btn p sm" id="psecond">${ic('print', 16)}Print the other side</button></div></div></div>`;
       $('pmake').remove();
-      $('psecond').onclick = withBusy($('psecond'), async () => { const r2 = await post(`/api/stacks/${k.id}/print-second`, { top: st.top, face: st.face }); closeDialog(); done(r2); snack('Printing the other side'); });
+      $('psecond').onclick = withBusy($('psecond'), async () => { const r2 = await post(`/api/stacks/${k.id}/print-second`, {}); closeDialog(); done(r2); snack('Printing the other side'); });
       return;
     }
     const name = { both: 'Open print file', first: 'First side', second: 'Second side' };
@@ -1002,32 +993,19 @@ function markingDialog() {
   });
 }
 function printDialog({ packageId = null, finished = false } = {}) {
-  const k = S.stack, g = (k && k.print_guide) || {};
+  const k = S.stack;
   const set = S.settings || {};
-  const st = { top: set.load_top || 'first', face: set.load_face || 'down' };
   const pkg = packageId && S.ws ? S.ws : null;
   const simplex = set.print_mode === 'simplex';
-  const firstLabel = pkg ? `${first(pkg.student_name)}’s first sheet` : `${esc(g.first_student ? first(g.first_student) + '’s' : 'The')} first sheet${g.first_sheet ? ` (${esc(g.first_sheet.replace(/ [ab]$/, ''))})` : ''}`;
-  const lastLabel = pkg ? `${first(pkg.student_name)}’s last sheet` : `${esc(g.last_student ? first(g.last_student) + '’s' : 'The')} last sheet${g.last_sheet ? ` (${esc(g.last_sheet.replace(/ [ab]$/, ''))})` : ''}`;
-  const d = openDialog(`<h2 id="dlgTitle">${pkg ? `Print ${esc(first(pkg.student_name))}’s package` : finished ? 'Print the finished students' : 'Print the stack'}</h2>
-    <div class="sub">${pkg ? `Load only this package’s sheets, in scan order.` : 'Load the stack without reordering it.'}</div>
+  openDialog(`<h2 id="dlgTitle">${pkg ? `Print ${esc(first(pkg.student_name))}’s package` : finished ? 'Print the finished students' : 'Print the stack'}</h2>
+    <div class="sub">${pkg ? 'Load only this package’s sheets, the same way as in printer setup.' : 'Load the stack the same way as in printer setup.'}</div>
     ${set.setup_done ? '' : `<div class="banner">${ic('alert', 20)}<div class="grow"><b>Printer setup hasn’t been run.</b></div><a class="btn s sm" href="#/settings" data-act="close">Run setup</a></div>`}
-    <div class="field"><span>On top</span><div class="seg3" data-k="top"><button type="button" data-v="first" class="${st.top === 'first' ? 'on' : ''}">${firstLabel}</button><button type="button" data-v="last" class="${st.top === 'last' ? 'on' : ''}">${lastLabel}</button></div></div>
-    <div class="field"><span>The name side is</span><div class="seg3" data-k="face"><button type="button" data-v="down" class="${st.face === 'down' ? 'on' : ''}">Facing down</button><button type="button" data-v="up" class="${st.face === 'up' ? 'on' : ''}">Facing up</button></div></div>
     <ul class="checks"><li>${simplex ? 'First file, turn the stack over, second file' : '<b>2-sided</b>, long edge'}</li><li><b>Actual size</b></li><li>Skip Blank Page <b>off</b></li></ul>
     <div id="pfiles"></div>
     <div class="acts"><button class="btn g" data-act="close">Close</button><button class="btn p" id="pmake">${ic('print', 18)}Make print file${simplex ? 's' : ''}</button></div>`, { wide: true });
-  d.querySelectorAll('.seg3').forEach(sg => sg.addEventListener('click', e => {
-    const b = e.target.closest('button');
-    if (!b) return;
-    st[sg.dataset.k] = b.dataset.v;
-    sg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
-    $('pfiles').innerHTML = '';
-  }));
   $('pmake').onclick = withBusy($('pmake'), async () => {
     const stackId = pkg ? pkg.stack_id : k.id;
-    const r = await post(`/api/stacks/${stackId}/print`, { top: st.top, face: st.face, package_id: pkg ? pkg.id : null, finished_only: finished });
-    S.settings.load_top = st.top; S.settings.load_face = st.face;
+    const r = await post(`/api/stacks/${stackId}/print`, { package_id: pkg ? pkg.id : null, finished_only: finished });
     const name = { both: 'Open print file', first: 'First side', second: 'Second side' };
     $('pfiles').innerHTML = `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>${r.sheets} sheet${r.sheets === 1 ? '' : 's'} ready</b>
       ${r.pull_out.length ? `<p>Take out ${r.pull_out.map(x => `${esc(first(x.name))} (${x.first === x.last ? 'sheet ' + x.first : `sheets ${x.first}–${x.last}`})`).join(' and ')} first.</p>` : ''}
@@ -1046,11 +1024,11 @@ async function pStudents() {
     <div class="sgrid stagger">${S.students.map(s => `<div class="card scard" data-href="#/students/${s.id}" role="link" tabindex="0">
       <div class="top">${av(s)}<div><b>${esc(s.name)}</b></div></div>
       <div class="row"><div><small class="mu">${subjOf(s)} level</small><b>${s.level ? esc(s.level) : '–'}</b></div>
-        <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}</div>${S.students.length ? '' : '<div class="empty"><span class="seal">K</span><b>No students yet</b></div>'}`);
+        <div style="text-align:right"><small class="mu">Average</small><b>${s.avg_score == null ? '–' : Math.round(s.avg_score)}<sub>${s.avg_score == null ? '' : '%'}</sub></b></div></div></div>`).join('')}</div>${S.students.length ? '' : '<div class="empty"><span class="seal">${LOGO}</span><b>No students yet</b></div>'}`);
 }
 async function pStudent(id) {
   let s;
-  try { s = await api('/api/students/' + id); } catch (e) { fail(e); render(`<div class="empty"><span class="seal">K</span><b>Student not found</b><a class="link" href="#/students">Back to students</a></div>`); return; }
+  try { s = await api('/api/students/' + id); } catch (e) { fail(e); render(`<div class="empty"><span class="seal">${LOGO}</span><b>Student not found</b><a class="link" href="#/students">Back to students</a></div>`); return; }
   if (location.hash !== '#/students/' + id) return;
   document.title = `${s.name} · Kumark`;
   S.student = s;
@@ -1318,7 +1296,7 @@ async function setupDialog() {
       <div class="dzs">${(two ? [[1, 'First pass'], [2, 'Second pass']] : [[0, 'Scan']]).map(([p, l]) => `<div class="dz sdz ${st.scans[p] ? 'has' : ''}" data-pass="${p}" role="button" tabindex="0"><div class="sun"><span>${st.scans[p] ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${l}</b><small>${st.scans[p] ? esc(st.scans[p]) : 'PDF'}</small></div>`).join('')}</div>
       ${checked}
       <div class="acts">${demo ? '<button class="btn g" data-s="simulate">Use simulated scans</button>' : ''}<span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${Object.keys(st.scans).length >= (two ? 2 : 1) ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check the scan'}</button></div>`;
-    if (st.step === 3) body = `<p>Load sheet 1 on top, <b>side A down</b>, tops toward the back of the tray. ${set.printer_ready ? '' : `Print ${simplex ? 'the first file, turn the stack over, then the second' : '2-sided, long edge, actual size, Skip Blank Page off'}.`}</p>
+    if (st.step === 3) body = `<p>Put the test sheets in the paper tray the way you’ll load worksheets. ${set.printer_ready ? '' : `Print ${simplex ? 'the first file, turn the stack over, then the second' : '2-sided, long edge, actual size, Skip Blank Page off'}.`}</p>
       <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
       <div class="acts"><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="next">They’re printed</button></div>`;
     if (st.step === 4) body = `<p>What’s in each ${st.attempt === 2 ? '“Second try”' : '“First try”'} square? Sheet 2, side B stays empty on purpose.</p>
