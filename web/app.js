@@ -1316,7 +1316,7 @@ async function setupDialog() {
     if (st.step === 3) body = `<p>Load sheet 1 on top, <b>side A down</b>, tops toward the back of the tray. ${set.printer_ready ? '' : `Print ${simplex ? 'the first file, turn the stack over, then the second' : '2-sided, long edge, actual size, Skip Blank Page off'}.`}</p>
       <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
       <div class="acts"><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="next">They’re printed</button></div>`;
-    if (st.step === 4) body = `<p>What’s in each ${st.attempt === 2 ? '“Second try”' : '“First try”'} square?</p>
+    if (st.step === 4) body = `<p>What’s in each ${st.attempt === 2 ? '“Second try”' : '“First try”'} square? Sheet 2, side B stays empty on purpose.</p>
       <form class="form" id="sform2">
         <div class="three"><label class="field"><span>Sheet 1, side A</span><select class="inp" name="q1">${opt('q1', '1a')}</select><label class="mini"><input type="checkbox" name="q1_upside"> upside down</label></label>
           <label class="field"><span>Sheet 1, side B</span><select class="inp" name="q2">${opt('q2', '1b')}</select><label class="mini"><input type="checkbox" name="q2_upside"> upside down</label></label>
