@@ -426,8 +426,25 @@ def feeder_ready(stack_id: int, since: float) -> bool | None:
 
 
 def images_to_pdf(images: list[bytes], dpi: int = 200) -> bytes:
-    from PIL import Image
-    pages = [Image.open(io.BytesIO(b)).convert("L") for b in images]
+    """The scanned pages as one PDF. Some drivers leave a page file without its end marker ("image file is
+    truncated"): the picture is all there, so it is read anyway. An empty file is left out."""
+    from PIL import Image, ImageFile
+    pages = []
+    before, ImageFile.LOAD_TRUNCATED_IMAGES = ImageFile.LOAD_TRUNCATED_IMAGES, True
+    try:
+        for b in images:
+            if not b:
+                continue
+            try:
+                im = Image.open(io.BytesIO(b))
+                im.load()
+            except Exception:  # noqa: BLE001  (not an image at all)
+                continue
+            pages.append(im.convert("L"))
+    finally:
+        ImageFile.LOAD_TRUNCATED_IMAGES = before
+    if not pages:
+        raise DeviceError("The scanner sent pages Kumark couldn't read. Scan the stack again, or use Upload PDFs.")
     buf = io.BytesIO()
     pages[0].save(buf, "PDF", save_all=True, append_images=pages[1:], resolution=dpi)
     return buf.getvalue()

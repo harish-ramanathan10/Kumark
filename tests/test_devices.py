@@ -301,3 +301,14 @@ def test_pages_scanned_before_a_paper_empty_error_are_kept(fake_windows, monkeyp
     assert len(PdfReader(io.BytesIO(devices.scan_feeder(1, 0, True))).pages) == 3
     assert fake_windows["d"].item.transfers == 0
     assert devices._natural("Scan (2).png") < devices._natural("Scan (10).png")
+
+
+def test_a_page_file_without_its_end_is_still_read():
+    """Drivers sometimes leave the last page without its end marker, or an empty file: read what is there."""
+    from pypdf import PdfReader
+    full = _png()
+    cut = full[:-40]  # the end of the picture data missing: PIL calls this "image file is truncated"
+    pdf = devices.images_to_pdf([full, cut, b""])
+    assert len(PdfReader(io.BytesIO(pdf)).pages) == 2
+    with pytest.raises(devices.DeviceError, match="couldn't read"):
+        devices.images_to_pdf([b"", b"not an image"])
