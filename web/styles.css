@@ -646,7 +646,7 @@ html[data-theme=office] {
 /* side bar: sky blue with black ink, like the paper it marks */
 [data-theme=office] .side { color: var(--ink); padding: 22px 14px 16px; }
 [data-theme=office] .side::after { display: none; }
-[data-theme=office] .brand b { font: 700 17px var(--head); letter-spacing: 3.5px; text-transform: uppercase; }
+[data-theme=office] .brand b { font: 800 18px "Nunito", var(--head); letter-spacing: 3px; text-transform: uppercase; }
 [data-theme=office] .seal { border-radius: 10px; background: var(--ink); color: var(--sky); font: 700 16px var(--head); }
 [data-theme=office] .newbtn { background: var(--ink); color: #fff; border-radius: 12px; height: 44px; margin: 22px 0 16px; }
 [data-theme=office] .newbtn:hover { background: #262A31; }
@@ -735,7 +735,7 @@ html[data-theme=office] {
 [data-theme=office] .loading .seal { background: var(--ink); color: var(--sky); }
 @media (max-width: 860px) {
   [data-theme=office] .mtop .seal { background: var(--ink); color: var(--sky); border-radius: 9px; }
-  [data-theme=office] .mtop b { font: 700 16px var(--head); letter-spacing: 3px; text-transform: uppercase; }
+  [data-theme=office] .mtop b { font: 800 17px "Nunito", var(--head); letter-spacing: 3px; text-transform: uppercase; }
   [data-theme=office] .mtop .icb:last-child { background: var(--ink); }
   [data-theme=office] h1 { font-size: 26px; }
 }
@@ -891,7 +891,7 @@ html[data-theme=office] {
 .shifts span { font-size: 12px; color: var(--tx2); white-space: nowrap; }
 .srow .shifts .inp { width: 100%; text-align: center; padding: 0 8px; }
 @media (max-width: 860px) { .srow.shiftrow { flex-wrap: wrap; } .shifts { grid-template-columns: repeat(4, minmax(0, 1fr)); width: 100%; } }
-/* the Kumark mark: a white K on an ink tile */
+/* the Kumark mark: a rounded white K on an ink tile, matching the Nunito name */
 .seal:has(.logo) { background: #121418 !important; border-radius: 27% !important; padding: 0; }
 .empty .seal:has(.logo) { transform: none; }
 .seal .logo { width: 100%; height: 100%; display: block; }
