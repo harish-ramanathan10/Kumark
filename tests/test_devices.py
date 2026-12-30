@@ -280,8 +280,9 @@ def test_a_driver_that_never_answers_does_not_freeze_kumark(fake_windows, monkey
 def test_paper_code_from_the_page_size(tmp_path):
     from reportlab.pdfgen import canvas
     out = {}
-    for name, size in {"letter": (612, 792), "a4": (595.3, 841.9), "legal": (612, 1008), "b5": (515.9, 728.5), "wide": (792, 612)}.items():
+    for name, size in {"letter": (612, 792), "a4": (595.3, 841.9), "legal": (612, 1008), "b5": (515.9, 728.5), "wide": (792, 612),
+                       "a5": (419.5, 595.3), "odd": (300, 500)}.items():
         p = tmp_path / f"{name}.pdf"
         c = canvas.Canvas(str(p), pagesize=size); c.showPage(); c.save()
         out[name] = devices._paper_code(p)
-    assert out == {"letter": 1, "a4": 9, "legal": 5, "b5": None, "wide": 1}
+    assert out == {"letter": 1, "a4": 9, "legal": 5, "b5": 13, "wide": 1, "a5": 11, "odd": None}

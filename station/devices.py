@@ -500,11 +500,12 @@ def print_pdfs(paths: list[Path], duplex: bool) -> int:
 
 
 _DM_PAPERSIZE = 0x0002
-_PAPERS = {1: (612, 792), 5: (612, 1008), 9: (595.3, 841.9)}  # Windows paper codes: Letter, Legal, A4 (points)
+# Windows paper codes and sizes in points: Letter, Legal, A4, A5, JIS B5, Executive
+_PAPERS = {1: (612, 792), 5: (612, 1008), 9: (595.3, 841.9), 11: (419.5, 595.3), 13: (515.9, 728.5), 7: (522, 756)}
 
 
 def _paper_code(path: Path) -> int | None:
-    """The Windows paper code for the PDF's page size (Letter, Legal or A4), or None for anything else."""
+    """The Windows paper code for the PDF's page size (Letter, Legal, A4, A5, B5 or Executive), or None."""
     try:
         import pypdfium2 as pdfium
         w, h = pdfium.PdfDocument(str(path))[0].get_size()
@@ -512,7 +513,7 @@ def _paper_code(path: Path) -> int | None:
         return None
     w, h = min(w, h), max(w, h)
     code, (pw, ph) = min(_PAPERS.items(), key=lambda kv: abs(kv[1][0] - w) + abs(kv[1][1] - h))
-    return code if abs(pw - w) <= 22 and abs(ph - h) <= 22 else None  # within about 8 mm
+    return code if abs(pw - w) <= 12 and abs(ph - h) <= 12 else None  # within about 4 mm
 
 
 def _print_windows(path: Path, printer: str, duplex: bool) -> int:

@@ -1,4 +1,4 @@
-# Kumark 3.5.4
+# Kumark 3.5.5
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -199,10 +199,12 @@ but no app gets the pages back. Fix it once:
 If it still won't scan, connect the printer to Wi-Fi instead and pick the **(Wi-Fi)** scanner.
 
 **"Size Error 2-sided" on a Brother**: the paper in the tray, the printer's own paper setting and
-the driver disagree. Kumark asks for the page's real size (Letter, Legal or A4), so set the
-printer to match: on its screen, **Settings > General Setup > Tray Setting > Paper Size**, and on
-the laptop, the printer's **Printing preferences > Paper Size**. Two-sided printing needs Letter,
-Legal or A4 paper; smaller cut sheets have to be printed one side at a time. In **Demo mode** there is also a **Demo scanner** and **Demo printer**, which scan a
+the driver disagree, or the paper is too small to turn over. Kumark asks for the page's real size
+(Letter, Legal, A4, A5, B5 or Executive), so set the printer to match: on its screen, **Settings >
+General Setup > Tray Setting > Paper Size**, and on the laptop, the printer's **Printing
+preferences > Paper Size**. Most Brother printers only print both sides of Letter, Legal or A4:
+for smaller worksheets such as A5, set **Printer** to **One side at a time** in Settings and run
+**Printer setup** again. In **Demo mode** there is also a **Demo scanner** and **Demo printer**, which scan a
 generated test stack from your students and save what would be printed.
 
 ## Use it from other computers at the centre
