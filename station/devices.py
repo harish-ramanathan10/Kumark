@@ -31,6 +31,11 @@ _FEEDER, _DUPLEX, _FEED_READY = 1, 4, 1
 _XRES, _YRES, _INTENT = 6147, 6148, 6146
 _GRAYSCALE = 2
 _PNG = "{B96B3CAF-0728-11D3-9D7B-0000F81EF32E}"
+_BMP = "{B96B3CAB-0728-11D3-9D7B-0000F81EF32E}"
+_JPEG = "{B96B3CAE-0728-11D3-9D7B-0000F81EF32E}"
+_TIFF = "{B96B3CB1-0728-11D3-9D7B-0000F81EF32E}"
+_ITEM_NAME, _FULL_ITEM_NAME, _ITEM_CATEGORY = 4098, 4099, 4125
+_CAT_FEEDER = "{FE131934-F84C-42AD-8DA4-6129CDDD7288}"
 _PAPER_EMPTY = (-2145320957, 0x80210003)
 _NO_DEVICE = (-2145320954, 0x80210006, -2145320948, 0x8021000C)
 
@@ -144,15 +149,18 @@ def scan_feeder(stack_id: int, pass_no: int, both_sides: bool) -> bytes:
     if caps is not None and not (int(caps) & _FEEDER):
         raise DeviceError("This scanner has no document feeder")
     select = _FEEDER | (_DUPLEX if both_sides and caps is not None and int(caps) & _DUPLEX else 0)
-    _set(dev.Properties, _DOC_HANDLING_SELECT, select)
-    _set(dev.Properties, _PAGES, 1)
-    item = dev.Items(1)
+    item = _feeder_item(dev)
+    # older drivers keep feeder settings on the scanner, newer ones on its feeder item: set both
+    for props in (dev.Properties, item.Properties):
+        _set(props, _DOC_HANDLING_SELECT, select)
+        _set(props, _PAGES, 1)  # one page per transfer, or some drivers feed the whole stack at once
     for pid, v in ((_INTENT, _GRAYSCALE), (_XRES, 200), (_YRES, 200)):
         _set(item.Properties, pid, v)
+    fmt = _format(item)
     images = []
     while True:
         try:
-            f = item.Transfer(_PNG)
+            data = _transfer(item, fmt, win32com.client)
         except pywintypes.com_error as e:
             code = _code(e)
             if code in _PAPER_EMPTY:
@@ -162,10 +170,83 @@ def scan_feeder(stack_id: int, pass_no: int, both_sides: bool) -> bytes:
             if images:
                 break  # most drivers end a feeder run with an error once the last page is through
             raise DeviceError(f"The scanner stopped: {e}") from e
-        images.append(bytes(f.FileData.BinaryData))
+        except Exception as e:  # noqa: BLE001  a driver that answers in a way Windows doesn't expect
+            if images:
+                break
+            raise DeviceError(f"Windows couldn't get the scan from the scanner ({e}). Use Upload PDFs for now.") from e
+        if data is None:
+            if images:
+                break  # nothing more came through
+            raise DeviceError("The scanner fed the paper but Windows didn't pass the scan to Kumark. "
+                              "Install the scanner maker's full driver package, or use Upload PDFs for now.")
+        images.append(data)
     if not images:
         raise DeviceError("The feeder is empty")
     return images_to_pdf(images)
+
+
+def _items(dev) -> list:
+    coll = dev.Items
+    try:
+        n = int(coll.Count)
+    except Exception:  # noqa: BLE001
+        n = 1
+    out = []
+    for i in range(1, n + 1):
+        try:
+            out.append(coll(i) if callable(coll) else coll.Item(i))
+        except Exception:  # noqa: BLE001
+            pass
+    return out
+
+
+def _feeder_item(dev):
+    """The scanner's feeder item. Newer drivers list the glass and the feeder as separate
+    items, and scanning from the glass item feeds nothing back."""
+    items = _items(dev)
+    if not items:
+        raise DeviceError("The scanner has nothing to scan from. Reinstall its driver.")
+    for it in items:
+        if str(_prop(it.Properties, _ITEM_CATEGORY) or "").upper() == _CAT_FEEDER:
+            return it
+    for it in items:
+        name = f"{_prop(it.Properties, _ITEM_NAME) or ''} {_prop(it.Properties, _FULL_ITEM_NAME) or ''}".lower()
+        if "feed" in name or "adf" in name:
+            return it
+    return items[0]
+
+
+def _format(item) -> str:
+    """An image format the driver offers: PNG, else BMP (nearly every driver), else whatever it has."""
+    try:
+        offered = [str(f).upper() for f in item.Formats]
+    except Exception:  # noqa: BLE001
+        offered = []
+    for f in (_PNG, _BMP, _TIFF, _JPEG):
+        if not offered or f.upper() in offered:
+            return f
+    return offered[0]
+
+
+def _transfer(item, fmt: str, client) -> bytes | None:
+    """One page from the feeder, or None if the driver handed back nothing."""
+    f = item.Transfer(fmt)
+    if f is None:  # some drivers only hand the image over through Windows' own transfer route
+        f = client.Dispatch("WIA.CommonDialog").ShowTransfer(item, fmt, False)
+    if f is None:
+        return None
+    try:
+        data = f.FileData.BinaryData
+        if data:
+            return bytes(data)
+    except Exception:  # noqa: BLE001
+        pass
+    import os
+    import tempfile
+    path = os.path.join(tempfile.mkdtemp(prefix="kumark_scan_"), "page." + (str(getattr(f, "FileExtension", "") or "bmp")))
+    f.SaveFile(path)
+    with open(path, "rb") as fh:
+        return fh.read()
 
 
 def feeder_ready(stack_id: int, since: float) -> bool | None:

@@ -36,26 +36,43 @@ class Props:
 
 
 class Item:
-    def __init__(self, pages):
-        self.left = pages
-        self.Properties = Props({devices._INTENT: 0, devices._XRES: 100, devices._YRES: 100})
+    def __init__(self, pages, name="Feeder", category=devices._CAT_FEEDER, formats=None, quirk=None):
+        self.left, self.quirk, self.transfers = pages, quirk, 0
+        self.Formats = formats if formats is not None else [devices._BMP, devices._PNG]
+        self.Properties = Props({devices._INTENT: 0, devices._XRES: 100, devices._YRES: 100, devices._ITEM_NAME: name,
+                                 devices._ITEM_CATEGORY: category, devices._DOC_HANDLING_SELECT: 0, devices._PAGES: 0})
 
-    def Transfer(self, fmt):
-        assert fmt == devices._PNG
+    def page(self):
         if not self.left:
             raise ComError(-2147352567, "Exception occurred.", (0, None, None, None, 0, -2145320957), None)
         self.left -= 1
+        if self.quirk == "savefile_only":
+            return types.SimpleNamespace(FileData=None, FileExtension="bmp", SaveFile=lambda path: open(path, "wb").write(_png()))
         return types.SimpleNamespace(FileData=types.SimpleNamespace(BinaryData=_png()))
+
+    def Transfer(self, fmt):
+        assert fmt in self.Formats or not self.Formats
+        self.transfers += 1
+        if self.quirk in ("dialog_only", "nothing"):
+            return None
+        return self.page()
+
+
+class Items:
+    def __init__(self, items):
+        self.items, self.Count = items, len(items)
+
+    def __call__(self, i):
+        return self.items[i - 1]
 
 
 class Device:
-    def __init__(self, pages, caps=devices._FEEDER):
+    def __init__(self, pages, caps=devices._FEEDER, flatbed_first=True, **kw):
         self.Properties = Props({devices._DOC_HANDLING_CAPS: caps, devices._DOC_HANDLING_SELECT: 2, devices._PAGES: 0,
                                  devices._DOC_HANDLING_STATUS: devices._FEED_READY})
-        self.item = Item(pages)
-
-    def Items(self, i):
-        return self.item
+        self.item = Item(pages, **kw)
+        flatbed = Item(0, name="Flatbed", category="{FB607B1F-43F3-488B-855B-FB703EC342A6}", quirk="nothing")
+        self.Items = Items([flatbed, self.item] if flatbed_first else [self.item])
 
 
 @pytest.fixture()
@@ -66,7 +83,8 @@ def fake_windows(kumark, monkeypatch):
     manager = types.SimpleNamespace(DeviceInfos=types.SimpleNamespace(Count=1, Item=lambda i: info))
     win32com = types.ModuleType("win32com")
     client = types.ModuleType("win32com.client")
-    client.Dispatch = lambda name: manager
+    dialog = types.SimpleNamespace(ShowTransfer=lambda item, fmt, cancel: None if item.quirk == "nothing" else item.page())
+    client.Dispatch = lambda name: dialog if name == "WIA.CommonDialog" else manager
     win32com.client = client
     for name, mod in {"win32com": win32com, "win32com.client": client, "pythoncom": types.SimpleNamespace(CoInitialize=lambda: None),
                       "pywintypes": types.SimpleNamespace(com_error=ComError)}.items():
@@ -88,6 +106,9 @@ def test_scans_until_the_feeder_is_empty(fake_windows):
     d = fake_windows["d"]
     assert d.Properties.get(devices._DOC_HANDLING_SELECT) == devices._FEEDER and d.Properties.get(devices._PAGES) == 1
     assert d.item.Properties.get(devices._XRES) == 200 and d.item.Properties.get(devices._INTENT) == devices._GRAYSCALE
+    # scanned from the feeder item, not the glass listed first, one page per transfer
+    assert d.item.Properties.get(devices._DOC_HANDLING_SELECT) == devices._FEEDER and d.item.Properties.get(devices._PAGES) == 1
+    assert d.Items.items[0].transfers == 0
 
 
 def test_two_sided_scanner_uses_its_duplexer(fake_windows):
@@ -148,3 +169,19 @@ def test_prints_at_actual_size_two_sided(kumark, monkeypatch, tmp_path):
     assert dm.Duplex == 2 and dm.Fields & 0x1000
     assert calls == ["doc", "page", "page", "end", "del"]
     assert drawn[0] == (-50, -60, -50 + 5100, -60 + 6600)  # 8.5 x 11 in at 600 dpi, shifted by the unprintable edge
+
+
+@pytest.mark.parametrize("kw", [{"quirk": "dialog_only"}, {"quirk": "savefile_only"}, {"formats": [devices._BMP]},
+                                {"name": "Document Feeder", "category": ""}, {"flatbed_first": False}])
+def test_driver_quirks_still_scan(fake_windows, kw):
+    """Drivers that only hand scans over through Windows' own route, only save to a file, offer only BMP,
+    name the feeder without a category, or have no glass item."""
+    fake_windows["d"] = Device(2, **kw)
+    from pypdf import PdfReader
+    assert len(PdfReader(io.BytesIO(devices.scan_feeder(1, 1, False))).pages) == 2
+
+
+def test_a_scan_windows_cant_pass_on_gets_a_plain_message(fake_windows):
+    fake_windows["d"] = Device(2, quirk="nothing")
+    with pytest.raises(devices.DeviceError, match="didn't pass the scan"):
+        devices.scan_feeder(1, 1, False)
