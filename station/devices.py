@@ -229,12 +229,19 @@ def _scan_like_windows_scan(device_id: str, both_sides: bool) -> list[bytes] | N
         return None
     if answer.get("nofeeder"):
         raise DeviceError("This scanner has no document feeder")
-    if answer.get("error"):
-        if _hresult(answer.get("hresult")) in _PAPER_EMPTY or "paper" in str(answer["error"]).lower():
+    # the pages it saved, in scan order: drivers often end a feeder run with an error after the last page
+    paths = [f for f in (answer.get("files") or []) if isinstance(f, str)]
+    try:
+        paths += [os.path.join(folder, n) for n in os.listdir(folder) if os.path.join(folder, n) not in paths]
+    except OSError:
+        pass
+    paths = sorted({p for p in paths if os.path.isfile(p)}, key=lambda p: (os.path.getmtime(p), _natural(p)))
+    if not paths and answer.get("error"):
+        if _hresult(answer.get("hresult")) in _PAPER_EMPTY:
             raise DeviceError("The feeder is empty")
         return None  # let WIA try before giving up
     pages = []
-    for path in answer.get("files") or []:
+    for path in paths:
         try:
             with open(path, "rb") as fh:
                 pages.append(fh.read())
@@ -247,6 +254,12 @@ def _scan_like_windows_scan(device_id: str, both_sides: bool) -> list[bytes] | N
     if not pages:
         raise DeviceError("The feeder is empty")
     return pages
+
+
+def _natural(path: str) -> list:
+    """Sort key that puts "Scan (2)" before "Scan (10)"."""
+    import os
+    return [int(t) if t.isdigit() else t.lower() for t in re.split(r"(\d+)", os.path.basename(path))]
 
 
 def _hresult(v) -> int:

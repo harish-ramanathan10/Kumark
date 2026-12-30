@@ -118,6 +118,11 @@ try {
     foreach ($file in $result.ScannedFiles) { $files += $file.Path }
     Save @{ found = $true; files = $files; scanner = $label }
 } catch {
+    # many drivers end a feeder run with "paper empty" once the last page is through: keep what was scanned
     $x = Inner $_.Exception
-    Save @{ found = $true; error = $x.Message; hresult = $x.HResult }
+    $got = @()
+    if ($Folder -and (Test-Path -LiteralPath $Folder)) {
+        $got = @(Get-ChildItem -LiteralPath $Folder -File | Sort-Object LastWriteTime | ForEach-Object { $_.FullName })
+    }
+    Save @{ found = $true; error = $x.Message; hresult = $x.HResult; files = $got }
 }

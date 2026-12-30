@@ -286,3 +286,18 @@ def test_paper_code_from_the_page_size(tmp_path):
         c = canvas.Canvas(str(p), pagesize=size); c.showPage(); c.save()
         out[name] = devices._paper_code(p)
     assert out == {"letter": 1, "a4": 9, "legal": 5, "b5": 13, "wide": 1, "a5": 11, "odd": None}
+
+
+def test_pages_scanned_before_a_paper_empty_error_are_kept(fake_windows, monkeypatch):
+    """Many drivers end a feeder run with "paper empty" after the last page: the pages saved so far are the scan."""
+    def fake(args, timeout):
+        folder = args[args.index("-Folder") + 1]
+        for i in (1, 2, 10):
+            with open(f"{folder}/Scan ({i}).png", "wb") as fh:
+                fh.write(_png())
+        return {"found": True, "error": "The feeder is out of paper", "hresult": 0x80210003}
+    monkeypatch.setattr(devices, "_powershell", fake)
+    from pypdf import PdfReader
+    assert len(PdfReader(io.BytesIO(devices.scan_feeder(1, 0, True))).pages) == 3
+    assert fake_windows["d"].item.transfers == 0
+    assert devices._natural("Scan (2).png") < devices._natural("Scan (10).png")
