@@ -90,6 +90,7 @@ def fake_windows(kumark, monkeypatch):
                       "pywintypes": types.SimpleNamespace(com_error=ComError)}.items():
         monkeypatch.setitem(sys.modules, name, mod)
     monkeypatch.setattr(devices, "windows", lambda: True)
+    monkeypatch.setattr(devices, "_powershell", lambda args, timeout: None)  # never reach a real scanner from the tests
     config.update_settings({"scanner_device": "brother-1", "ai_provider": "gemini"})
     return dev
 
@@ -209,3 +210,67 @@ def test_scanner_list_survives_a_broken_entry_and_labels_connections(fake_window
     monkeypatch.setattr(client, "Dispatch", lambda name: manager)
     got = [(d["id"], d["name"]) for d in devices.scanners()]
     assert got == [("usb-1", "Brother Scanner c1 (USB)"), ("broken", "Scanner"), ("wsd-1", "DCP-L2550DW series (Wi-Fi)")]
+
+
+def test_windows_own_usb_scanner_is_listed_and_named_plainly(fake_windows, monkeypatch):
+    """Windows 11's built-in eSCL USB driver reports type 65535, not 1: it must still be listed, and Kumark
+    must say what's wrong instead of feeding the stack and waiting forever."""
+    import win32com.client as client
+    port = "SWD\\EsclUsb\\{ab4c318d}"
+    props = {"Name": "Brother DCP-L2550DW series", "Port": port, "PnP ID String": "\\\\?\\swd#esclusb#{ab4c318d}"}
+    info = types.SimpleNamespace(DeviceID=port, Type=65535, Properties=lambda n: types.SimpleNamespace(Value=props[n]),
+                                 Connect=lambda: fake_windows["d"])
+    manager = types.SimpleNamespace(DeviceInfos=types.SimpleNamespace(Count=1, Item=lambda i: info))
+    monkeypatch.setattr(client, "Dispatch", lambda name: manager)
+    assert devices.scanners() == [{"id": port, "name": "Brother DCP-L2550DW series (USB)"}]
+    config.update_settings({"scanner_device": port})
+    asked = []
+    monkeypatch.setattr(devices, "_powershell", lambda args, timeout: asked.append(args) or {"found": False})
+    with pytest.raises(devices.DeviceError, match="swapped this printer's scanner driver"):
+        devices.scan_feeder(1, 1, False)
+    assert "\\\\?\\swd#esclusb#{ab4c318d}" in asked[0]  # Windows Scan was tried first, by the device's own path
+    assert fake_windows["d"].item.transfers == 0  # and no paper was fed through WIA
+
+
+def test_scans_the_windows_scan_way_first(fake_windows, monkeypatch, tmp_path):
+    paths = []
+    for i in range(3):
+        f = tmp_path / f"Scan ({i}).png"
+        f.write_bytes(_png())
+        paths.append(str(f))
+    seen = {}
+    monkeypatch.setattr(devices, "_powershell", lambda args, timeout: seen.setdefault("a", args) and {"found": True, "files": paths})
+    from pypdf import PdfReader
+    assert len(PdfReader(io.BytesIO(devices.scan_feeder(1, 0, True))).pages) == 3
+    a = seen["a"]
+    assert a[a.index("-Action") + 1] == "scan" and a[a.index("-Duplex") + 1] == "1"
+    assert fake_windows["d"].item.transfers == 0  # WIA not needed
+
+
+@pytest.mark.parametrize("answer, message", [({"found": True, "files": []}, "empty"),
+                                             ({"found": True, "error": "x", "hresult": 0x80210003}, "empty"),
+                                             ({"found": True, "error": "no feeder", "nofeeder": True}, "no document feeder")])
+def test_windows_scan_way_says_what_happened(fake_windows, monkeypatch, answer, message):
+    monkeypatch.setattr(devices, "_powershell", lambda args, timeout: answer)
+    with pytest.raises(devices.DeviceError, match=message):
+        devices.scan_feeder(1, 1, False)
+
+
+def test_windows_scan_error_falls_back_to_wia(fake_windows, monkeypatch):
+    monkeypatch.setattr(devices, "_powershell", lambda args, timeout: {"found": True, "error": "busy", "hresult": 5})
+    from pypdf import PdfReader
+    assert len(PdfReader(io.BytesIO(devices.scan_feeder(1, 1, False))).pages) == 3
+
+
+def test_a_driver_that_never_answers_does_not_freeze_kumark(fake_windows, monkeypatch):
+    import threading
+    release = threading.Event()
+    item = fake_windows["d"].item
+    monkeypatch.setattr(item, "Transfer", lambda fmt: release.wait(5) and None)
+    monkeypatch.setattr(devices, "_STALL", 0.3)
+    import time as _t
+    t = _t.time()
+    with pytest.raises(devices.DeviceError, match="never passed the scan"):
+        devices.scan_feeder(1, 1, False)
+    assert _t.time() - t < 3
+    release.set()

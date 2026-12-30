@@ -1,7 +1,10 @@
 """The scanner and printer plugged into this laptop.
 
-Scanning uses Windows Image Acquisition (WIA), which comes with Windows and
-works with most printer-scanners over USB or Wi-Fi. Printing goes through the
+Scanning goes first through the Windows scanning service the Windows Scan app
+uses (winscan.ps1), which reads from the drivers Windows installs by itself as
+well as the makers' own. If that route can't reach the scanner, Kumark falls
+back to Windows Image Acquisition (WIA). Both come with Windows and work over
+USB or Wi-Fi. Printing goes through the
 Windows print system to any installed printer, at actual size, two-sided when
 asked. Both need the pywin32 package (installed by setup.bat).
 
@@ -23,7 +26,7 @@ DEMO_SCANNER = "demo"
 DEMO_PRINTER = "Demo printer"
 
 # WIA constants
-_SCANNER_TYPE = 1
+_NOT_SCANNERS = (2, 3)  # cameras, video. Scanners report 1, or 65535 from drivers Windows installs itself
 _DOC_HANDLING_CAPS = 3086
 _DOC_HANDLING_STATUS = 3087
 _DOC_HANDLING_SELECT = 3088
@@ -73,7 +76,7 @@ def scanners() -> list[dict]:
             for i in range(1, dm.DeviceInfos.Count + 1):
                 try:  # one scanner that doesn't answer (asleep, off the network) mustn't hide the others
                     info = dm.DeviceInfos.Item(i)
-                    if int(info.Type) != _SCANNER_TYPE:
+                    if int(info.Type) in _NOT_SCANNERS:
                         continue
                     name = _info(info, "Name") or _info(info, "Description") or "Scanner"
                     via = _connection(_info(info, "Port"))
@@ -168,10 +171,126 @@ def scan_feeder(stack_id: int, pass_no: int, both_sides: bool) -> bytes:
     if not windows():
         raise DeviceError("Scanning needs Windows and the pywin32 package. Run setup.bat again.")
     import pythoncom
+    pythoncom.CoInitialize()
+    pages = _scan_like_windows_scan(s.scanner_device, both_sides)
+    if pages is not None:
+        return images_to_pdf(pages)
+    if _windows_own_usb_driver(s.scanner_device):
+        raise DeviceError(_BROKEN_DRIVER)  # WIA would feed the stack and never hand back a page
+    return _scan_wia(s.scanner_device, both_sides)
+
+
+_BROKEN_DRIVER = ("Windows 11 has swapped this printer's scanner driver for its own USB one, which can't pass scans to "
+                  "apps (a known Windows problem). Fix it once by installing the maker's scanner driver (see Scanner "
+                  "help in the README), or use Upload PDFs for now.")
+
+
+def _windows_own_usb_driver(device_id: str) -> bool:
+    """Windows 11's built-in eSCL-over-USB scanner driver: WIA can't read a feeder scan from it."""
+    info = _wia_info(device_id)
+    port = (_info(info, "Port") if info is not None else "") or device_id
+    return "esclusb" in port.lower()
+
+
+# ------------------------------------------------------------------ the Windows Scan route
+_WINSCAN = Path(__file__).with_name("winscan.ps1")
+_SCAN_TIMEOUT = 1800  # a few hundred sheets
+
+
+def _powershell(args: list[str], timeout: float) -> dict | None:
+    """Runs winscan.ps1 and returns its JSON answer, or None if PowerShell couldn't run it."""
+    import json
+    import os
+    import subprocess
+    import tempfile
+    out = os.path.join(tempfile.mkdtemp(prefix="kumark_ws_"), "answer.json")
+    cmd = ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+           "-File", str(_WINSCAN), "-Out", out, *args]
+    try:
+        subprocess.run(cmd, timeout=timeout, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        with open(out, encoding="utf-8-sig") as fh:
+            answer = json.load(fh)
+    except Exception:  # noqa: BLE001  (no PowerShell, timed out, or no answer)
+        return None
+    return answer if isinstance(answer, dict) else None
+
+
+def _scan_like_windows_scan(device_id: str, both_sides: bool) -> list[bytes] | None:
+    """Every page in the feeder, or None when this route can't reach the scanner (then WIA tries)."""
+    import os
+    import tempfile
+    info = _wia_info(device_id)
+    pnp = _info(info, "PnP ID String") if info is not None else ""
+    name = _info(info, "Name") if info is not None else ""
+    folder = tempfile.mkdtemp(prefix="kumark_scan_")
+    answer = _powershell(["-Action", "scan", "-Pnp", pnp or "none", "-Name", name or "none", "-Folder", folder,
+                          "-Duplex", "1" if both_sides else "0", "-Dpi", "200"], _SCAN_TIMEOUT)
+    if not answer or not answer.get("found"):
+        return None
+    if answer.get("nofeeder"):
+        raise DeviceError("This scanner has no document feeder")
+    if answer.get("error"):
+        if _hresult(answer.get("hresult")) in _PAPER_EMPTY or "paper" in str(answer["error"]).lower():
+            raise DeviceError("The feeder is empty")
+        return None  # let WIA try before giving up
+    pages = []
+    for path in answer.get("files") or []:
+        try:
+            with open(path, "rb") as fh:
+                pages.append(fh.read())
+        except OSError:
+            continue
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+    if not pages:
+        raise DeviceError("The feeder is empty")
+    return pages
+
+
+def _hresult(v) -> int:
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return 0
+    return v - (1 << 32) if v >= (1 << 31) else v
+
+
+# ------------------------------------------------------------------ the WIA route
+_STALL = 120  # seconds without a page before Kumark stops waiting on the driver
+_STUCK = ("The scanner fed the paper but Windows never passed the scan to Kumark. Install the maker's scanner driver "
+          "(see Scanner help in the README), or use Upload PDFs for now.")
+
+
+def _scan_wia(device_id: str, both_sides: bool) -> bytes:
+    """Runs the WIA scan on its own thread, so a driver that never answers can't freeze Kumark."""
+    import threading
+    state = {"pdf": None, "error": None, "last": time.time()}
+
+    def work():
+        try:
+            import pythoncom
+            pythoncom.CoInitialize()
+            state["pdf"] = _scan_wia_now(device_id, both_sides, lambda: state.__setitem__("last", time.time()))
+        except BaseException as e:  # noqa: BLE001  (handed to the caller)
+            state["error"] = e
+
+    t = threading.Thread(target=work, daemon=True, name="kumark-wia-scan")
+    t.start()
+    while t.is_alive():
+        t.join(0.2)
+        if t.is_alive() and time.time() - state["last"] > _STALL:
+            raise DeviceError(_STUCK)
+    if state["error"] is not None:
+        raise state["error"]
+    return state["pdf"]
+
+
+def _scan_wia_now(device_id: str, both_sides: bool, progress) -> bytes:
     import pywintypes
     import win32com.client
-    pythoncom.CoInitialize()
-    dev = _connect(s.scanner_device)
+    dev = _connect(device_id)
     caps = _prop(dev.Properties, _DOC_HANDLING_CAPS)
     if caps is not None and not (int(caps) & _FEEDER):
         raise DeviceError("This scanner has no document feeder")
@@ -207,6 +326,7 @@ def scan_feeder(stack_id: int, pass_no: int, both_sides: bool) -> bytes:
             raise DeviceError("The scanner fed the paper but Windows didn't pass the scan to Kumark. "
                               "Install the scanner maker's full driver package, or use Upload PDFs for now.")
         images.append(data)
+        progress()
     if not images:
         raise DeviceError("The feeder is empty")
     return images_to_pdf(images)
@@ -300,14 +420,27 @@ def images_to_pdf(images: list[bytes], dpi: int = 200) -> bytes:
     return buf.getvalue()
 
 
-def _connect(device_id: str):
+def _wia_info(device_id: str):
     import win32com.client
-    dm = win32com.client.Dispatch("WIA.DeviceManager")
-    for i in range(1, dm.DeviceInfos.Count + 1):
-        info = dm.DeviceInfos.Item(i)
-        if info.DeviceID == device_id:
-            return info.Connect()
-    raise DeviceError("The scanner isn't connected. Check its cable or Wi-Fi, then try again.")
+    try:
+        dm = win32com.client.Dispatch("WIA.DeviceManager")
+        for i in range(1, dm.DeviceInfos.Count + 1):
+            try:
+                info = dm.DeviceInfos.Item(i)
+                if info.DeviceID == device_id:
+                    return info
+            except Exception:  # noqa: BLE001
+                continue
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
+def _connect(device_id: str):
+    info = _wia_info(device_id)
+    if info is None:
+        raise DeviceError("The scanner isn't connected. Check its cable or Wi-Fi, then try again.")
+    return info.Connect()
 
 
 def _prop(props, pid):

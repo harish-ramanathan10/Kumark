@@ -1,4 +1,4 @@
-# Kumark 3.3.4
+# Kumark 3.3.5
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -172,8 +172,26 @@ are lost) and CSV export.
    USB cable plugged in).
 4. Run **Printer setup** once so the marks line up.
 
-Most printer-scanners work this way, because Kumark uses Windows' own scanning (WIA) and
-printing. In **Demo mode** there is also a **Demo scanner** and **Demo printer**, which scan a
+Most printer-scanners work this way, because Kumark scans the way the Windows Scan app does
+(falling back to WIA) and prints through Windows.
+
+### Scanner help
+
+**"Windows 11 has swapped this printer's scanner driver"**: on Windows 11 (24H2 and later),
+a printer on a USB cable can get Windows' own eSCL scanner driver instead of the maker's.
+Its name looks right ("Brother DCP-L2550DW series"), and the printer even feeds the paper,
+but no app gets the pages back. Fix it once:
+
+1. Install the maker's scanner driver with the USB cable plugged in. For the DCP-L2550DW,
+   get the **Scanner Driver** (or the Full Driver & Software Package) from
+   support.brother.com > DCP-L2550DW > Downloads > Windows 11.
+2. Open **Device Manager** > **Imaging devices** (or **Software devices**). Right-click the
+   entry Windows added (Device Manager > Properties > Driver shows **Microsoft** as the
+   provider) and choose **Disable device**. Leave the maker's one on.
+3. Unplug the USB cable for 10 seconds, plug it back in, and restart Kumark.
+4. In **Settings > Scanner and printer**, pick the scanner again, then try **Printer setup**.
+
+If it still won't scan, connect the printer to Wi-Fi instead and pick the **(Wi-Fi)** scanner. In **Demo mode** there is also a **Demo scanner** and **Demo printer**, which scan a
 generated test stack from your students and save what would be printed.
 
 ## Use it from other computers at the centre
@@ -285,7 +303,8 @@ time maths, upgrading an older database, and the Gemini requests with a fake net
 station/
   server.py        web server + JSON API on port 8000 (Python standard library)
   awake.py         keeps the laptop and screen on while Kumark runs
-  devices.py       the scanner (Windows WIA) and printer (Windows printing), plus demo ones
+  devices.py       the scanner (Windows Scan route, then WIA) and printer, plus demo ones
+  winscan.ps1      scans through the Windows Scan service (run by devices.py)
   scanflow.py      Scan stack: both passes, then reading starts by itself
   auth.py          instructor accounts, hashed passwords, 30-day sign-in
   ai.py            Gemini grading and summaries, plus the demo grader
