@@ -874,3 +874,16 @@ html[data-theme=office] {
 @media (max-width: 760px) { .sm-grid { grid-template-columns: 1fr; } }
 
 .ksheets { margin-top: 16px; }
+
+/* printer setup: the scanned test pages */
+.spages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 4px; }
+.spair > b { display: block; font-size: 12.5px; color: var(--tx2); margin-bottom: 6px; }
+.spair > div { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.spages figure { margin: 0; }
+.spages figure > span { display: block; aspect-ratio: 8.5 / 11; border: 1px solid var(--line); border-radius: 6px; background: #fff center / contain no-repeat; }
+.spages figure > span.flip { transform: rotate(180deg); }
+.spages figure.off > span { border-color: var(--red); }
+.spages figcaption { display: flex; align-items: center; gap: 4px; justify-content: center; font-size: 12px; font-weight: 600; margin-top: 4px; color: var(--tx2); }
+.spages figure.ok figcaption { color: var(--ok); }
+.spages figure.off figcaption { color: var(--red); }
+@media (max-width: 560px) { .spages { grid-template-columns: 1fr; } .spair > div { max-width: 260px; } }

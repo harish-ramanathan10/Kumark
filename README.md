@@ -1,4 +1,4 @@
-# Kumark 3.3.1
+# Kumark 3.3.2
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -116,7 +116,8 @@ them when they disagree; the setting decides when there are no numbers to go by.
 one-time test with three sheets of blank paper: print the test sheets, scan them the way
 you scan worksheets, print the test marks, and say what landed where. Kumark learns
 whether this printer needs the sheets reversed, the faces swapped or a face turned, and
-any small offset. Turn off **Skip Blank Page** in the printer driver and the scanner's
+any small offset. After the scan, setup shows the six scanned pages with what Kumark read
+on each; if it couldn't read them, check the pages by eye and click **They match**. Turn off **Skip Blank Page** in the printer driver and the scanner's
 skip-blank-pages option: a dropped blank page would shift every later sheet.
 
 ### Sheet grades

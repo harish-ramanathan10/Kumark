@@ -607,6 +607,20 @@ def api_setup_check(req):
     return setup.check()
 
 
+@route("POST", "/api/setup/confirm")
+def api_setup_confirm(req):
+    return setup.confirm()
+
+
+@route("GET", "/api/setup/pages/{name}")
+def api_setup_page(req, name):
+    try:
+        p = setup.page_image(name)
+    except setup.SetupError as e:
+        raise ApiError(str(e), 404)
+    return Raw(p.read_bytes(), "image/png")
+
+
 @route("POST", "/api/setup/marks")
 def api_setup_marks(req):
     b = req.json()

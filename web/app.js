@@ -1282,7 +1282,7 @@ function setupDialog() {
   const set = S.settings || {};
   const two = set.scanner_mode === 'one_side', simplex = set.print_mode === 'simplex';
   const demo = set.ai_provider === 'demo', scan = set.scanner_ready;
-  const st = { step: 1, scans: {}, check: null, attempt: 1 };
+  const st = { step: 1, scans: {}, check: null, attempt: 1, checkedAt: 0 };
   const d = openDialog(`<h2 id="dlgTitle">Printer setup</h2><div id="sbody"></div>`, { wide: true });
   const opt = (name, cur) => ['1a', '1b', '3a', '3b', 'none'].map(v => `<option value="${v}" ${cur === v ? 'selected' : ''}>${v === 'none' ? 'Nothing' : v.toUpperCase()}</option>`).join('');
   const draw = () => {
@@ -1292,7 +1292,12 @@ function setupDialog() {
     if (st.step === 1) body = `<p>Print on blank paper, <b>2-sided</b>, actual size.</p>
       <div class="opts"><a class="btn p sm" href="/api/setup/test-sheets.pdf" target="_blank" rel="noopener">${ic('open', 16)}Test sheets</a><a class="btn s sm" href="/api/setup/test-sheets.pdf?download=1">${ic('download', 16)}Download</a></div>
       <div class="acts"><button class="btn p" data-s="next">They’re printed</button></div>`;
-    const checked = st.check ? (st.check.ok ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>All six sides found and paired</b></div></div>` : `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(st.check.problems.join(' '))}</div></div>`) : '';
+    const face = (img, code, upside, want) => `<figure class="${code ? (code === want ? 'ok' : 'off') : 'unk'}"><span class="${upside ? 'flip' : ''}" style="background-image:url('/api/setup/pages/${esc(img || '')}?t=${st.checkedAt}')"></span>
+        <figcaption>${code ? `${ic(code === want ? 'check' : 'alert', 13, 2.6)}${esc(code.toUpperCase())}` : 'Not read'}</figcaption></figure>`;
+    const pages = st.check && (st.check.sheets || []).length ? `<div class="spages">${st.check.sheets.map((sh, i) => `<div class="spair"><b>Sheet ${i + 1}</b><div>${face(sh.up_img, sh.up, sh.up_upside_down, `${i + 1}a`)}${face(sh.down_img, sh.down, sh.down_upside_down, `${i + 1}b`)}</div></div>`).join('')}</div>` : '';
+    const checked = st.check ? (st.check.ok
+      ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>${st.check.confirmed ? 'Pages confirmed' : 'All six sides found and paired'}</b></div></div>${pages}`
+      : `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(st.check.problems.join(' '))}${pages && (st.check.sheets || []).length === 3 ? ' If the pages below show each sheet’s side A and side B together, in order, they’re fine.' : ''}</div>${pages && (st.check.sheets || []).length === 3 ? '<button class="btn p sm" data-s="confirm">They match</button>' : ''}</div>${pages}`) : '';
     const ready = Object.keys(st.scans).length >= (two ? 2 : 1);
     if (st.step === 2 && scan) body = `<p>Put the test sheets in the feeder, sheet 1 on top.</p>
       <div class="opts">${two
@@ -1302,7 +1307,7 @@ function setupDialog() {
       <div class="acts"><span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${ready ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check'}</button></div>`;
     else if (st.step === 2) body = `<p>Scan them like worksheets, sheet 1 on top.</p>
       <div class="dzs">${(two ? [[1, 'First pass'], [2, 'Second pass']] : [[0, 'Scan']]).map(([p, l]) => `<div class="dz sdz ${st.scans[p] ? 'has' : ''}" data-pass="${p}" role="button" tabindex="0"><div class="sun"><span>${st.scans[p] ? ic('check', 16, 2.8) : ic('up', 16, 2.8)}</span></div><b>${l}</b><small>${st.scans[p] ? esc(st.scans[p]) : 'PDF'}</small></div>`).join('')}</div>
-      ${st.check ? (st.check.ok ? `<div class="pready">${ic('check', 18, 2.6)}<div class="grow"><b>All six sides found and paired</b></div></div>` : `<div class="banner">${ic('alert', 20)}<div class="grow">${esc(st.check.problems.join(' '))}</div></div>`) : ''}
+      ${checked}
       <div class="acts">${demo ? '<button class="btn g" data-s="simulate">Use simulated scans</button>' : ''}<span class="grow"></span><button class="btn g" data-s="back">Back</button><button class="btn p" data-s="check" ${Object.keys(st.scans).length >= (two ? 2 : 1) ? '' : 'disabled'}>${st.check && st.check.ok ? 'Next' : 'Check the scan'}</button></div>`;
     if (st.step === 3) body = `<p>Load sheet 1 on top, <b>side A down</b>, tops toward the back of the tray. ${set.printer_ready ? '' : `Print ${simplex ? 'the first file, turn the stack over, then the second' : '2-sided, long edge, actual size, Skip Blank Page off'}.`}</p>
       <div class="opts" id="smarks"><button class="btn p sm" data-s="marks">${ic('print', 16)}Test marks${st.attempt === 2 ? ' (second try)' : ''}</button></div>
@@ -1357,10 +1362,12 @@ function setupDialog() {
     else if (a === 'back') { st.step--; draw(); }
     else if (a === 'again') { st.attempt = 2; st.step = 3; draw(); }
     else if (a === 'dscan') withBusy(b, async () => { const p = +b.dataset.p; await post('/api/setup/scan-device', { pass: p }); st.scans[p] = 'Scanned'; st.check = null; draw(); })();
-    else if (a === 'simulate') withBusy(b, async () => { st.check = await post('/api/setup/simulate'); st.scans = two ? { 1: 'Simulated first pass', 2: 'Simulated second pass' } : { 0: 'Simulated scan' }; draw(); })();
+    else if (a === 'simulate') withBusy(b, async () => { st.check = await post('/api/setup/simulate'); st.checkedAt = Date.now(); st.scans = two ? { 1: 'Simulated first pass', 2: 'Simulated second pass' } : { 0: 'Simulated scan' }; draw(); })();
     else if (a === 'check') {
       if (st.check && st.check.ok) { st.step = 3; draw(); return; }
-      withBusy(b, async () => { st.check = await post('/api/setup/check'); draw(); })();
+      withBusy(b, async () => { st.check = await post('/api/setup/check'); st.checkedAt = Date.now(); draw(); })();
+    } else if (a === 'confirm') {
+      withBusy(b, async () => { st.check = await post('/api/setup/confirm'); draw(); })();
     } else if (a === 'marks') withBusy(b, async () => {
       const r = await post('/api/setup/marks', { attempt: st.attempt, side: b.dataset.side });
       if (r.printed === true || r.printed === 'second') { $('smarks').innerHTML = `<span class="ok-t">${ic('check', 16, 2.6)} Sent to the printer</span>`; return; }

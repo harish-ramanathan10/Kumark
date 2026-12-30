@@ -92,10 +92,20 @@ def _dark(img: np.ndarray, fx: float, fy: float, half: float = 0.018) -> bool:
 
 
 def read_code(png: Path) -> tuple[str | None, bool]:
-    """(code such as "2a", upside down?) from a scanned test face."""
+    """(code such as "2a", upside down?) from a scanned test face.
+
+    Finds the solid black squares wherever they are, so it works when the
+    scanner adds a margin, scans a longer or wider area than the paper,
+    scales slightly or pulls the sheet through a little crooked. Falls back
+    to fixed positions for a scan that is exactly the page."""
     from PIL import Image
     with Image.open(png) as im:
         img = np.asarray(im.convert("L"), dtype=np.uint8)
+    found = _code_from_squares(img)
+    return found if found[0] else _code_fixed(img)
+
+
+def _code_fixed(img: np.ndarray) -> tuple[str | None, bool]:
     ox, oy = (MARGIN + SQ / 2) / PW, (MARGIN + SQ / 2) / PH
     tl, br = _dark(img, ox, oy), _dark(img, 1 - ox, 1 - oy)
     if tl == br:
@@ -110,6 +120,61 @@ def read_code(png: Path) -> tuple[str | None, bool]:
         if _dark(img, fx, fy, 0.012):
             n |= 1 << k
     return (CODES[n - 1] if 1 <= n <= 6 else None), upside
+
+
+def _filled_squares(img: np.ndarray) -> list[dict]:
+    """Solid dark squares of about the size of the code squares (at 100 dpi, 75 px)."""
+    import cv2
+    t, _ = cv2.threshold(img, 0, 255, cv2.THRESH_BINARY + cv2.THRESH_OTSU)
+    dark = (img < min(int(t), 150)).astype(np.uint8)
+    n, lab, stats, cents = cv2.connectedComponentsWithStats(dark, 8)
+    side_px = SQ * 100 / 72
+    out = []
+    for k in range(1, n):
+        x, y, w, h, area = stats[k]
+        if area < (side_px * 0.55) ** 2 or area > (side_px * 1.6) ** 2:
+            continue
+        pts = np.column_stack(np.nonzero(lab[y:y + h, x:x + w] == k))[:, ::-1].astype(np.float32)
+        (cx, cy), (rw, rh), ang = cv2.minAreaRect(pts)
+        if min(rw, rh) < 1 or not 0.8 <= rw / rh <= 1.25 or area < 0.85 * rw * rh:
+            continue  # not square, or not solid (letters, outlines, the target squares)
+        out.append({"x": x + cx, "y": y + cy, "side": (rw + rh) / 2, "angle": ((ang + 45) % 90) - 45})
+    return out
+
+
+def _code_from_squares(img: np.ndarray) -> tuple[str | None, bool]:
+    sq = _filled_squares(img)
+    if len(sq) < 2 or len(sq) > 6:
+        return None, False
+    unit = float(np.median([q["side"] for q in sq])) / SQ  # pixels per point, from the squares themselves
+    tilt = np.deg2rad(float(np.median([q["angle"] for q in sq])))
+    c, s_ = np.cos(-tilt), np.sin(-tilt)
+    rows_apart = (PH - 2 * MARGIN - SQ) * unit  # orientation square to the code row
+    step = (SQ + 18) * unit  # code square to code square
+    width = img.shape[1]
+    best = []
+    for o in sq:
+        for upside in (False, True):
+            sign = -1 if upside else 1
+            n, ok = 0, True
+            for q in sq:
+                if q is o:
+                    continue
+                dx, dy = q["x"] - o["x"], q["y"] - o["y"]
+                dx, dy = dx * c - dy * s_, dx * s_ + dy * c  # undo the tilt
+                k = round(sign * dx / step)
+                if abs(sign * dy - rows_apart) > 0.12 * rows_apart or k not in (0, 1, 2) or abs(sign * dx - k * step) > 0.3 * step:
+                    ok = False
+                    break
+                n |= 1 << k
+            if ok and 1 <= n <= 6:
+                best.append((o, upside, n))
+    if not best:
+        return None, False
+    if len(best) > 1:  # one code square only: the orientation square sits at the left upright, at the right upside down
+        best = [b for b in best if (b[0]["x"] < width / 2) != b[1]] or best[:1]
+    o, upside, n = best[0]
+    return CODES[n - 1], upside
 
 
 def save_scan(pass_no: int, pdf: bytes) -> dict:
@@ -143,7 +208,7 @@ def check() -> dict:
         out = []
         for i, (png, w, h, wpt, hpt) in enumerate(pdfio.rasterize(path, work, 100, 20, prefix=tag)):
             code, upside = read_code(png)
-            out.append({"id": f"{tag}{i}", "code": code, "upside_down": upside, "width_pt": wpt, "height_pt": hpt,
+            out.append({"id": f"{tag}{i}", "img": png.name, "code": code, "upside_down": upside, "width_pt": wpt, "height_pt": hpt,
                         "level": "T" if code else "", "sheet_number": int(code[0]) if code else None, "side": code[1] if code else "",
                         "blank": code is None})
         return out
@@ -184,11 +249,44 @@ def check() -> dict:
             break
     result = {"ok": not problems, "problems": problems, "second_pass_reversed": reversed_ if s.scanner_mode == "one_side" else None,
               "sheets": [{"up": sh["up"]["code"], "down": sh["down"]["code"], "up_upside_down": sh["up"]["upside_down"],
-                          "down_upside_down": sh["down"]["upside_down"]} for sh in sheets]}
+                          "down_upside_down": sh["down"]["upside_down"], "up_img": sh["up"]["img"], "down_img": sh["down"]["img"]}
+                         for sh in sheets]}
     (d / "scan.json").write_text(json.dumps({"sheets": sheets, "result": result}), encoding="utf-8")
     if result["ok"] and s.scanner_mode == "one_side":
         config.update_settings({"scan_second_pass_reversed": reversed_})
     return result
+
+
+def confirm() -> dict:
+    """Staff looked at the scanned pages and they are in order (sheet 1 front and back,
+    then sheet 2, then sheet 3), though Kumark couldn't read the codes: go on with the
+    order the scanning type in Settings gives."""
+    path = _dir() / "scan.json"
+    if not path.exists():
+        raise SetupError("Scan the test sheets first.")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    sheets = data["sheets"]
+    if len(sheets) != 3:
+        raise SetupError(f"The scan has {len(sheets)} sheets, not 3. Scan the three test sheets again.")
+    for i, sh in enumerate(sheets):
+        for f, side in ((sh["up"], "a"), (sh["down"], "b")):
+            if not f.get("code"):
+                f.update({"code": f"{i + 1}{side}", "upside_down": False, "level": "T", "sheet_number": i + 1, "side": side, "blank": False})
+    res = data["result"]
+    res.update({"ok": True, "problems": [], "confirmed": True,
+                "sheets": [{**r, "up": sh["up"]["code"], "down": sh["down"]["code"]} for r, sh in zip(res["sheets"], sheets)]})
+    path.write_text(json.dumps({"sheets": sheets, "result": res}), encoding="utf-8")
+    return res
+
+
+def page_image(name: str) -> Path:
+    import re
+    if not re.fullmatch(r"s[012]_[\w.-]+\.png", name):
+        raise SetupError("Not found")
+    p = _dir() / "pages" / name
+    if not p.exists():
+        raise SetupError("Scan the test sheets again.")
+    return p
 
 
 # ------------------------------------------------------------------ test marks
