@@ -1278,8 +1278,11 @@ function testStackDialog() {
 }
 
 /* ---- printer setup ---- */
+let setupOpening = false;
 async function setupDialog() {
-  try { S.settings = await api('/api/settings'); } catch (e) { /* keep what the page has */ }
+  if (setupOpening) return;  // a double click opens it once
+  setupOpening = true;
+  try { S.settings = await api('/api/settings'); } catch (e) { /* keep what the page has */ } finally { setupOpening = false; }
   const set = S.settings || {};
   const two = set.scanner_mode === 'one_side', simplex = set.print_mode === 'simplex';
   const demo = set.ai_provider === 'demo', scan = set.scanner_ready;
@@ -1355,7 +1358,9 @@ async function setupDialog() {
       st.scans[pass] = file.name; st.check = null; draw();
     } catch (e) { fail(e); }
   };
-  d.addEventListener('click', async e => {
+  // on this dialog's own body, not the shared #dialog box: a listener there would outlive this setup and
+  // answer the next one's clicks with its old step
+  d.querySelector('#sbody').addEventListener('click', async e => {
     const b = e.target.closest('[data-s]');
     if (!b) return;
     const a = b.dataset.s;
