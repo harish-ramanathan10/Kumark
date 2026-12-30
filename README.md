@@ -1,4 +1,4 @@
-# Kumark 3.5.1
+# Kumark 3.5.2
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by

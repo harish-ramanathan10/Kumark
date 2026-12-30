@@ -123,7 +123,7 @@ function snack(msg, err = false) {
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 220); }, err ? 6000 : 2800);
 }
 const fail = e => { if (!(e instanceof SignedOut)) snack(e && e.message ? e.message : String(e), true); };
-const LOGO = '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M13.8 14.4 17.6 21.4 25 9.6" stroke="#98D2F2" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9.6 8.6v14.8M9.6 17.4 18 9" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>';
+const LOGO = '<svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M11.67 20.34 11.47 16.07 19.13 8H23.25L16.35 15.42L14.28 17.62ZM8.36 24V8H12.04V24ZM19.32 24 13.61 17.04 16.05 14.4 23.64 24Z" fill="#fff"/></svg>';
 function withBusy(btn, fn) {
   return async (...a) => {
     if (btn) { if (btn.classList.contains('busy')) return; btn.classList.add('busy'); btn.disabled = true; }
