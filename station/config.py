@@ -14,7 +14,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DATA = Path(os.environ.get("KUMARK_DATA", ROOT / "data"))
 WEB = ROOT / "web"
-VERSION = "3.5.10"
+VERSION = "3.6.0"
 
 
 def dirs() -> dict[str, Path]:
@@ -50,9 +50,9 @@ class Settings:
     ai_provider: str = "gemini"
     gemini_model: str = "gemini-3.5-flash"
     ai_parallel: int = 8  # pages read at the same time; Kumark slows down by itself if Google asks it to
-    ai_pages_per_request: int = 2  # pages sent in one Gemini request: the free tier limits requests, so fewer is faster
+    pages_per_request: int = 1  # pages sent in one Gemini request: one gives each page the model's full attention
     review_threshold: float = 0.8  # questions the AI is less sure about go to Review
-    page_dpi: int = 150
+    read_dpi: int = 200  # pages are read at the scanner's own resolution: no detail lost
     extra_instructions: str = ""  # added to the grading prompt (centre rules)
     # Corrections PDF: put a tick over correct questions too (only matters on
     # pages that are not fully correct; a fully correct page always gets one

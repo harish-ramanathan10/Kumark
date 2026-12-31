@@ -85,7 +85,7 @@ def _anchor(q: dict, w: float, h: float) -> tuple[float | None, float, float]:
 def page_size_pt(page: dict) -> tuple[float, float]:
     if page.get("width_pt") and page.get("height_pt"):
         return float(page["width_pt"]), float(page["height_pt"])
-    dpi = config.get_settings().page_dpi or 150
+    dpi = config.get_settings().read_dpi or 200
     return float(page.get("width") or 1275) * 72 / dpi, float(page.get("height") or 1650) * 72 / dpi
 
 

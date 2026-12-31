@@ -121,7 +121,7 @@ def pages_reply(n, order=None):
     return Reply(200, {"candidates": [{"content": {"parts": [{"text": json.dumps({"pages": pages})}]}}]})
 
 
-def test_two_pages_go_in_one_request(gemini):
+def test_two_pages_go_in_one_request(gemini):  # when a centre sets pages_per_request to 2
     calls, install = gemini
     install(lambda n, body: pages_reply(2, order=[2, 1]))  # answered out of order
     out = ai.grade_pages([{"png": b""}, {"png": b""}])
@@ -175,7 +175,7 @@ def test_a_summary_left_out_gets_its_own_request(gemini):
     assert calls["n"] == 2 and [o["headline"] for o in out] == ["Booklet 1", "Booklet 2", "Alone"]
 
 
-def test_a_stack_sends_half_the_page_requests_and_one_summary_request(http, monkeypatch):
+def test_a_stack_sends_one_request_per_page_and_one_summary_request(http, monkeypatch):
     from test_stacks import PILES, signin, students, upload, wait
     from station import samples, stacks
     groups, summaries = [], []
@@ -189,9 +189,7 @@ def test_a_stack_sends_half_the_page_requests_and_one_summary_request(http, monk
     http(f"/api/stacks/{sid}/start", {})
     s = wait(http, sid)
     assert s["status"] == "review" and s["counts"]["packages"] == 4
-    assert len(groups) == 8 and all(len(g) == 2 for g in groups)  # 16 pages, 8 requests
-    # on a two-sided scan each request is one sheet: its front and its back
-    assert all(g[0].get("sheet_number") == g[1].get("sheet_number") for g in groups if not g[0].get("blank"))
+    assert len(groups) == 16 and all(len(g) == 1 for g in groups)  # each page gets its own request
     assert summaries == [4]
 
 

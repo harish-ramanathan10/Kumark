@@ -227,7 +227,7 @@ def create(student_id: int, pdf: bytes, filename: str) -> dict:
     pdf_path = d["uploads"] / f"worksheets_{sid}.pdf"
     pdf_path.write_bytes(pdf)
     try:
-        pages = pdfio.rasterize(pdf_path, d["pages"] / f"sub_{sid}", config.get_settings().page_dpi)
+        pages = pdfio.rasterize(pdf_path, d["pages"] / f"sub_{sid}", config.get_settings().read_dpi)
     except pdfio.PdfError as e:
         _remove_files(sid, str(pdf_path))
         db.run("DELETE FROM page WHERE submission_id=?", (sid,))

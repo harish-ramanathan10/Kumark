@@ -60,8 +60,15 @@ For each question:
 - feedback: if the mark is below 1, exactly two short sentences (at most 30 words in total) for the instructor, in the third person about the student (never "you"): the first says what the student got wrong, the second says what they should practise to fix it. "" if the mark is 1.
 - skill: a 2 to 5 word skill tag, for example "Division with remainders".
 - confidence: 0 to 1, how sure you are of this mark (consider handwriting clarity and your certainty in the solution).
-- box_2d: the box around the student's answer (or the empty answer space) as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page.
+- box_2d: the box around all of the student's handwriting for this answer, wherever it is written (or the empty answer space), as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page.
 - number_box_2d: a tight box around the printed question number itself (for example "(3)" or "3."), as [ymin, xmin, ymax, xmax], each 0 to 1000 relative to the page. The instructor's mark is printed exactly on top of it, so be precise.
+Reading the student's handwriting (children write messily; read carefully before you mark):
+- An answer belongs to the question it sits beside, even when it is not where it should be: written on top of or through the printed "=" sign, shifted left or right, above or below the answer space, slanted, squeezed, or running past the space into the margin. Gather all of the handwriting that belongs to the question and read it as one answer.
+- Printed marks are never part of the answer, even where pencil crosses them: the "=" sign, the question text, boxes and lines. A pencil stroke over the "=" sign is part of the answer only if it is part of a written digit or letter.
+- Read every digit of a multi-digit answer, including digits that touch the "=" sign, overlap each other or run outside the answer space. Never drop the first or last digit because it sits outside the space.
+- Only mark an answer blank when there really is no handwriting for that question. Faint, small or light pencil is still an answer.
+- Crossed-out or erased work is not the answer; the final answer is what is left. Working in the margin is not the answer unless it is clearly the final answer.
+- Children's digits are easy to misread: 1 and 7, 4 and 9, 5 and 6 and S, 0 and 6, 2 and Z, 3 written backwards, 8 written as two circles. Look again at every digit of an answer you are about to mark wrong. If the writing could fairly be read either as the correct answer or as a wrong one, give the reading you think is most likely and set confidence below 0.7, so an instructor checks it.
 Check every calculation (Math) or every answer against the passage (Reading) twice before you award a mark. Never give marks for something the student did not write.
 """
 
@@ -388,6 +395,20 @@ def parallel(fn, items: list, workers: int | None = None):
         pool.shutdown(wait=False, cancel_futures=True)
 
 
+def _new_gen(model: str) -> bool:
+    m = model.lower()
+    return m.startswith("gemini-3") or m.startswith("gemini-4")
+
+
+def _image(img: bytes, mime: str, level: str = "MEDIA_RESOLUTION_ULTRA_HIGH") -> dict:
+    """An image part. Gemini 3 and later read it at the detail asked for (handwriting needs the most);
+    _call drops the setting if a model doesn't take it."""
+    part = {"inline_data": {"mime_type": mime, "data": base64.b64encode(img).decode()}}
+    if _new_gen(config.get_settings().gemini_model):
+        part["media_resolution"] = {"level": level}
+    return part
+
+
 def _generation_config(model: str, schema: dict) -> dict:
     cfg: dict = {"responseMimeType": "application/json", "responseSchema": schema}
     m = model.lower()
@@ -443,6 +464,10 @@ def _call(parts: list[dict], schema: dict, s: config.Settings, timeout: int = 18
             last = f"HTTP {r.status_code}"
             time.sleep(delay)
             delay = min(delay * 2, 60)
+            continue
+        if r.status_code == 400 and "resolution" in _error_message(r).lower() and any("media_resolution" in p for p in parts):
+            for p in parts:  # a model that doesn't take a per-image detail level: send the images plainly
+                p.pop("media_resolution", None)
             continue
         if r.status_code == 400 and "thinking" in _error_message(r).lower() and "thinkingConfig" in body["generationConfig"]:
             body["generationConfig"].pop("thinkingConfig")  # a model that doesn't take a thinking level
@@ -549,9 +574,106 @@ def grade_page(png: bytes, context: str, page_index: int, sample_truth: str = ""
             return _demo_page(0, json.dumps({"pages": [json.loads(page_truth)]}))
         return _demo_page(page_index, sample_truth)
     img, mime = _jpeg(png)
-    parts = [{"text": _prompt(context)}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(img).decode()}}]
-    return clean_page(_call_auto(parts, SCHEMA_PAGE))
+    page = clean_page(_call_auto([{"text": _prompt(context)}, _image(img, mime)], SCHEMA_PAGE))
+    try:
+        recheck(png, page)
+    except AIError:
+        pass  # the first reading stands; the second look is a bonus
+    return page
 
+
+RECHECK_PROMPT = """You are checking a Kumon worksheet marking. Each image below is a close-up of one question from a child's scanned worksheet, with the child's handwriting. A first look marked these answers wrong or blank; look again very carefully.
+For each image, find the question numbered as given (other questions may show at the edges; ignore them) and read the child's final answer:
+- The answer may be written on top of or through the printed "=" sign, shifted, above or below the answer space, slanted or running into the margin. Gather all of the handwriting for this question.
+- Printed marks (the "=" sign, question text, lines and boxes) are never part of the answer.
+- Read every digit, including ones touching the "=" sign or outside the space. Faint pencil is still an answer; crossed-out work is not.
+- Children's digits are easy to misread (1/7, 4/9, 5/6/S, 0/6, 2/Z, backwards 3). Decide what the child most likely wrote.
+Then mark it against the correct answer given, with the same rules as before: 1 fully correct; 0.5 only for the right answer written slightly wrong (a spelling slip, an unreduced fraction, a missing unit); 0 for anything wrong, missing or blank.
+Return one entry per image, in order, with "item" set to its number: student_answer exactly as written ("" if there is truly nothing), mark, and confidence (0 to 1) in your reading."""
+
+SCHEMA_RECHECK = {"type": "OBJECT", "properties": {"answers": {"type": "ARRAY", "items": {
+    "type": "OBJECT", "properties": {"item": {"type": "INTEGER"}, "student_answer": {"type": "STRING"},
+                                     "mark": {"type": "NUMBER"}, "confidence": {"type": "NUMBER"}},
+    "required": ["item", "student_answer", "mark", "confidence"]}}}, "required": ["answers"]}
+
+RECHECK_MAX = 14  # close-ups per request
+
+
+def _crop(im, q: dict):
+    """The question's row, from just left of its number to well past its answer space, a little above and
+    below: room for an answer written in the wrong place. None when the page gave no boxes for it."""
+    boxes = [b for b in (q.get("number_box"), q.get("box")) if b and len(b) == 4]
+    if not boxes:
+        return None
+    y0, x0 = min(b[0] for b in boxes), min(b[1] for b in boxes)
+    y1, x1 = max(b[2] for b in boxes), max(b[3] for b in boxes)
+    h = max(y1 - y0, 40)
+    y0, y1 = max(0, y0 - 0.6 * h), min(1000, y1 + 0.6 * h)
+    x0, x1 = max(0, x0 - 25), min(1000, x1 + 180)  # past the answer space, short of the next column
+    W, H = im.size
+    crop = im.crop((int(x0 * W / 1000), int(y0 * H / 1000), int(x1 * W / 1000), int(y1 * H / 1000)))
+    if crop.width < 600:  # small crops read better a little larger
+        f = 600 / max(crop.width, 1)
+        crop = crop.resize((int(crop.width * f), int(crop.height * f)))
+    return crop
+
+
+def recheck(png: bytes, page: dict) -> dict:
+    """A second, close-up look at every answer the first reading didn't mark fully right: the question's row
+    cut out of the scan and read on its own. Where the close look finds a better reading it wins; where the
+    two looks disagree the question goes to Review. Changes `page` in place and returns it."""
+    todo = [q for q in page.get("questions") or [] if q["mark"] < 1][:RECHECK_MAX]
+    if not todo:
+        return page
+    from PIL import Image
+    try:
+        im = Image.open(io.BytesIO(png)).convert("L")
+    except Exception:  # noqa: BLE001  (no picture to cut from)
+        return page
+    turn = bool(page.get("upside_down"))
+    parts, sent = [{"text": RECHECK_PROMPT}], []
+    for q in todo:
+        crop = _crop(im, q)
+        if crop is None:
+            continue
+        if turn:
+            crop = crop.rotate(180)
+        buf = io.BytesIO()
+        crop.save(buf, "JPEG", quality=92)
+        sent.append(q)
+        parts += [{"text": f"Item {len(sent)}: question ({q['number']}) {q['question']} | correct answer: {q['correct_answer']} | "
+                           f"first reading: {q['student_answer'] or '(blank)'}"},
+                  _image(buf.getvalue(), "image/jpeg", "MEDIA_RESOLUTION_HIGH")]
+    if not sent:
+        return page
+    got = _call_auto(parts, SCHEMA_RECHECK).get("answers")
+    if not isinstance(got, list):
+        return page
+    by_item = {int(a.get("item") or 0): a for a in got if isinstance(a, dict)}
+    for k, q in enumerate(sent, 1):
+        a = by_item.get(k)
+        if a:
+            _merge_recheck(q, a, page.get("subject") or "math")
+    return page
+
+
+def _merge_recheck(q: dict, a: dict, subject: str) -> None:
+    """Fold the close-up reading into the question."""
+    mark = snap_mark(a.get("mark", 0))
+    try:
+        conf = max(0.0, min(1.0, float(a.get("confidence", 0.5) or 0)))
+    except (TypeError, ValueError):
+        conf = 0.5
+    answer = str(a.get("student_answer", "")).strip()
+    if mark == 0.5 and subject != "reading" and _wrong_value(answer, q["correct_answer"]):
+        mark = 0.0
+    if mark > q["mark"] and conf >= 0.6:
+        # the close look found a better reading: take it, and let an instructor confirm unless it is sure
+        q.update(student_answer=answer, mark=mark, confidence=min(conf, 0.95) if conf >= 0.85 else min(conf, 0.75))
+        if mark == 1:
+            q["feedback"] = ""
+    elif mark != q["mark"] or (answer and answer.replace(" ", "") != q["student_answer"].replace(" ", "")):
+        q["confidence"] = min(q["confidence"], 0.6)  # the two looks disagree: an instructor decides
 
 
 _ONE_AT_A_TIME = threading.Event()
@@ -581,14 +703,14 @@ def grade_pages(items: list[dict], context: str = "") -> list[dict]:
         parts = [{"text": _prompt(context) + MULTI_NOTE.format(n=len(items))}]
         for k, it in enumerate(items, 1):
             img, mime = _jpeg(it["png"])
-            parts += [{"text": f"Page {k}:"}, {"inline_data": {"mime_type": mime, "data": base64.b64encode(img).decode()}}]
+            parts += [{"text": f"Page {k}:"}, _image(img, mime)]
         got = _call_auto(parts, _multi_schema(len(items))).get("pages")
         if not isinstance(got, list) or len(got) != len(items) or not all(isinstance(g, dict) for g in got):
             raise _BadBatch("page count")
         nums = [g.get("image") for g in got]
         if sorted(nums) == list(range(1, len(items) + 1)):
             got = sorted(got, key=lambda g: g["image"])
-        return [clean_page(g) for g in got]
+        pages = [clean_page(g) for g in got]
     except (_BadBatch, ValueError, TypeError, AttributeError):
         pass
     except AIError as e:
@@ -597,6 +719,13 @@ def grade_pages(items: list[dict], context: str = "") -> list[dict]:
             raise  # one page at a time would fail the same way
         if m.startswith("Gemini error"):
             _ONE_AT_A_TIME.set()  # this model won't take several pages in one request: stop trying until Kumark restarts
+    else:
+        for it, page in zip(items, pages):
+            try:
+                recheck(it["png"], page)
+            except AIError:
+                pass
+        return pages
     return [grade_page(it["png"], context, it.get("page_index", 0)) for it in items]
 
 

@@ -1,4 +1,4 @@
-# Kumark 3.5.10
+# Kumark 3.6.0
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -246,14 +246,16 @@ adviser or the centre manager) should create the key with their Google account.
 Notes:
 - The default model is **gemini-3.5-flash** (free tier). Kumark asks Google which models
   your key can use and switches automatically if a model is retired or not on your tier.
-- **Speed:** The free tier limits how many requests a key sends per minute and per day (see
-  **Rate limit** in Google AI Studio), so Kumark sends as few as it can: two pages per request
-  and one request for all of a stack's booklet summaries. A 20-sheet stack takes about 21
-  requests instead of 50, sent up to 8 at a time. If Gemini's answer for two pages doesn't line
-  up, those pages are read again one at a time, so nothing is lost. If Google says to slow
-  down, Kumark waits the time Google asks for and sends fewer at once, so nothing fails.
-  Linking billing to the key's Google Cloud project raises the limits; on Flash-Lite a page
-  costs roughly a fifth of a cent (about 8 cents for a 20-sheet stack).
+- **Accuracy first:** each page goes to Gemini on its own, read at the highest image detail.
+  Every answer not marked right then gets a second, close-up look: its row is cut out of the
+  scan and read again, so an answer written over the "=" sign, shifted out of its space or
+  hard to read isn't marked wrong or blank by mistake. If the close look finds the right
+  answer it wins; if the two looks disagree, the question goes to Review for staff.
+- **Speed and cost:** that is about two requests per page and one request for all of a
+  stack's booklet summaries, sent up to 8 at a time. If Google says to slow down, Kumark
+  waits the time Google asks for and sends fewer at once, so nothing fails. The free tier's
+  daily limits suit trying Kumark out; a centre should link billing to the key's Google
+  Cloud project (a 20-sheet stack costs a few cents on Flash).
 - **One key per centre.** Extra keys in the same project share its limits, and pooling keys
   from other people's projects to get around the limits breaks Google's API terms and can get
   a key blocked.

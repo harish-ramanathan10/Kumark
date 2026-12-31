@@ -79,7 +79,7 @@ def add_file(stack_id: int, part: int, pass_no: int, pdf: bytes, filename: str, 
     path.write_bytes(pdf)
     out_dir = d["pages"] / f"stack_{stack_id}"
     try:
-        pages = pdfio.rasterize(path, out_dir, config.get_settings().page_dpi, max_pages, prefix=f"p{part}s{pass_no}")
+        pages = pdfio.rasterize(path, out_dir, config.get_settings().read_dpi, max_pages, prefix=f"p{part}s{pass_no}")
     except pdfio.PdfError as e:
         path.unlink(missing_ok=True)
         raise StackError(str(e)) from e
@@ -194,7 +194,7 @@ def process(stack_id: int) -> None:
 
     # Pages go to Gemini a few at a time, in scan order: on a two-sided scan that is each sheet's front and back.
     todo.sort(key=lambda p: (p["part"], p["pass_pos"], p["pass_no"]))
-    per = max(1, min(int(s.ai_pages_per_request or 1), 4))
+    per = max(1, min(int(s.pages_per_request or 1), 4))
     groups = [todo[i:i + per] for i in range(0, len(todo), per)]
 
     def read(group):
