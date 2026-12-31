@@ -530,6 +530,28 @@ def print_pdfs(paths: list[Path], duplex: bool) -> int:
 
 
 _DM_PAPERSIZE = 0x0002
+_DM_COLOR = 0x0800
+_DMCOLOR_COLOR = 2
+_DC_COLORDEVICE = 32
+
+
+def _colour_printer(printer: str, port: str) -> bool:
+    """Whether the printer prints colour, as its driver says."""
+    try:
+        import win32print
+        return bool(win32print.DeviceCapabilities(printer, port, _DC_COLORDEVICE))
+    except Exception:  # noqa: BLE001  (unknown: black marks are always readable)
+        return False
+
+
+def _page_image(page, colour: bool):
+    """A page of marks at 300 dpi, ready to print. In red on a colour printer; on a black-and-white one the red
+    would come out pale grey, so the marks are made solid black instead."""
+    if colour:
+        return page.render(scale=300 / 72).to_pil().convert("RGB")
+    grey = page.render(scale=300 / 72, grayscale=True).to_pil().convert("L")
+    # red turns mid-grey: everything that isn't paper becomes black, keeping soft edges
+    return grey.point([0 if v < 200 else round((v - 200) * 255 / 55) for v in range(256)]).convert("RGB")
 # Windows paper codes and sizes in points: Letter, Legal, A4, A5, JIS B5, Executive
 _PAPERS = {1: (612, 792), 5: (612, 1008), 9: (595.3, 841.9), 11: (419.5, 595.3), 13: (515.9, 728.5), 7: (522, 756)}
 
@@ -554,9 +576,14 @@ def _print_windows(path: Path, printer: str, duplex: bool) -> int:
     from PIL import ImageWin
     h = win32print.OpenPrinter(printer)
     try:
-        dm = win32print.GetPrinter(h, 2)["pDevMode"]
+        info = win32print.GetPrinter(h, 2)
     finally:
         win32print.ClosePrinter(h)
+    dm = info["pDevMode"]
+    colour = _colour_printer(printer, info.get("pPortName") or "")
+    if colour:  # the marks are red, like an instructor's pen
+        dm.Color = _DMCOLOR_COLOR
+        dm.Fields |= _DM_COLOR
     dm.Duplex = win32con.DMDUP_VERTICAL if duplex else win32con.DMDUP_SIMPLEX  # long edge
     dm.Fields |= win32con.DM_DUPLEX
     paper = _paper_code(path)
@@ -576,7 +603,7 @@ def _print_windows(path: Path, printer: str, duplex: bool) -> int:
         n = 0
         for page in doc:
             w_pt, h_pt = page.get_size()
-            img = page.render(scale=300 / 72, grayscale=True).to_pil().convert("RGB")
+            img = _page_image(page, colour)
             win32print.StartPage(hdc)
             # the page lands at its true size: the printer's unprintable edge is taken off
             x0, y0 = -off_x, -off_y

@@ -1,4 +1,4 @@
-# Kumark 3.6.0
+# Kumark 3.6.1
 
 AI marking for Kumon Math and Reading worksheets. Staff scan one mixed stack from several
 students; Kumark marks every page, sorts the stack into each student's packages by
@@ -307,8 +307,8 @@ printer. To undo it, copy the backup over `data\kumark.db` with Kumark closed.
   "Fractions must be simplified" or "Accept 4r2 for 4 R2".
 - Keep checking before you print: **AI grading accuracy** (how often your final mark matches the AI's)
   is your evidence for the 95% objective.
-- The Brother DCP-L2550DW prints in black, so the red marks print black. That's fine:
-  the marks are thick enough to read either way.
+- Marks print in red on a colour printer, like an instructor's pen. On a black-and-white
+  printer they print solid black instead of pale grey.
 
 ## Running the tests
 

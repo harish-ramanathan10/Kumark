@@ -312,3 +312,35 @@ def test_a_page_file_without_its_end_is_still_read():
     assert len(PdfReader(io.BytesIO(pdf)).pages) == 2
     with pytest.raises(devices.DeviceError, match="couldn't read"):
         devices.images_to_pdf([b"", b"not an image"])
+
+
+def _mark_pdf(tmp_path):
+    from reportlab.pdfgen import canvas
+    from station.corrections import RED
+    p = tmp_path / "marks.pdf"
+    c = canvas.Canvas(str(p), pagesize=(419.5, 595.3))
+    c.setStrokeColorRGB(*RED)
+    c.setLineWidth(6)
+    c.line(100, 300, 300, 300)
+    c.showPage()
+    c.save()
+    return p
+
+
+def test_marks_print_red_on_a_colour_printer(tmp_path):
+    import pypdfium2 as pdfium
+    img = devices._page_image(pdfium.PdfDocument(str(_mark_pdf(tmp_path)))[0], True)
+    r, g, b = img.getpixel((round(200 * 300 / 72), round((595.3 - 300) * 300 / 72)))
+    assert r > 180 and g < 110 and b < 90  # red
+    assert img.getpixel((10, 10)) == (255, 255, 255)
+
+
+def test_marks_print_solid_black_on_a_black_and_white_printer(tmp_path):
+    import pypdfium2 as pdfium
+    img = devices._page_image(pdfium.PdfDocument(str(_mark_pdf(tmp_path)))[0], False)
+    assert img.getpixel((round(200 * 300 / 72), round((595.3 - 300) * 300 / 72))) == (0, 0, 0)
+    assert img.getpixel((10, 10)) == (255, 255, 255)
+
+
+def test_an_unknown_printer_counts_as_black_and_white():
+    assert devices._colour_printer("No such printer", "") is False
